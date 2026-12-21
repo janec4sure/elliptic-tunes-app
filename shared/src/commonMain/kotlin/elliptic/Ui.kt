@@ -1243,7 +1243,7 @@ private fun evolutionLabel(key: EvolutionKey) =
     val e = c.evolution
     fun update(next: EvolutionSettings) = change(c.copy(evolution = next))
     Toggle("Automatic evolution",e.enabled) { update(e.copy(enabled = it)) }
-    if (e.enabled) SubControls {
+    if (e.enabled) {
         SliderSetting("Intensity",e.amount,0f..1f) { update(e.copy(amount = it)) }
         Text("Controls the size of changes. Arrangement continues on its own schedule.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
