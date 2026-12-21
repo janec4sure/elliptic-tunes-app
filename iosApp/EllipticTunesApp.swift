@@ -1,7 +1,50 @@
 import SwiftUI
 import AVFoundation
 import MediaPlayer
+import UniformTypeIdentifiers
 import Shared
+
+final class PresetDocuments: NSObject, PresetFileDriver, UIDocumentPickerDelegate {
+    private func presenter() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        var view = scenes.flatMap { $0.windows }.first { $0.isKeyWindow }?.rootViewController
+        while let presented = view?.presentedViewController { view = presented }
+        return view
+    }
+    func importFile() {
+        let type = UTType("app.elliptictunes.preset") ?? .json
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [type], asCopy: true)
+        picker.delegate = self
+        presenter()?.present(picker, animated: true)
+    }
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        if let url = urls.first { Self.receive(url) }
+    }
+    static func receive(_ url: URL) {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard size <= 1_000_000, let data = try? Data(contentsOf: url),
+              let content = String(data: data, encoding: .utf8) else {
+            PresetFiles.shared.receive(content: "")
+            return
+        }
+        PresetFiles.shared.receive(content: content)
+    }
+    func exportFile(name: String, content: String) {
+        let safe = name.components(separatedBy: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: " _-")).inverted).joined(separator: "_")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(safe + ".etpreset")
+        do {
+            try Data(content.utf8).write(to: url, options: .atomic)
+            let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            if let popover = sheet.popoverPresentationController, let view = presenter()?.view {
+                popover.sourceView = view
+                popover.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+            }
+            presenter()?.present(sheet, animated: true)
+        } catch { PresetFiles.shared.receive(content: "") }
+    }
+}
 
 final class EngineDriver: NSObject, NativeAudioDriver {
     private let engine = AVAudioEngine()
@@ -108,7 +151,13 @@ struct SharedScreen: UIViewControllerRepresentable {
 
 @main struct EllipticTunesApp: App {
     private let audio = AudioCoordinator()
+    private let documents = PresetDocuments()
+    init() { PresetFiles.shared.driver = documents }
     var body: some Scene {
-        WindowGroup { SharedScreen().ignoresSafeArea() }
+        WindowGroup {
+            SharedScreen().ignoresSafeArea().onOpenURL { url in
+                if url.isFileURL { PresetDocuments.receive(url) }
+            }
+        }
     }
 }

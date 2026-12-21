@@ -2,6 +2,10 @@ package elliptic.android
 
 import android.app.Application
 import android.os.Bundle
+import android.content.Intent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
+import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import elliptic.*
@@ -10,8 +14,56 @@ class TunesApplication : Application() {
     override fun onCreate() { super.onCreate(); initializeAndroid(this) }
 }
 class MainActivity : ComponentActivity() {
+    private val openPreset = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { runCatching {
+            val content = contentResolver.openInputStream(it)?.bufferedReader()?.use { reader ->
+                val buffer = CharArray(1_000_001)
+                var count = 0
+                while (count < buffer.size) {
+                    val n = reader.read(buffer, count, buffer.size-count)
+                    if (n < 0) break
+                    count += n
+                }
+                String(buffer, 0, count)
+            } ?: error("Could not open preset")
+            PresetFiles.receive(content)
+        }.onFailure { PresetFiles.receive("") } }
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PresetFiles.driver = object : PresetFileDriver {
+            override fun importFile() { openPreset.launch(arrayOf("*/*")) }
+            override fun exportFile(name: String, content: String) {
+                runCatching {
+                    val dir = File(cacheDir, "shared-presets").apply { mkdirs() }
+                    val file = File(dir, name.replace(Regex("[^a-zA-Z0-9 _-]"), "_")+".etpreset")
+                    file.writeText(content)
+                    val uri = FileProvider.getUriForFile(this@MainActivity, "${packageName}.presets", file)
+                    val intent = Intent(Intent.ACTION_SEND).setType("application/vnd.elliptictunes.preset+json")
+                        .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    startActivity(Intent.createChooser(intent, "Share preset"))
+                }.onFailure { PresetFiles.receive("") }
+            }
+        }
+        if (savedInstanceState == null) readIncoming(intent)
         setContent { TunesApp() }
+    }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); readIncoming(intent) }
+    private fun readIncoming(intent: Intent?) {
+        val uri = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data ?: return
+        runCatching {
+            val content = contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
+                val buffer = CharArray(1_000_001)
+                var count = 0
+                while (count < buffer.size) {
+                    val n = reader.read(buffer, count, buffer.size-count)
+                    if (n < 0) break
+                    count += n
+                }
+                String(buffer, 0, count)
+            }
+                ?: error("Could not open preset")
+            PresetFiles.receive(content)
+        }.onFailure { PresetFiles.receive("") }
     }
 }

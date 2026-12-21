@@ -134,6 +134,13 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
     var saveDialog by remember { mutableStateOf(false) }
     var renameDialog by remember { mutableStateOf(false) }
     var creditsDialog by remember { mutableStateOf(false) }
+    var libraryDialog by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(false) }
+    val incoming by PresetFiles.pending.collectAsState()
+    val fileError by PresetFiles.error.collectAsState()
+    var importName by remember(incoming) { mutableStateOf(incoming?.name ?: "") }
+    LaunchedEffect(expanded) { controller.showVisualization(expanded) }
+    DisposableEffect(Unit) { onDispose { controller.showVisualization(false) } }
     var name by remember { mutableStateOf("") }
     val c = state.config
     val displayConfig = if (state.status == PlayStatus.Stopped || state.status == PlayStatus.Error) c else state.activeConfig
@@ -162,24 +169,15 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
                         if (page == 0) {
                             Heading("Ambient Player")
                             Text("Continuous instrumental music", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Heading("Presets")
-                            Choices {
-                                (FactoryPresets.all.keys + custom.keys).forEach { p ->
-                                    Choice(p, presetName == p) { presetName = p; controller.preset(p) }
-                                }
-                            }
+                            Heading("Preset library")
+                            Text("Selected · $presetName")
+                            Button(onClick = { libraryDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Browse presets") }
                             SliderSetting("Master volume", c.volume, 0f..1f) { controller.configure(c.copy(volume = it)) }
                             Button(onClick = { page = 1; section = null }, modifier = Modifier.fillMaxWidth()) {
                                 Text("Open Theory Playground")
                             }
-                            Heading("Preset library")
                             OutlinedButton(onClick = { name = ""; saveDialog = true }) { Text("Save current as preset") }
-                            OutlinedButton(onClick = { controller.preset(presetName) }) { Text("Reset to selected preset") }
                             TextButton(onClick = { creditsDialog = true }) { Text("Sound credits") }
-                            if (presetName in custom) {
-                                OutlinedButton(onClick = { name = presetName; renameDialog = true }) { Text("Rename selected preset") }
-                                OutlinedButton(onClick = { controller.deletePreset(presetName); presetName = "Ambient" }) { Text("Delete selected preset") }
-                            }
                         } else if (selected == null) {
                             Heading("Theory Playground")
                             Text("Choose a section to edit the music while it plays.",
@@ -201,6 +199,10 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
                     }
                 }
                 HorizontalDivider()
+                TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (expanded) "Hide track view ▾" else "Show track view ▴")
+                }
+                if (expanded) TrackView(state, displayConfig)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -225,6 +227,51 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
                 state.error?.let { Text(it, Modifier.padding(8.dp), color = MaterialTheme.colorScheme.error) }
             }
         }
+        if (libraryDialog) AlertDialog(onDismissRequest = { libraryDialog = false },
+            title = { Text("Preset library") },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Factory presets", style = MaterialTheme.typography.titleMedium)
+                    (FactoryPresets.all.keys + custom.keys).forEach { p ->
+                        if (p in custom && p == custom.keys.firstOrNull()) Text("Your presets", style = MaterialTheme.typography.titleMedium)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            TextButton(onClick = { presetName = p; controller.preset(p); libraryDialog = false }) {
+                                Text(if (presetName == p) "✓ $p" else p)
+                            }
+                            TextButton(onClick = {
+                                val config = FactoryPresets.all[p] ?: custom[p]
+                                if (config != null) PresetFiles.driver?.exportFile(p, PresetFiles.encode(p,config))
+                            }) { Text("Export") }
+                        }
+                    }
+                    if (presetName in custom) {
+                        TextButton(onClick = { libraryDialog = false; name = presetName; renameDialog = true }) { Text("Rename selected") }
+                        TextButton(onClick = { controller.deletePreset(presetName); presetName = "Ambient" }) { Text("Delete selected") }
+                    }
+                    OutlinedButton(onClick = { name = ""; libraryDialog = false; saveDialog = true }) { Text("Save current preset") }
+                    OutlinedButton(onClick = { libraryDialog = false; PresetFiles.driver?.importFile() }) { Text("Import file") }
+                }
+            }, confirmButton = { TextButton(onClick = { libraryDialog = false }) { Text("Close") } })
+        incoming?.let { item ->
+            val valid = importName.trim().isNotEmpty() && importName.trim() !in custom && importName.trim() !in FactoryPresets.all
+            AlertDialog(onDismissRequest = { PresetFiles.clear() }, title = { Text("Import preset") },
+                text = {
+                    Column {
+                        TextField(importName,{ importName = it.take(60) },label = { Text("Preset name") })
+                        if (!valid) Text("Choose a unique name.")
+                    }
+                },
+                confirmButton = { TextButton(enabled = valid, onClick = {
+                    if (controller.importPreset(importName,item.config)) {
+                        presetName = importName.trim(); PresetFiles.clear()
+                    }
+                }) { Text("Import") } },
+                dismissButton = { TextButton(onClick = { PresetFiles.clear() }) { Text("Cancel") } })
+        }
+        if (fileError != null) AlertDialog(onDismissRequest = { PresetFiles.dismissError() },
+            title = { Text("Preset file") }, text = { Text("Could not read or write this preset file.") },
+            confirmButton = { TextButton(onClick = { PresetFiles.dismissError() }) { Text("Close") } })
                 if (renameDialog) AlertDialog(onDismissRequest = { renameDialog = false }, title = { Text("Rename preset") },
             text = { TextField(name,{ name = it },label = { Text("New name") }) },
             confirmButton = { TextButton(onClick = {
@@ -503,6 +550,47 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
         SliderSetting("Release seconds",i.envelope.release,0.005f..5f) { update(i.copy(envelope = i.envelope.copy(release = it))) }
     }
 }
+@Composable private fun TrackView(state: PlayerState, config: GenerationConfig) {
+    val lanes = listOf("Melody", "Bass", "Harmony", "Drums")
+    val colors = listOf(Color(0xFF9CCBFF), Color(0xFF72D6B0), Color(0xFFC6A5F5), Color(0xFFFFB86C))
+    val bar = config.meter.ticks.toDouble()
+    val span = bar*3
+    val start = state.playTick-span*0.25
+    Column(Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())
+        .padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        lanes.forEachIndexed { lane, label ->
+            Text(label, style = MaterialTheme.typography.labelSmall, color = colors[lane])
+            Canvas(Modifier.fillMaxWidth().height(48.dp).background(Color(0xFF17232E))) {
+                val width = size.width
+                val firstBar = kotlin.math.floor(start/bar).toLong()
+                for (n in firstBar..firstBar+4) {
+                    val x = ((n*bar-start)/span*width).toFloat()
+                    drawLine(Color(0xFF364452), Offset(x,0f), Offset(x,size.height), 1f)
+                }
+                state.liveEvents.forEach { e ->
+                    val belongs = if (lane == 3) e.drum != null else e.drum == null && e.voice.ordinal == lane
+                    if (belongs && e.start+e.duration > start && e.start < start+span) {
+                        val x = ((e.start-start)/span*width).toFloat().coerceAtLeast(0f)
+                        val endX = ((e.start+e.duration-start)/span*width).toFloat().coerceAtMost(width)
+                        val rows = if (lane == 3) Drum.entries.size else 36
+                        val row = size.height/rows
+                        val pitch = when (lane) {
+                            0 -> e.pitch-48
+                            1 -> e.pitch-24
+                            2 -> e.pitch-42
+                            else -> e.drum!!.ordinal
+                        }.coerceIn(0,rows-1)
+                        val y = if (lane == 3) pitch*row else (rows-1-pitch)*row
+                        drawRect(colors[lane].copy(alpha = (0.45+0.55*e.velocity).toFloat().coerceIn(0f,1f)),
+                            Offset(x,y), Size((endX-x).coerceAtLeast(1f),row.coerceAtLeast(1f)))
+                    }
+                }
+                drawLine(Color.White, Offset(width*0.25f,0f), Offset(width*0.25f,size.height), 2f)
+            }
+        }
+    }
+}
+
 @Composable private fun PianoRoll(events: List<ScoreEvent>) {
     val notes = events.filter { it.voice == Voice.Melody }
     if (notes.isEmpty()) return

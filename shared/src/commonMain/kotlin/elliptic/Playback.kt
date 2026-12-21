@@ -22,7 +22,8 @@ expect fun playbackStatusChanged(status: PlayStatus)
 enum class PlayStatus { Stopped, Playing, Paused, Loading, Error }
 data class PlayerState(val status: PlayStatus = PlayStatus.Stopped, val config: GenerationConfig = GenerationConfig(),
     val activeConfig: GenerationConfig = GenerationConfig(), val bar: Long = 0, val degree: Int = 0,
-    val chords: List<Int> = emptyList(), val preview: List<ScoreEvent> = emptyList(), val error: String? = null)
+    val chords: List<Int> = emptyList(), val preview: List<ScoreEvent> = emptyList(), val error: String? = null,
+    val playTick: Double = 0.0, val liveEvents: List<ScoreEvent> = emptyList())
 @Serializable data class SavedSettings(val version: Int = 1, val current: GenerationConfig = GenerationConfig(),
     val presets: Map<String,GenerationConfig> = emptyMap())
 object FactoryPresets {
@@ -113,6 +114,8 @@ object FactoryPresets {
     ).mapValues { (_, config) -> config.copy(volume = 1.0) }
 }
 class PlaybackController {
+    private val visualEnabled = MutableStateFlow(false)
+    fun showVisualization(enabled: Boolean) { visualEnabled.value = enabled }
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val store = SettingsStore()
     private val saved = runCatching { store.read()?.let { json.decodeFromString<SavedSettings>(it) } }
@@ -133,6 +136,14 @@ class PlaybackController {
         persist()
     }
     fun preset(name: String) { (FactoryPresets.all[name] ?: presetFlow.value[name])?.let { configure(it) } }
+    fun importPreset(name: String, config: GenerationConfig): Boolean {
+        val n = name.trim().take(60)
+        if (n.isEmpty() || n in FactoryPresets.all || n in presetFlow.value) return false
+        presetFlow.value = presetFlow.value + (n to config.validated())
+        persist()
+        configure(config)
+        return true
+    }
     fun savePreset(name: String) {
         val n = name.trim().take(60)
         if (n.isNotEmpty() && n !in FactoryPresets.all) { presetFlow.value = presetFlow.value + (n to mutable.value.config); persist() }
@@ -210,6 +221,7 @@ class PlaybackController {
                     var lastRebuild = -rate.toLong()
                     val timeline = mutableListOf<Timeline>()
                     val buffer = FloatArray(1024)
+                    var lastVisualFrame = -rate.toLong()
                     while (isActive) {
                         if (mutable.value.status == PlayStatus.Paused) { delay(20); continue }
                         val requested = mutable.value.config
@@ -241,7 +253,8 @@ class PlaybackController {
                         previews.tryReceive().getOrNull()?.let { instrument ->
                             renderer.enqueue(listOf(RenderEvent(renderer.frame+512,rate.toLong(),60,0.8,instrument)))
                         }
-                        val lookahead = (rate*60.0/config.bpm * config.meter.ticks/QUARTER * 2).toLong()
+                        val lookahead = (rate*60.0/config.bpm * config.meter.ticks/QUARTER *
+                            if (visualEnabled.value) 4 else 2).toLong()
                         while (nextFrame <= renderer.frame+lookahead) {
                             val initial = composition
                             val segment = engine.generate(config, initial)
@@ -266,6 +279,13 @@ class PlaybackController {
                             .coerceIn(0, (playing.config.phraseBars-1).toLong())
                         val bar = playing.bar+localBar
                         val degree = playing.segment.chords[localBar.toInt()].second
+                        if (visualEnabled.value && renderer.frame-lastVisualFrame >= rate/30) {
+                            val tick = playing.bar*playing.config.meter.ticks +
+                                (renderer.frame-playing.start)/playing.barFrames*playing.config.meter.ticks
+                            val events = timeline.flatMap { it.segment.events }
+                            mutable.update { it.copy(playTick = tick, liveEvents = events) }
+                            lastVisualFrame = renderer.frame
+                        }
                         if (mutable.value.bar != bar || mutable.value.degree != degree || mutable.value.activeConfig != playing.config ||
                             mutable.value.preview !== playing.segment.events) {
                             mutable.update { it.copy(bar = bar, degree = degree, activeConfig = playing.config,
@@ -292,7 +312,8 @@ class PlaybackController {
         audition?.cancel()
         job?.cancel()
         status(PlayStatus.Stopped)
-        mutable.update { it.copy(bar = 0, degree = 0, chords = emptyList(), preview = emptyList(), activeConfig = it.config, error = null) }
+        mutable.update { it.copy(bar = 0, degree = 0, chords = emptyList(), preview = emptyList(),
+            playTick = 0.0, liveEvents = emptyList(), activeConfig = it.config, error = null) }
     }
 }
 object Tunes {
