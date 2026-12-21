@@ -10,7 +10,7 @@ class EvolutionTest {
         fun run(): List<EvolutionScene> {
             val planner = EvolutionPlanner()
             var memory = EvolutionMemory()
-            return (0L..100L step base.phraseBars.toLong()).map { bar ->
+            return (0L..2000L step base.phraseBars.toLong()).map { bar ->
                 val (scene,next) = planner.plan(base,bar,memory)
                 memory = next
                 scene

@@ -46,10 +46,11 @@ import kotlin.math.abs
     val bassSets: List<InstrumentSet> = emptyList(),
     val harmonySets: List<InstrumentSet> = emptyList(),
     val melodySet: String = "Curated", val bassSet: String = "Curated", val harmonySet: String = "Curated",
-    val phrasesPerChange: Int = 8
+    val phrasesPerChange: Int = 8, val maxGroupsPerChange: Int = 2
 ) {
     fun validated() = copy(amount = amount.coerceIn(0.0,1.0),
         phrasesPerChange = if (phrasesPerChange in listOf(4,8,16,32)) phrasesPerChange else 8,
+        maxGroupsPerChange = maxGroupsPerChange.coerceIn(1,7),
         rules = rules.mapValues { (key,r) ->
             val low = r.low?.takeIf { it.isFinite() }?.coerceIn(key.minimum,key.maximum)
             val high = r.high?.takeIf { it.isFinite() }?.coerceIn(key.minimum,key.maximum)
@@ -212,6 +213,26 @@ class EvolutionPlanner {
         x = (x xor (x shr 15))*0x846ca68bu
         return (x xor (x shr 16)).toDouble()/4294967296.0
     }
+    /** Carry forward unselected groups so only selected groups change at this boundary. */
+    private fun mergeGroups(previous: GenerationConfig, next: GenerationConfig, groups: Set<EvolutionGroup>): GenerationConfig {
+        var c = previous
+        for (key in EvolutionValues.numeric) if (key.group in groups)
+            c = EvolutionValues.set(c,key,EvolutionValues.get(next,key))
+        if (EvolutionGroup.Melody in groups)
+            c = c.copy(enabledLayers = if (Voice.Melody in next.enabledLayers) c.enabledLayers+Voice.Melody else c.enabledLayers-Voice.Melody)
+        if (EvolutionGroup.Bass in groups)
+            c = c.copy(bassPattern = next.bassPattern,enabledLayers = if (Voice.Bass in next.enabledLayers) c.enabledLayers+Voice.Bass else c.enabledLayers-Voice.Bass)
+        if (EvolutionGroup.Harmony in groups)
+            c = c.copy(texture = next.texture,progression = next.progression,
+                enabledLayers = if (Voice.Harmony in next.enabledLayers) c.enabledLayers+Voice.Harmony else c.enabledLayers-Voice.Harmony)
+        if (EvolutionGroup.Drums in groups) c = c.copy(drumsEnabled = next.drumsEnabled,drumGroove = next.drumGroove)
+        if (EvolutionGroup.Instruments in groups) for (v in Voice.entries) {
+            val a = c.instrument(v); val b = next.instrument(v)
+            c = EvolutionValues.instrument(c,v,a.copy(sample = b.sample,timbre = b.timbre,wave = b.wave,
+                envelope = b.envelope,harmonicContent = b.harmonicContent))
+        }
+        return c
+    }
     fun plan(base: GenerationConfig, bar: Long, memory: EvolutionMemory): Pair<EvolutionScene,EvolutionMemory> {
         val settings = base.evolution
         if (!settings.enabled || settings.amount <= 0) return EvolutionScene("Original",base) to memory
@@ -351,6 +372,12 @@ class EvolutionPlanner {
         }
         // A return restores the scene's musical choices while tempo continues from the current clock.
         if (cached != null) c = cached.config.copy(bpm = c.bpm, evolution = base.evolution)
+        if (previous != null && settings.maxGroupsPerChange < EvolutionGroup.entries.size) {
+            val groups = EvolutionGroup.entries.filter { it !in settings.fixedGroups }
+                .sortedBy { hash(base.seed,phrase,it.ordinal+901) }
+                .take(settings.maxGroupsPerChange).toSet()
+            c = mergeGroups(previous.config,c,groups)
+        }
         val scene = EvolutionScene(names[choice],c.validated())
         val scenes = memory.scenes.toMutableMap()
         scenes[choice] = scene

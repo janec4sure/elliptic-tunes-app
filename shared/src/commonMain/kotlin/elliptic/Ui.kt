@@ -8,6 +8,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -632,7 +634,7 @@ private enum class Glyph { Play, Pause, Stop, Next, More, Music, Shuffle, Volume
                 4 -> InstrumentEditor(c) { controller.configure(it) }
                 5 -> {
                     EvolutionEditor(c) { controller.configure(it) }
-                    Text("Grid · brighter teal means a larger change from the preset. A white corner marks a change since the previous scene. Blue means evolving, gray fixed, dark off.",
+                    Text("Grid · brighter teal means a larger change from the preset. Pixels flip when their color changes. Blue means evolving, gray fixed, dark off.",
                         style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
                     SceneControls(state,controller)
                 }
@@ -1063,7 +1065,6 @@ private fun evolutionDistance(key: EvolutionKey, base: GenerationConfig, live: G
 @Composable private fun EvolutionIndicator(state: PlayerState, live: GenerationConfig, open: ()->Unit) {
     val settings = state.config.evolution
     val base = state.config
-    val previous = state.scene?.previous
     val pixels = EvolutionGroup.entries.map { group ->
         val keys = EvolutionKey.entries.filter { it.group == group }
         (0..2).map { row ->
@@ -1082,9 +1083,18 @@ private fun evolutionDistance(key: EvolutionKey, base: GenerationConfig, live: G
                 subset.any { settings.rule(it).mode == EvolutionMode.Fixed } -> AppColors.evolutionFixed
                 else -> AppColors.evolutionOff
             }
-            val changed = settings.enabled && settings.amount > 0 && group !in settings.fixedGroups &&
-                previous != null && subset.any { evolutionChanged(it,previous,live) }
-            color to changed
+            color
+        }
+    }
+    var oldPixels by remember { mutableStateOf(pixels) }
+    var targetPixels by remember { mutableStateOf(pixels) }
+    val flip = remember { Animatable(1f) }
+    LaunchedEffect(pixels) {
+        if (pixels != targetPixels) {
+            oldPixels = targetPixels
+            targetPixels = pixels
+            flip.snapTo(0f)
+            flip.animateTo(1f,tween(420))
         }
     }
     Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = open)
@@ -1095,20 +1105,14 @@ private fun evolutionDistance(key: EvolutionKey, base: GenerationConfig, live: G
             val gap = 2.dp.toPx()
             val w = (size.width-gap*(pixels.size-1))/pixels.size
             val h = (size.height-gap*2)/3
-            pixels.forEachIndexed { x, column -> column.forEachIndexed { y, (color, changed) ->
+            targetPixels.forEachIndexed { x, column -> column.forEachIndexed { y, color ->
                 val left = x*(w+gap)
                 val top = y*(h+gap)
-                drawRect(color,Offset(left,top),Size(w,h))
-                if (changed) {
-                    val corner = minOf(w,h)*0.48f
-                    val mark = Path().apply {
-                        moveTo(left+w-corner,top)
-                        lineTo(left+w,top)
-                        lineTo(left+w,top+corner)
-                        close()
-                    }
-                    drawPath(mark,AppColors.cursorLight)
-                }
+                val old = oldPixels[x][y]
+                val progress = flip.value
+                val scale = if (old == color) 1f else kotlin.math.abs(2f*progress-1f)
+                val shown = if (progress < 0.5f && old != color) old else color
+                drawRect(shown,Offset(left+w*(1f-scale)/2,top),Size(w*scale,h))
             } }
         }
         Column(Modifier.weight(1f)) {
@@ -1130,6 +1134,12 @@ private fun evolutionLabel(key: EvolutionKey) =
         SliderSetting("Intensity",e.amount,0f..1f) { update(e.copy(amount = it)) }
         Text("Controls the size of changes. Arrangement continues on its own schedule.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FieldLabel("Maximum groups per change")
+        Choices { listOf(1,2,3,7).forEach { count ->
+            Choice(if (count == 7) "All" else count.toString(),e.maxGroupsPerChange == count) {
+                update(e.copy(maxGroupsPerChange = count))
+            }
+        } }
         FieldLabel("Change every")
         Choices { listOf(4,8,16,32).forEach { phrases ->
             Choice("$phrases phrases",e.phrasesPerChange == phrases) { update(e.copy(phrasesPerChange = phrases)) }
