@@ -247,6 +247,7 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                             Text(musicBrief(displayConfig),
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             PlayerArrangement(state, displayConfig)
+                            SceneControls(state,controller)
                             state.mixVisual?.let { mix ->
                                 Text("Outgoing · bar ${mix.outgoingBar.toInt()+1}",style = MaterialTheme.typography.labelMedium)
                                 val a = mix.outgoing.arrangement
@@ -579,6 +580,7 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                         controller.configure(c.copy(arrangement = it,
                             phraseBars = if (it.form != MusicalForm.StyleDefault && it.automatic) 4 else c.phraseBars))
                     }
+                    EvolutionEditor(c) { controller.configure(it) }
                     Heading("Continuous mixing")
                     Toggle("Continuous mixing",c.mixing.enabled) { controller.configure(c.copy(mixing = c.mixing.copy(enabled = it))) }
                     if (c.mixing.enabled) {
@@ -948,4 +950,120 @@ private fun sectionColor(type: SectionType): Color = when(type) {
             }
         }
     }
+}
+
+private fun evolutionLabel(key: EvolutionKey) =
+    key.name.replace(Regex("([a-z])([A-Z])"), "$1 $2")
+
+@Composable private fun EvolutionEditor(c: GenerationConfig, change: (GenerationConfig)->Unit) {
+    val e = c.evolution
+    fun update(next: EvolutionSettings) = change(c.copy(evolution = next))
+    Heading("Evolution")
+    Toggle("Automatic evolution",e.enabled) { update(e.copy(enabled = it)) }
+    if (!e.enabled) return
+    SliderSetting("Amount",e.amount,0f..1f) { update(e.copy(amount = it)) }
+    Text("Active settings evolve within their ranges. Muted settings stay off until you allow activation.",
+        style = MaterialTheme.typography.bodySmall)
+    AdvancedControls("evolution permissions") {
+        EvolutionGroup.entries.forEach { group ->
+            AdvancedControls(group.name) {
+                Toggle("Evolve ${group.name}",group !in e.fixedGroups) {
+                    update(e.copy(fixedGroups = if (it) e.fixedGroups-group else e.fixedGroups+group))
+                }
+                EvolutionKey.entries.filter { it.group == group }.forEach { key ->
+                    val rule = e.rule(key)
+                    fun setRule(next: EvolutionRule) = update(e.copy(rules = e.rules + (key to next)))
+                    FieldLabel(evolutionLabel(key))
+                    val modes = if (key in EvolutionValues.numeric && key !in EvolutionValues.switchable ||
+                        key in setOf(EvolutionKey.MelodySound,EvolutionKey.BassSound,EvolutionKey.HarmonySound,
+                            EvolutionKey.BassPatternChoice,EvolutionKey.HarmonyChange)) listOf(EvolutionMode.Evolving,EvolutionMode.Fixed)
+                        else EvolutionMode.entries
+                    Choices { modes.forEach { mode ->
+                        Choice(mode.name,rule.mode == mode) { setRule(rule.copy(mode = mode)) }
+                    } }
+                    if (rule.mode == EvolutionMode.Evolving) {
+                        Toggle("Allow activation from zero or off",rule.allowInactive) {
+                            setRule(rule.copy(allowInactive = it))
+                        }
+                        if (key in EvolutionValues.numeric) {
+                            val range = key.minimum.toFloat()..key.maximum.toFloat()
+                            SliderSetting("Minimum",rule.low ?: key.minimum,range) {
+                                setRule(rule.copy(low = it, high = maxOf(it,rule.high ?: key.maximum)))
+                            }
+                            SliderSetting("Maximum",rule.high ?: key.maximum,range) {
+                                setRule(rule.copy(high = it, low = minOf(it,rule.low ?: key.minimum)))
+                            }
+                            TextButton(onClick = { setRule(rule.copy(low = null, high = null)) }) { Text("Use automatic range") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    AdvancedControls("instrument variation sets") {
+        Voice.entries.forEach { voice ->
+            val sets = EvolutionSounds.sets(e,voice)
+            val selected = when(voice) { Voice.Melody -> e.melodySet; Voice.Bass -> e.bassSet; Voice.Harmony -> e.harmonySet }
+            fun select(name: String) = update(when(voice) {
+                Voice.Melody -> e.copy(melodySet = name)
+                Voice.Bass -> e.copy(bassSet = name)
+                Voice.Harmony -> e.copy(harmonySet = name)
+            })
+            fun save(list: List<InstrumentSet>, name: String) = update(when(voice) {
+                Voice.Melody -> e.copy(melodySets = list,melodySet = name)
+                Voice.Bass -> e.copy(bassSets = list,bassSet = name)
+                Voice.Harmony -> e.copy(harmonySets = list,harmonySet = name)
+            })
+            FieldLabel("${voice.name} sounds")
+            Choices { sets.forEach { Choice(it.name,it.name == selected) { select(it.name) } } }
+            var name by remember(voice) { mutableStateOf("") }
+            TextField(name,{ name = it.take(40) },label = { Text("New set name") })
+            OutlinedButton(onClick = {
+                val n = name.trim()
+                if (n.isNotEmpty() && sets.none { it.name == n } && sets.size < 17) {
+                    save(sets.drop(1)+InstrumentSet(n,EvolutionSounds.selected(e,voice)),n)
+                    name = ""
+                }
+            }) { Text("Create set") }
+            val custom = sets.firstOrNull { it.name == selected && it.name != "Curated" }
+            if (custom != null) {
+                val options = (EvolutionSounds.curated(voice)+listOf(c.instrument(voice))+custom.sounds).distinct()
+                Choices { options.forEachIndexed { index, sound ->
+                    Choice(InstrumentCatalog.find(sound.sample)?.label ?: sound.timbre.name + " ${index+1}",
+                        sound in custom.sounds) {
+                        val sounds = if (sound in custom.sounds) custom.sounds-sound else custom.sounds+sound
+                        if (sounds.isNotEmpty()) save(sets.drop(1).map { if (it.name == selected) it.copy(sounds = sounds) else it },selected)
+                    }
+                } }
+                TextButton(onClick = { save(sets.drop(1).filter { it.name != selected },"Curated") }) { Text("Delete set") }
+            }
+        }
+    }
+}
+
+@Composable private fun SceneControls(state: PlayerState, controller: PlaybackController) {
+    val scene = state.scene ?: return
+    Text("Scene · ${scene.name}",style = MaterialTheme.typography.titleSmall)
+    if (scene.changes.isNotEmpty()) Text("Changes · " + scene.changes.joinToString(", "),
+        style = MaterialTheme.typography.bodySmall)
+    state.upcomingScene?.let { Text("Up next · $it",style = MaterialTheme.typography.bodySmall) }
+    AdvancedControls("live variation values") {
+        EvolutionValues.numeric.filter { EvolutionValues.get(state.activeConfig,it) != EvolutionValues.get(state.config,it) }
+            .forEach { key ->
+                Text("${evolutionLabel(key)} · ${(EvolutionValues.get(state.activeConfig,key)*100).toLong()/100.0} (base ${(EvolutionValues.get(state.config,key)*100).toLong()/100.0})",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        Voice.entries.forEach { voice ->
+            val i = state.activeConfig.instrument(voice)
+            Text("${voice.name} · ${InstrumentCatalog.find(i.sample)?.label ?: i.timbre.name}",style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    var dialog by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    TextButton(onClick = { name = ""; dialog = true }) { Text("Save current variation as preset") }
+    if (dialog) AlertDialog(onDismissRequest = { dialog = false },title = { Text("Save variation") },
+        text = { TextField(name,{ name = it.take(60) },label = { Text("Preset name") }) },
+        confirmButton = { TextButton(onClick = { controller.saveVariation(name); dialog = false },
+            enabled = name.isNotBlank()) { Text("Save") } },
+        dismissButton = { TextButton(onClick = { dialog = false }) { Text("Cancel") } })
 }

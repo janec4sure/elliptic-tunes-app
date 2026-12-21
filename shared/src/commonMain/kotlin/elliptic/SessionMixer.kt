@@ -28,6 +28,7 @@ class SessionMixer(private val rate: Int, private val bank: SampleBank) {
         start = boundary
         end = boundary+length
     }
+    fun scheduleScene(at: Long, config: GenerationConfig, fade: Set<Voice>) = active.scheduleScene(at,config,fade)
     fun enqueue(events: List<RenderEvent>) = active.enqueue(events)
     fun enqueueOutgoing(events: List<RenderEvent>) { outgoing?.enqueue(events) }
     fun setEffects(layer: Voice, effects: Effects) = active.setEffects(layer,effects)

@@ -1,0 +1,341 @@
+package elliptic
+
+import kotlinx.serialization.Serializable
+import kotlin.math.abs
+
+@Serializable enum class EvolutionGroup { Melody, Harmony, Bass, Drums, Instruments, Effects, Tempo }
+@Serializable enum class EvolutionMode { Evolving, Fixed, Off }
+@Serializable enum class EvolutionKey(val group: EvolutionGroup, val minimum: Double = 0.0, val maximum: Double = 1.0) {
+    Density(EvolutionGroup.Melody), Variation(EvolutionGroup.Melody), Rest(EvolutionGroup.Melody),
+    Syncopation(EvolutionGroup.Melody), Swing(EvolutionGroup.Melody,0.0,0.45), Ornament(EvolutionGroup.Melody),
+    ChordTension(EvolutionGroup.Harmony), ChordWeight(EvolutionGroup.Harmony),
+    BassPatternChoice(EvolutionGroup.Bass), TextureChoice(EvolutionGroup.Harmony),
+    DrumGrooveChoice(EvolutionGroup.Drums), DrumLevel(EvolutionGroup.Drums),
+    DrumVariation(EvolutionGroup.Drums), DrumTone(EvolutionGroup.Drums),
+    MelodyLayer(EvolutionGroup.Melody), BassLayer(EvolutionGroup.Bass),
+    HarmonyLayer(EvolutionGroup.Harmony), DrumsLayer(EvolutionGroup.Drums),
+    MelodySound(EvolutionGroup.Instruments), BassSound(EvolutionGroup.Instruments), HarmonySound(EvolutionGroup.Instruments),
+    MelodyGain(EvolutionGroup.Instruments), BassGain(EvolutionGroup.Instruments), HarmonyGain(EvolutionGroup.Instruments),
+    MelodyPan(EvolutionGroup.Instruments,-1.0,1.0), BassPan(EvolutionGroup.Instruments,-1.0,1.0),
+    HarmonyPan(EvolutionGroup.Instruments,-1.0,1.0),
+    MelodyCutoff(EvolutionGroup.Instruments,40.0,20000.0), BassCutoff(EvolutionGroup.Instruments,40.0,20000.0),
+    HarmonyCutoff(EvolutionGroup.Instruments,40.0,20000.0),
+    MelodyEcho(EvolutionGroup.Effects), BassEcho(EvolutionGroup.Effects), HarmonyEcho(EvolutionGroup.Effects),
+    DrumEcho(EvolutionGroup.Effects), MelodyReverb(EvolutionGroup.Effects), BassReverb(EvolutionGroup.Effects),
+    HarmonyReverb(EvolutionGroup.Effects), DrumReverb(EvolutionGroup.Effects),
+    MelodyDelay(EvolutionGroup.Effects,40.0,1500.0), BassDelay(EvolutionGroup.Effects,40.0,1500.0),
+    HarmonyDelay(EvolutionGroup.Effects,40.0,1500.0), DrumDelay(EvolutionGroup.Effects,40.0,1500.0),
+    MelodyFeedback(EvolutionGroup.Effects,0.0,0.85), BassFeedback(EvolutionGroup.Effects,0.0,0.85),
+    HarmonyFeedback(EvolutionGroup.Effects,0.0,0.85), DrumFeedback(EvolutionGroup.Effects,0.0,0.85),
+    MelodyRoom(EvolutionGroup.Effects), BassRoom(EvolutionGroup.Effects), HarmonyRoom(EvolutionGroup.Effects),
+    DrumRoom(EvolutionGroup.Effects), Warmth(EvolutionGroup.Effects), Noise(EvolutionGroup.Effects), Flutter(EvolutionGroup.Effects),
+    Tempo(EvolutionGroup.Tempo,40.0,240.0), HarmonyChange(EvolutionGroup.Harmony)
+}
+
+@Serializable data class EvolutionRule(
+    val mode: EvolutionMode = EvolutionMode.Evolving,
+    val low: Double? = null, val high: Double? = null,
+    val allowInactive: Boolean = false
+)
+@Serializable data class InstrumentSet(val name: String, val sounds: List<Instrument>)
+@Serializable data class EvolutionSettings(
+    val enabled: Boolean = true, val amount: Double = 0.25,
+    val fixedGroups: Set<EvolutionGroup> = emptySet(),
+    val rules: Map<EvolutionKey,EvolutionRule> = emptyMap(),
+    val melodySets: List<InstrumentSet> = emptyList(),
+    val bassSets: List<InstrumentSet> = emptyList(),
+    val harmonySets: List<InstrumentSet> = emptyList(),
+    val melodySet: String = "Curated", val bassSet: String = "Curated", val harmonySet: String = "Curated"
+) {
+    fun validated() = copy(amount = amount.coerceIn(0.0,1.0),
+        rules = rules.mapValues { (key,r) ->
+            val low = r.low?.takeIf { it.isFinite() }?.coerceIn(key.minimum,key.maximum)
+            val high = r.high?.takeIf { it.isFinite() }?.coerceIn(key.minimum,key.maximum)
+            r.copy(low = if (low != null && high != null) minOf(low,high) else low,
+                high = if (low != null && high != null) maxOf(low,high) else high)
+        }, melodySets = melodySets.take(16), bassSets = bassSets.take(16), harmonySets = harmonySets.take(16))
+    fun rule(key: EvolutionKey) = rules[key] ?: EvolutionRule()
+    fun permits(key: EvolutionKey, inactive: Boolean = false): Boolean =
+        enabled && key.group !in fixedGroups && rule(key).mode == EvolutionMode.Evolving &&
+            (!inactive || rule(key).allowInactive)
+}
+
+object EvolutionSounds {
+    private fun sampled(id: String) = Instrument(sample = id, envelope = InstrumentCatalog.find(id)!!.envelope)
+    fun curated(voice: Voice): List<Instrument> = when(voice) {
+        Voice.Melody -> listOf(sampled("piano"),sampled("vibraphone"),sampled("koto"),sampled("flute"),
+            Instrument(timbre = SynthTimbre.Pluck),Instrument(timbre = SynthTimbre.CloudPad))
+        Voice.Bass -> listOf(Instrument(timbre = SynthTimbre.WarmBass),Instrument(Wave.Sine),sampled("cello"))
+        Voice.Harmony -> listOf(sampled("electric-piano"),sampled("harp"),sampled("piano"),
+            Instrument(timbre = SynthTimbre.CloudPad),Instrument(timbre = SynthTimbre.ElectricPiano))
+    }
+    fun sets(settings: EvolutionSettings, voice: Voice): List<InstrumentSet> =
+        listOf(InstrumentSet("Curated",curated(voice))) + when(voice) {
+            Voice.Melody -> settings.melodySets
+            Voice.Bass -> settings.bassSets
+            Voice.Harmony -> settings.harmonySets
+        }.filter { it.name != "Curated" }
+    fun selected(settings: EvolutionSettings, voice: Voice): List<Instrument> {
+        val name = when(voice) {
+            Voice.Melody -> settings.melodySet
+            Voice.Bass -> settings.bassSet
+            Voice.Harmony -> settings.harmonySet
+        }
+        return sets(settings,voice).firstOrNull { it.name == name }?.sounds ?: curated(voice)
+    }
+}
+
+/** Values are read from the base preset on every plan, never from the previous variation. */
+object EvolutionValues {
+    val switchable = setOf(EvolutionKey.MelodyGain,EvolutionKey.BassGain,EvolutionKey.HarmonyGain,
+        EvolutionKey.MelodyEcho,EvolutionKey.BassEcho,EvolutionKey.HarmonyEcho,EvolutionKey.DrumEcho,
+        EvolutionKey.MelodyReverb,EvolutionKey.BassReverb,EvolutionKey.HarmonyReverb,EvolutionKey.DrumReverb,
+        EvolutionKey.Warmth,EvolutionKey.Noise,EvolutionKey.Flutter,EvolutionKey.Ornament,EvolutionKey.DrumLevel)
+    private val instrumentKeys = mapOf(
+        EvolutionKey.MelodyGain to (Voice.Melody to "gain"), EvolutionKey.BassGain to (Voice.Bass to "gain"),
+        EvolutionKey.HarmonyGain to (Voice.Harmony to "gain"), EvolutionKey.MelodyPan to (Voice.Melody to "pan"),
+        EvolutionKey.BassPan to (Voice.Bass to "pan"), EvolutionKey.HarmonyPan to (Voice.Harmony to "pan"),
+        EvolutionKey.MelodyCutoff to (Voice.Melody to "cutoff"), EvolutionKey.BassCutoff to (Voice.Bass to "cutoff"),
+        EvolutionKey.HarmonyCutoff to (Voice.Harmony to "cutoff"))
+    private val effectKeys = mapOf(EvolutionKey.MelodyEcho to (Voice.Melody to true),
+        EvolutionKey.BassEcho to (Voice.Bass to true), EvolutionKey.HarmonyEcho to (Voice.Harmony to true),
+        EvolutionKey.MelodyReverb to (Voice.Melody to false), EvolutionKey.BassReverb to (Voice.Bass to false),
+        EvolutionKey.HarmonyReverb to (Voice.Harmony to false))
+    private val extraEffects = mapOf(
+        EvolutionKey.MelodyDelay to (0 to "delay"), EvolutionKey.BassDelay to (1 to "delay"),
+        EvolutionKey.HarmonyDelay to (2 to "delay"), EvolutionKey.DrumDelay to (3 to "delay"),
+        EvolutionKey.MelodyFeedback to (0 to "feedback"), EvolutionKey.BassFeedback to (1 to "feedback"),
+        EvolutionKey.HarmonyFeedback to (2 to "feedback"), EvolutionKey.DrumFeedback to (3 to "feedback"),
+        EvolutionKey.MelodyRoom to (0 to "room"), EvolutionKey.BassRoom to (1 to "room"),
+        EvolutionKey.HarmonyRoom to (2 to "room"), EvolutionKey.DrumRoom to (3 to "room"))
+    private fun effect(c: GenerationConfig, index: Int) = when(index) {
+        0 -> c.melody.effects; 1 -> c.bass.effects; 2 -> c.harmony.effects; else -> c.drumEffects
+    }
+    fun get(c: GenerationConfig, k: EvolutionKey): Double {
+        extraEffects[k]?.let { (i,f) -> val e = effect(c,i)
+            return when(f) { "delay" -> e.delayMs; "feedback" -> e.feedback; else -> e.room } }
+        return getValue(c,k)
+    }
+    fun effectInactive(c: GenerationConfig, key: EvolutionKey): Boolean {
+        val (i,field) = extraEffects[key] ?: return false
+        val e = effect(c,i)
+        return if (field == "room") e.reverb == 0.0 else e.echo == 0.0
+    }
+    val numeric = (instrumentKeys.keys + effectKeys.keys + setOf(EvolutionKey.Density,EvolutionKey.Variation,
+        EvolutionKey.Rest,EvolutionKey.Syncopation,EvolutionKey.Swing,EvolutionKey.Ornament,EvolutionKey.ChordTension,
+        EvolutionKey.ChordWeight,EvolutionKey.DrumLevel,EvolutionKey.DrumVariation,EvolutionKey.DrumTone,
+        EvolutionKey.DrumEcho,EvolutionKey.DrumReverb,
+        EvolutionKey.Warmth,EvolutionKey.Noise,EvolutionKey.Flutter,EvolutionKey.Tempo) + extraEffects.keys).toList()
+    private fun inst(c: GenerationConfig, v: Voice, i: Instrument) = when(v) {
+        Voice.Melody -> c.copy(melody = i)
+        Voice.Bass -> c.copy(bass = i)
+        Voice.Harmony -> c.copy(harmony = i)
+    }
+    fun instrument(c: GenerationConfig, v: Voice, i: Instrument) = inst(c,v,i)
+    private fun getValue(c: GenerationConfig, k: EvolutionKey): Double {
+        instrumentKeys[k]?.let { (v,f) -> return when(f) {
+            "gain" -> c.instrument(v).gain
+            "pan" -> c.instrument(v).pan
+            else -> c.instrument(v).cutoff
+        } }
+        effectKeys[k]?.let { (v,echo) -> return if (echo) c.instrument(v).effects.echo else c.instrument(v).effects.reverb }
+        return when(k) {
+            EvolutionKey.Density -> c.density
+            EvolutionKey.Variation -> c.variation
+            EvolutionKey.Rest -> c.restChance
+            EvolutionKey.Syncopation -> c.syncopation
+            EvolutionKey.Swing -> c.swing
+            EvolutionKey.Ornament -> c.ornamentChance
+            EvolutionKey.ChordTension -> c.harmonicTension
+            EvolutionKey.ChordWeight -> c.chordWeight
+            EvolutionKey.DrumLevel -> c.drumLevel
+            EvolutionKey.DrumVariation -> c.drumVariation
+            EvolutionKey.DrumTone -> c.drumTone
+            EvolutionKey.DrumEcho -> c.drumEffects.echo
+            EvolutionKey.DrumReverb -> c.drumEffects.reverb
+            EvolutionKey.Warmth -> c.loFi.warmth
+            EvolutionKey.Noise -> c.loFi.noise
+            EvolutionKey.Flutter -> c.loFi.flutter
+            EvolutionKey.Tempo -> c.bpm.toDouble()
+            else -> 0.0
+        }
+    }
+    fun set(c: GenerationConfig, k: EvolutionKey, value: Double): GenerationConfig {
+        val x = value.coerceIn(k.minimum,k.maximum)
+        extraEffects[k]?.let { (index,field) ->
+            val e = effect(c,index)
+            val next = when(field) { "delay" -> e.copy(delayMs = x); "feedback" -> e.copy(feedback = x); else -> e.copy(room = x) }
+            return when(index) {
+                0 -> c.copy(melody = c.melody.copy(effects = next))
+                1 -> c.copy(bass = c.bass.copy(effects = next))
+                2 -> c.copy(harmony = c.harmony.copy(effects = next))
+                else -> c.copy(drumEffects = next)
+            }
+        }
+        instrumentKeys[k]?.let { (v,f) -> val i = c.instrument(v)
+            return inst(c,v,when(f) { "gain" -> i.copy(gain = x); "pan" -> i.copy(pan = x); else -> i.copy(cutoff = x) }) }
+        effectKeys[k]?.let { (v,echo) -> val i = c.instrument(v)
+            return inst(c,v,i.copy(effects = if (echo) i.effects.copy(echo = x) else i.effects.copy(reverb = x))) }
+        return when(k) {
+            EvolutionKey.Density -> c.copy(density = x)
+            EvolutionKey.Variation -> c.copy(variation = x)
+            EvolutionKey.Rest -> c.copy(restChance = x)
+            EvolutionKey.Syncopation -> c.copy(syncopation = x)
+            EvolutionKey.Swing -> c.copy(swing = x.coerceAtMost(0.45))
+            EvolutionKey.Ornament -> c.copy(ornamentChance = x)
+            EvolutionKey.ChordTension -> c.copy(harmonicTension = x)
+            EvolutionKey.ChordWeight -> c.copy(chordWeight = x)
+            EvolutionKey.DrumLevel -> c.copy(drumLevel = x)
+            EvolutionKey.DrumVariation -> c.copy(drumVariation = x)
+            EvolutionKey.DrumTone -> c.copy(drumTone = x)
+            EvolutionKey.DrumEcho -> c.copy(drumEffects = c.drumEffects.copy(echo = x))
+            EvolutionKey.DrumReverb -> c.copy(drumEffects = c.drumEffects.copy(reverb = x))
+            EvolutionKey.Warmth -> c.copy(loFi = c.loFi.copy(warmth = x))
+            EvolutionKey.Noise -> c.copy(loFi = c.loFi.copy(noise = x))
+            EvolutionKey.Flutter -> c.copy(loFi = c.loFi.copy(flutter = x))
+            EvolutionKey.Tempo -> c.copy(bpm = x.toInt())
+            else -> c
+        }
+    }
+}
+
+data class EvolutionScene(val name: String, val config: GenerationConfig)
+data class EvolutionMemory(val previous: String = "", val scenes: Map<Int, EvolutionScene> = emptyMap())
+
+class EvolutionPlanner {
+    private val names = listOf("Establish", "Answer", "Develop", "Space", "Return")
+    private fun hash(seed: Int, position: Long, salt: Int): Double {
+        var x = seed.toUInt() xor (position.toUInt()*2654435761u) xor (salt.toUInt()*2246822519u)
+        x = (x xor (x shr 16))*0x7feb352du
+        x = (x xor (x shr 15))*0x846ca68bu
+        return (x xor (x shr 16)).toDouble()/4294967296.0
+    }
+    fun plan(base: GenerationConfig, bar: Long, memory: EvolutionMemory): Pair<EvolutionScene,EvolutionMemory> {
+        val settings = base.evolution
+        if (!settings.enabled || settings.amount <= 0) return EvolutionScene("Original",base) to memory
+        val pos = base.arrangement.position(bar,base.phraseBars)
+        val phrase = bar/base.phraseBars
+        val sectionStart = pos.phrase == 0
+        val role = when(base.arrangement.timeline()[pos.section].type) {
+            SectionType.Intro -> 0
+            SectionType.Breakdown -> 3
+            SectionType.Build -> 2
+            SectionType.Return -> 4
+            else -> if (pos.phrase == 0) 0 else if (pos.phrase % 2 == 0) 2 else 1
+        }
+        val choice = if (sectionStart) role else {
+            val candidates = (0..4).filter { names[it] != memory.previous }
+            candidates[(hash(base.seed,phrase,99)*candidates.size).toInt().coerceAtMost(candidates.lastIndex)]
+        }
+        // Revisit the first scene of each section role when the role returns.
+        val cached = if (sectionStart && role == 4) memory.scenes[0] else null
+        var c = base
+        val amount = settings.amount
+        for ((index,key) in EvolutionValues.numeric.withIndex()) {
+            val value = EvolutionValues.get(base,key)
+            val inactive = value == 0.0 || EvolutionValues.effectInactive(base,key) || when(key) {
+                EvolutionKey.MelodyGain, EvolutionKey.MelodyEcho, EvolutionKey.MelodyReverb,
+                EvolutionKey.MelodyPan, EvolutionKey.MelodyCutoff -> Voice.Melody !in base.enabledLayers
+                EvolutionKey.BassGain, EvolutionKey.BassEcho, EvolutionKey.BassReverb,
+                EvolutionKey.BassPan, EvolutionKey.BassCutoff -> Voice.Bass !in base.enabledLayers
+                EvolutionKey.HarmonyGain, EvolutionKey.HarmonyEcho, EvolutionKey.HarmonyReverb,
+                EvolutionKey.HarmonyPan, EvolutionKey.HarmonyCutoff -> Voice.Harmony !in base.enabledLayers
+                EvolutionKey.DrumLevel, EvolutionKey.DrumEcho, EvolutionKey.DrumReverb,
+                EvolutionKey.DrumTone, EvolutionKey.DrumVariation -> !base.drumsEnabled || base.drumGroove == DrumGroove.Off
+                else -> false
+            }
+            if (!settings.permits(key,inactive)) continue
+            val rule = settings.rule(key)
+            val range = key.maximum-key.minimum
+            val radius = when(key) {
+                EvolutionKey.Tempo -> 12.0*amount
+                EvolutionKey.MelodyCutoff, EvolutionKey.BassCutoff, EvolutionKey.HarmonyCutoff ->
+                    maxOf(200.0,value*0.45)*amount
+                EvolutionKey.MelodyDelay, EvolutionKey.BassDelay, EvolutionKey.HarmonyDelay, EvolutionKey.DrumDelay -> 180.0*amount
+                else -> range*0.35*amount
+            }
+            val low = rule.low ?: if (inactive && rule.allowInactive) key.minimum else maxOf(key.minimum,value-radius)
+            val high = rule.high ?: if (inactive && rule.allowInactive) minOf(key.maximum,key.minimum+range*0.5)
+                else minOf(key.maximum,value+radius)
+            val sceneDirection = when(choice) { 0 -> -0.25; 1 -> 0.0; 2 -> 0.3; 3 -> -0.35; else -> -0.1 }
+            val random = hash(base.seed,phrase,index+choice*131)
+            val fraction = if (key in setOf(EvolutionKey.Density,EvolutionKey.Variation,EvolutionKey.DrumVariation,
+                EvolutionKey.ChordTension,EvolutionKey.Syncopation)) (random+sceneDirection).coerceIn(0.0,1.0) else random
+            val target = minOf(low,high)+(abs(high-low))*fraction
+            // Tempo advances by at most two BPM per phrase.
+            val x = if (inactive && rule.allowInactive && key.minimum == 0.0 &&
+                (rule.low == null || rule.low == 0.0) && hash(base.seed,phrase,index+701) < 0.25) 0.0
+            else if (key == EvolutionKey.Tempo) {
+                val prior = memory.scenes[-1]?.config?.bpm?.toDouble() ?: value
+                target.coerceIn(prior-2.0,prior+2.0)
+            } else target
+            c = EvolutionValues.set(c,key,x)
+        }
+        for (key in EvolutionValues.switchable) {
+            if (settings.rule(key).mode == EvolutionMode.Off) c = EvolutionValues.set(c,key,0.0)
+        }
+        if (settings.rule(EvolutionKey.TextureChoice).mode == EvolutionMode.Off) c = c.copy(texture = Texture.Off)
+        if (settings.rule(EvolutionKey.DrumGrooveChoice).mode == EvolutionMode.Off) c = c.copy(drumGroove = DrumGroove.Off)
+        fun permits(key: EvolutionKey, inactive: Boolean) = settings.permits(key,inactive)
+        fun layer(key: EvolutionKey, voice: Voice) {
+            val active = voice in base.enabledLayers
+            if (permits(key,!active)) {
+                val probability = if (key in settings.rules) 0.3 else when(voice) {
+                    Voice.Melody -> 0.04
+                    Voice.Bass -> 0.06
+                    Voice.Harmony -> 0.18
+                }
+                val on = hash(base.seed,phrase,key.ordinal) > amount*probability
+                c = c.copy(enabledLayers = if (on) c.enabledLayers+voice else c.enabledLayers-voice)
+            }
+            if (key in settings.rules && settings.rule(key).mode == EvolutionMode.Off)
+                c = c.copy(enabledLayers = c.enabledLayers-voice)
+        }
+        layer(EvolutionKey.MelodyLayer,Voice.Melody)
+        layer(EvolutionKey.BassLayer,Voice.Bass)
+        layer(EvolutionKey.HarmonyLayer,Voice.Harmony)
+        if (permits(EvolutionKey.DrumsLayer,!base.drumsEnabled))
+            c = c.copy(drumsEnabled = hash(base.seed,phrase,17) > amount*
+                (if (EvolutionKey.DrumsLayer in settings.rules) 0.25 else 0.04))
+        if (settings.rule(EvolutionKey.DrumsLayer).mode == EvolutionMode.Off) c = c.copy(drumsEnabled = false)
+        val soundKeys = listOf(EvolutionKey.MelodySound,EvolutionKey.BassSound,EvolutionKey.HarmonySound)
+            .sortedBy { hash(base.seed,phrase,it.ordinal+400) }
+        val changedSound = soundKeys.firstOrNull { key ->
+            val voice = when(key) { EvolutionKey.MelodySound -> Voice.Melody; EvolutionKey.BassSound -> Voice.Bass; else -> Voice.Harmony }
+            permits(key,voice !in base.enabledLayers || base.instrument(voice).gain == 0.0)
+        }
+        for ((key,voice) in listOf(EvolutionKey.MelodySound to Voice.Melody,
+            EvolutionKey.BassSound to Voice.Bass,EvolutionKey.HarmonySound to Voice.Harmony)) {
+            val i = c.instrument(voice)
+            if (!permits(key, voice !in base.enabledLayers || i.gain == 0.0)) continue
+            val sounds = EvolutionSounds.selected(settings,voice).filter { it.sample == null || InstrumentCatalog.find(it.sample) != null }
+            if (key == changedSound && sounds.isNotEmpty() && hash(base.seed,phrase,key.ordinal) < amount*0.65) {
+                val sound = sounds[(hash(base.seed,phrase,key.ordinal+100)*sounds.size).toInt().coerceAtMost(sounds.lastIndex)]
+                c = EvolutionValues.instrument(c,voice,i.copy(sample = sound.sample,timbre = sound.timbre,
+                    wave = sound.wave,envelope = sound.envelope,harmonicContent = sound.harmonicContent))
+            }
+        }
+        fun pickIndex(size: Int, key: EvolutionKey) = (hash(base.seed,phrase,key.ordinal)*size).toInt().coerceIn(0,size-1)
+        if (permits(EvolutionKey.TextureChoice,base.texture == Texture.Off))
+            c = c.copy(texture = listOf(base.texture,Texture.Blocks,Texture.Stabs,Texture.Arpeggio)[pickIndex(4,EvolutionKey.TextureChoice)])
+        if (permits(EvolutionKey.BassPatternChoice,Voice.Bass !in base.enabledLayers))
+            c = c.copy(bassPattern = listOf(base.bassPattern,BassPattern.Root,BassPattern.RootFifth)[pickIndex(3,EvolutionKey.BassPatternChoice)])
+        if (permits(EvolutionKey.DrumGrooveChoice,base.drumGroove == DrumGroove.Off || !base.drumsEnabled)) {
+            val grooves = listOf(base.drumGroove) + DrumGroove.entries.filter { it != DrumGroove.Off }
+            c = c.copy(drumGroove = grooves[pickIndex(grooves.size,EvolutionKey.DrumGrooveChoice)])
+        }
+        if (sectionStart && permits(EvolutionKey.HarmonyChange,base.fixedChord || base.randomHarmony) && base.scale.intervals.size == 7 &&
+            base.progression.size > 1 && hash(base.seed,phrase,37) < amount) {
+            val p = base.progression.toMutableList()
+            p[p.lastIndex] = if (p.last() == 4) 0 else 4
+            c = c.copy(progression = p)
+        }
+        // A return restores the scene's musical choices while tempo continues from the current clock.
+        if (cached != null) c = cached.config.copy(bpm = c.bpm, evolution = base.evolution)
+        val scene = EvolutionScene(names[choice],c.validated())
+        val scenes = memory.scenes.toMutableMap()
+        scenes[choice] = scene
+        scenes[-1] = scene
+        return scene to EvolutionMemory(scene.name,scenes)
+    }
+}

@@ -85,6 +85,11 @@ class LayerEffects(private val rate: Int) {
     private val dampL = DoubleArray(4)
     private val dampR = DoubleArray(4)
     var settings = Effects()
+    var smoothChanges = false
+    private var wetEcho = 0.0
+    private var wetRoom = 0.0
+    private var feedback = 0.35
+    private var room = 0.6
     var inputL = 0.0
     var inputR = 0.0
     var outputL = 0.0
@@ -108,25 +113,32 @@ class LayerEffects(private val rate: Int) {
 
     fun process() {
         val e = settings
+        val smoothing = if (smoothChanges) 0.0015 else 1.0
+        wetEcho += (e.echo-wetEcho)*smoothing
+        wetRoom += (e.reverb-wetRoom)*smoothing
+        feedback += (e.feedback-feedback)*smoothing
+        room += (e.room-room)*smoothing
+        if (wetEcho < 0.00001 && e.echo == 0.0) wetEcho = 0.0
+        if (wetRoom < 0.00001 && e.reverb == 0.0) wetRoom = 0.0
         val l = inputL
         val r = inputR
         inputL = 0.0; inputR = 0.0
-        if (e.echo <= 0 && e.reverb <= 0) {
+        if (wetEcho <= 0 && wetRoom <= 0) {
             if (active) reset()
             outputL = l; outputR = r
             return
         }
         if (!active) { delayFrames = (rate*e.delayMs/1000).coerceIn(1.0,(delayL.size-2).toDouble()); active = true }
         delayFrames += ((rate*e.delayMs/1000).coerceIn(1.0,(delayL.size-2).toDouble())-delayFrames)*0.001
-        val dl = if (e.echo > 0) delayed(delayL) else 0.0
-        val dr = if (e.echo > 0) delayed(delayR) else 0.0
-        delayL[delayPos] = (l+dr*e.feedback).toFloat()
-        delayR[delayPos] = (r+dl*e.feedback).toFloat()
+        val dl = if (wetEcho > 0) delayed(delayL) else 0.0
+        val dr = if (wetEcho > 0) delayed(delayR) else 0.0
+        delayL[delayPos] = (l+dr*feedback).toFloat()
+        delayR[delayPos] = (r+dl*feedback).toFloat()
         delayPos = (delayPos+1)%delayL.size
         var rl = 0.0
         var rr = 0.0
-        if (e.reverb > 0) {
-            val feedback = 0.52+0.43*e.room
+        if (wetRoom > 0) {
+            val feedback = 0.52+0.43*room
             val send = (l+r)*0.25
             for (i in 0..3) {
                 val pl = positionsL[i]
@@ -143,7 +155,7 @@ class LayerEffects(private val rate: Int) {
                 rr += vr*0.35
             }
         }
-        outputL = l+dl*e.echo+rl*e.reverb
-        outputR = r+dr*e.echo+rr*e.reverb
+        outputL = l+dl*wetEcho+rl*wetRoom
+        outputR = r+dr*wetEcho+rr*wetRoom
     }
 }

@@ -34,19 +34,38 @@ internal fun presentationFrame(frame: Long, timestampNanos: Long, nowNanos: Long
 }
 
 /** Converts between the device frame clock and the score coordinates of one segment. */
-internal data class ScoreClock(val startFrame: Long, val startTick: Long, val barFrames: Double, val barTicks: Int) {
-    fun tickAt(frame: Double): Double = startTick + (frame-startFrame)*barTicks/barFrames
-    fun frameAt(tick: Long): Double = startFrame + (tick-startTick)*barFrames/barTicks
+internal data class ScoreClock(val startFrame: Long, val startTick: Long, val barFrames: Double,
+    val barTicks: Int, val endBarFrames: Double = barFrames, val spanTicks: Int = barTicks) {
+    private val a get() = barFrames/barTicks
+    private val slope get() = (endBarFrames/barTicks-a)/spanTicks
+    private fun frames(x: Double): Double {
+        val n = x.coerceIn(0.0,spanTicks.toDouble())
+        return a*n+0.5*slope*n*n + (x-n)*if (x < 0) a else a+slope*spanTicks
+    }
+    fun frameAt(tick: Long): Double = startFrame+frames((tick-startTick).toDouble())
+    fun tickAt(frame: Double): Double {
+        val y = frame-startFrame
+        val end = frames(spanTicks.toDouble())
+        val x = when {
+            y < 0 -> y/a
+            y > end -> spanTicks+(y-end)/(a+slope*spanTicks)
+            kotlin.math.abs(slope) < 1e-12 -> y/a
+            else -> 2*y/(a+kotlin.math.sqrt((a*a+2*slope*y).coerceAtLeast(0.0)))
+        }
+        return startTick+x
+    }
 }
 
 enum class PlayStatus { Stopped, Playing, Paused, Loading, Error }
 data class VisibleSection(val type: SectionType, val start: Long, val end: Long, val begins: Boolean)
+data class SceneVisual(val name: String, val changes: List<String>)
 data class MixVisual(val outgoing: GenerationConfig, val outgoingBar: Double, val progress: Double)
 data class PlayerState(val status: PlayStatus = PlayStatus.Stopped, val config: GenerationConfig = GenerationConfig(),
     val activeConfig: GenerationConfig = GenerationConfig(), val bar: Long = 0, val degree: Int = 0,
     val chords: List<Int> = emptyList(), val preview: List<ScoreEvent> = emptyList(), val error: String? = null,
     val playTick: Double = 0.0, val liveEvents: List<ScoreEvent> = emptyList(),
-    val liveSections: List<VisibleSection> = emptyList(), val mixVisual: MixVisual? = null)
+    val liveSections: List<VisibleSection> = emptyList(), val mixVisual: MixVisual? = null,
+    val scene: SceneVisual? = null, val upcomingScene: String? = null)
 @Serializable data class SavedSettings(val version: Int = 1, val current: GenerationConfig = GenerationConfig(),
     val presets: Map<String,GenerationConfig> = emptyMap(), val bluetoothDelayMs: Int = 0)
 object FactoryPresets {
@@ -196,6 +215,13 @@ class PlaybackController {
         configure(config)
         return true
     }
+    fun saveVariation(name: String) {
+        val n = name.trim().take(60)
+        if (n.isEmpty() || n in FactoryPresets.all) return
+        val live = mutable.value.activeConfig.copy(evolution = mutable.value.config.evolution)
+        presetFlow.value = presetFlow.value + (n to live.validated())
+        persist()
+    }
     fun savePreset(name: String) {
         val n = name.trim().take(60)
         if (n.isNotEmpty() && n !in FactoryPresets.all) { presetFlow.value = presetFlow.value + (n to mutable.value.config); persist() }
@@ -264,10 +290,15 @@ class PlaybackController {
                 withContext(Dispatchers.Default) {
                     data class Timeline(val start: Long, val end: Long, val bar: Long,
                         val barFrames: Double, val config: GenerationConfig, val segment: Segment,
-                        val initial: CompositionState)
+                        val initial: CompositionState, val clock: ScoreClock, val scene: SceneVisual?)
                     val renderer = SessionMixer(rate, bank)
                     val engine = CompositionEngine()
                     var config = mutable.value.config
+                    var lastRequested = config
+                    val evolution = EvolutionPlanner()
+                    var evolutionMemory = EvolutionMemory()
+                    var tempo = config.bpm.toDouble()
+                    var previousSceneConfig = config
                     var composition = engine.initial(config.seed)
                     var appliedPresetRevision = presetRevision.value
                     var appliedNext = nextRevision.value
@@ -289,31 +320,29 @@ class PlaybackController {
                         if (mutable.value.status == PlayStatus.Paused) { delay(20); continue }
                         val requested = mutable.value.config
                         renderer.volume = requested.volume
-                        Voice.entries.forEach { renderer.setEffects(it,requested.instrument(it).effects) }
-                        renderer.setDrumEffects(requested.drumEffects)
-                        renderer.setDrumParts(requested.drumLevels,requested.soloDrum,requested.drumTone,requested.drumPartEffects)
-                        renderer.setLoFi(requested.loFi)
                         while (timeline.size > 1 && timeline[0].end <= renderer.frame) timeline.removeAt(0)
                         val current = timeline.firstOrNull()
                         // Apply musical edits on the next render block. Limit rebuilds while dragging
                         // sliders to keep audio rendering responsive. Volume is smoothed separately.
-                        val musicalChange = requested.copy(volume = config.volume, loFi = config.loFi,
-                            drumEffects = config.drumEffects, drumPartEffects = config.drumPartEffects,
-                            drumLevels = config.drumLevels, soloDrum = config.soloDrum, drumTone = config.drumTone) != config
+                        val musicalChange = requested.copy(volume = lastRequested.volume) != lastRequested
                         val presetChanged = presetRevision.value != appliedPresetRevision
                         val arrangementChanged = requested.arrangement != config.arrangement
                         val sectionBoundary = current != null && renderer.frame >= current.start &&
                             current.config.arrangement.position(current.bar,current.config.phraseBars).phrase == 0
                         if (current != null && presetChanged) {
                             // Quantize against the outgoing tempo, using its scheduled score clock.
-                            val beatFrames = current.barFrames * QUARTER / current.config.meter.ticks
-                            val beat = kotlin.math.floor((renderer.frame-current.start)/beatFrames).toLong()+1
-                            val boundary = current.start + kotlin.math.round(beat*beatFrames).toLong()
+                            val tick = current.clock.tickAt(renderer.frame.toDouble())
+                            val beat = kotlin.math.floor(tick/QUARTER).toLong()+1
+                            val boundary = kotlin.math.round(current.clock.frameAt(beat*QUARTER)).toLong()
                             if (boundary <= renderer.frame+1024) {
                                 val fade = (rate*0.12).toInt()
                                 renderer.replaceScheduleAt(boundary,fade)
                                 timeline.clear()
                                 config = requested
+                                lastRequested = requested
+                                evolutionMemory = EvolutionMemory()
+                                tempo = config.bpm.toDouble()
+                                previousSceneConfig = config
                                 mixOld = null
                                 appliedNext = nextRevision.value
                                 composition = engine.initial(config.seed)
@@ -336,6 +365,10 @@ class PlaybackController {
                                         requested.lowOctave == config.lowOctave && requested.highOctave == config.highOctave)
                                         current.initial.theme else emptyList())
                             config = requested
+                            lastRequested = requested
+                            evolutionMemory = EvolutionMemory()
+                            tempo = requested.bpm.toDouble()
+                            previousSceneConfig = requested
                             transitionFrame = null
                             mixOld = null
                             renderer.replaceSchedule(rate/50)
@@ -344,7 +377,7 @@ class PlaybackController {
                             nextFrame = renderer.frame
                             lastRebuild = renderer.frame
                         } else if (!musicalChange) {
-                            config = requested
+                            lastRequested = requested
                         }
                         previews.tryReceive().getOrNull()?.let { instrument ->
                             renderer.enqueue(listOf(RenderEvent(renderer.frame+512,rate.toLong(),60,0.8,instrument)))
@@ -359,17 +392,17 @@ class PlaybackController {
                                 val oldConfig = config
                                 val blendBars = config.mixing.bars
                                 val boundary = nextFrame
-                                val framesPerBar = rate*60.0/config.bpm * config.meter.ticks/QUARTER
+                                val framesPerBar = rate*60.0/tempo * config.meter.ticks/QUARTER
                                 val length = (blendBars*framesPerBar).toLong().coerceAtLeast(1)
                                 renderer.begin(boundary,length,config.mixing.direction)
                                 mixStart = boundary
                                 mixEnd = boundary+length
-                                mixOld = oldConfig
+                                mixOld = oldConfig.copy(bpm = tempo.toInt())
                                 mixFromBar = (composition.bar-blendBars).coerceAtLeast(0)
                                 // Continue the outgoing material under the new composition.
                                 var tail = composition.copy(bar = mixFromBar)
                                 var tailFrame = boundary
-                                val framesPerTick = rate*60.0/config.bpm/QUARTER
+                                val framesPerTick = rate*60.0/tempo/QUARTER
                                 while (tailFrame < mixEnd) {
                                     val segment = engine.generate(config,tail)
                                     val tickStart = tail.bar*config.meter.ticks
@@ -388,8 +421,8 @@ class PlaybackController {
                                 val seed = config.seed*1664525+1013904223
                                 val tonic = (config.tonic+if (seed and 1 == 0) 7 else 0)%12
                                 config = config.copy(seed = seed,tonic = tonic)
-                                val nextConfig = config
-                                mutable.update { if (it.config == oldConfig) it.copy(config = nextConfig) else it }
+                                evolutionMemory = EvolutionMemory()
+                                previousSceneConfig = config
                                 composition = engine.initial(seed)
                                 // Begin at the first main section when available.
                                 val mainIndex = config.arrangement.timeline().indexOfFirst {
@@ -401,34 +434,59 @@ class PlaybackController {
                                 appliedNext = nextRevision.value
                             }
                             val initial = composition
-                            val segment = engine.generate(config, initial)
-                            val framesPerTick = rate*60.0/config.bpm/QUARTER
-                            val barFrames = config.meter.ticks*framesPerTick
+                            val (scene, memory) = evolution.plan(config,initial.bar,evolutionMemory)
+                            evolutionMemory = memory
+                            val effective = scene.config
+                            // Keep both decks on the same tempo throughout a blend.
+                            val targetTempo = if (renderer.blending) tempo else
+                                tempo+(effective.bpm-tempo).coerceIn(-2.0,2.0)
                             val tickStart = initial.bar*config.meter.ticks
-                            val end = nextFrame+(config.phraseBars*barFrames).toLong()
+                            val clock = ScoreClock(nextFrame,tickStart,
+                                rate*60.0/tempo * config.meter.ticks/QUARTER,config.meter.ticks,
+                                rate*60.0/targetTempo * config.meter.ticks/QUARTER,
+                                config.phraseBars*config.meter.ticks)
+                            val segment = engine.generate(effective, initial)
+                            val end = kotlin.math.round(clock.frameAt(tickStart+config.phraseBars.toLong()*config.meter.ticks)).toLong()
+                            val changes = EvolutionValues.numeric.filter {
+                                EvolutionValues.get(effective,it) != EvolutionValues.get(config,it)
+                            }.map { it.name }.toMutableList()
+                            Voice.entries.forEach { v ->
+                                if (effective.instrument(v) != previousSceneConfig.instrument(v)) changes += v.name
+                            }
+                            val sceneVisual = SceneVisual(scene.name,changes.distinct())
+                            fun soundIdentity(i: Instrument) = listOf(i.sample,i.timbre,i.wave,i.envelope,i.octave,i.harmonicContent)
+                            val changedSounds = Voice.entries.filter {
+                                soundIdentity(effective.instrument(it)) != soundIdentity(previousSceneConfig.instrument(it))
+                            }.toSet()
+                            renderer.scheduleScene(nextFrame,effective,changedSounds)
                             renderer.enqueue(segment.events.filter { e ->
-                                if (e.drum != null) config.drumsEnabled else e.voice in config.enabledLayers
+                                if (e.drum != null) effective.drumsEnabled else e.voice in effective.enabledLayers
                             }.map { e ->
-                                RenderEvent(nextFrame+((e.start-tickStart)*framesPerTick).toLong(),
-                                    (e.duration*framesPerTick).toLong(), e.pitch, e.velocity,
+                                val at = kotlin.math.round(clock.frameAt(e.start)).toLong()
+                                val stop = kotlin.math.round(clock.frameAt(e.start+e.duration)).toLong()
+                                RenderEvent(at,(stop-at).coerceAtLeast(1),e.pitch,e.velocity,
                                     if (e.drum != null) Instrument(Wave.Sine, gain = 0.95)
-                                    else if (e.response) config.melody.copy(sample = "shakuhachi",
-                                        envelope = InstrumentCatalog.find("shakuhachi")!!.envelope, gain = config.melody.gain*0.7)
-                                    else config.instrument(e.voice).let { it.copy(cutoff = (it.cutoff*e.toneFactor).coerceAtLeast(40.0)) }, e.drum, e.voice,
-                                    if (transitionFrame != null && nextFrame == transitionFrame) {
-                                        val offset = ((e.start-tickStart)*framesPerTick).toLong()
-                                        (transitionFade-offset).coerceIn(0L,transitionFade.toLong()).toInt()
+                                    else if (e.response) effective.melody.copy(sample = "shakuhachi",
+                                        envelope = InstrumentCatalog.find("shakuhachi")!!.envelope, gain = effective.melody.gain*0.7)
+                                    else effective.instrument(e.voice).let { it.copy(cutoff = (it.cutoff*e.toneFactor).coerceAtLeast(40.0)) },
+                                    e.drum,e.voice, if (transitionFrame == nextFrame || (e.drum == null && e.voice in changedSounds)) {
+                                        val fade = if (transitionFrame == nextFrame) transitionFade else rate*80/1000
+                                        val offset = at-nextFrame
+                                        (fade-offset).coerceIn(0L,fade.toLong()).toInt()
                                     } else 0)
                             })
-                            val entry = Timeline(nextFrame,end,initial.bar,barFrames,config,segment,initial)
+                            val entry = Timeline(nextFrame,end,initial.bar,clock.barFrames, effective,segment,initial,clock,sceneVisual)
                             timeline += entry
                             visualTimeline.removeAll { it.start >= entry.start }
                             visualTimeline += entry
+                            tempo = targetTempo
+                            previousSceneConfig = effective
                             nextFrame = end
                             composition = segment.next
                         }
                         val playing = timeline.first()
-                        val localBar = ((renderer.frame-playing.start)/playing.barFrames).toLong()
+                        val localBar = ((playing.clock.tickAt(renderer.frame.toDouble()) -
+                            playing.bar*playing.config.meter.ticks)/playing.config.meter.ticks).toLong()
                             .coerceIn(0, (playing.config.phraseBars-1).toLong())
                         val bar = playing.bar+localBar
                         val degree = playing.segment.chords[localBar.toInt()].second
@@ -446,13 +504,11 @@ class PlaybackController {
                             }
                             val visible = visualTimeline.lastOrNull { it.start <= audibleFrame }
                             if (visible != null && (audibleFrame-lastVisualFrame >= rate/30 || lastVisualFrame < 0)) {
-                                val clock = ScoreClock(visible.start, visible.bar*visible.config.meter.ticks,
-                                    visible.barFrames, visible.config.meter.ticks)
+                                val clock = visible.clock
                                 val tick = clock.tickAt(audibleFrame.toDouble())
                                 val events = visualTimeline.flatMapIndexed { index, t ->
                                     val cutoff = visualTimeline.getOrNull(index+1)?.start ?: t.end
-                                    val sourceClock = ScoreClock(t.start, t.bar*t.config.meter.ticks,
-                                        t.barFrames, t.config.meter.ticks)
+                                    val sourceClock = t.clock
                                     t.segment.events.filter { e ->
                                         (if (e.drum != null) t.config.drumsEnabled else e.voice in t.config.enabledLayers) &&
                                             sourceClock.frameAt(e.start) < cutoff
@@ -481,7 +537,8 @@ class PlaybackController {
                                         (audibleFrame-mixStart).toDouble()/(mixEnd-mixStart))
                                 }
                                 mutable.update { it.copy(playTick = tick, liveEvents = events, liveSections = sections,
-                                    activeConfig = visible.config, mixVisual = mix) }
+                                    activeConfig = visible.config, mixVisual = mix, scene = visible.scene,
+                                    upcomingScene = visualTimeline.firstOrNull { it.start > audibleFrame }?.scene?.name) }
                                 lastVisualFrame = audibleFrame
                             }
                         } else {
@@ -518,7 +575,7 @@ class PlaybackController {
         job?.cancel()
         status(PlayStatus.Stopped)
         mutable.update { it.copy(bar = 0, degree = 0, chords = emptyList(), preview = emptyList(),
-            playTick = 0.0, liveEvents = emptyList(), liveSections = emptyList(), mixVisual = null, activeConfig = it.config, error = null) }
+            playTick = 0.0, liveEvents = emptyList(), liveSections = emptyList(), mixVisual = null, scene = null, upcomingScene = null, activeConfig = it.config, error = null) }
     }
 }
 object Tunes {
