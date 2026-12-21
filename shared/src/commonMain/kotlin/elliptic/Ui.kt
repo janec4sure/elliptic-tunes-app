@@ -19,7 +19,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -211,9 +210,6 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
     MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF9CCBFF), secondary = Color(0xFFB5C9D9))) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeContentPadding()) {
-                Text("ELLIPTIC TUNES", Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.labelMedium, letterSpacing = 1.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TabRow(selectedTabIndex = page) {
                     listOf("Player", "Playlist", "Playground").forEachIndexed { i, title ->
                         Tab(selected = page == i, onClick = { page = i; section = null }, text = { Text(title) })
