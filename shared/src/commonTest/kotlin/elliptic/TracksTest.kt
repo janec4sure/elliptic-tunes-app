@@ -54,6 +54,12 @@ class TracksTest {
         assertTrue(engine.generate(off,engine.initial(off.seed)).events.isEmpty())
     }
 
+    @Test fun barDividersFollowTheScrollingWindow() {
+        assertEquals(listOf(0.25f,0.75f),barDividers(-50.0,100.0,200.0))
+        assertEquals(listOf(0f,0.5f,1f),barDividers(100.0,100.0,200.0))
+        assertTrue(barDividers(0.0,0.0,100.0).isEmpty())
+    }
+
     @Test fun notesClipAtBothWindowEdges() {
         assertEquals(0f to 0.2f,noteWindowBounds(80,40,100.0,100.0))
         assertEquals(0.8f to 1f,noteWindowBounds(180,40,100.0,100.0))

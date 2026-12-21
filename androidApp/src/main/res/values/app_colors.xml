@@ -6,6 +6,7 @@
     <color name="token_drums">#FFAA65</color>
     <color name="token_plot_background">#211B19</color>
     <color name="token_plot_grid">#493B36</color>
+    <color name="token_plot_bar_grid">#806C62</color>
     <color name="token_cursor_light">#FFFFFF</color>
     <color name="token_cursor_dark">#000000</color>
     <color name="token_intro">#365765</color>

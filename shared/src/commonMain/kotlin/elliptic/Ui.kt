@@ -822,19 +822,18 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
             // The Compose canvas remains available on displays without HDR.
             val hdrNotes = buildList {
                 add(HighlightNote(0f,0f,1f,1f,AppColors.plotBackground.toArgb()))
-                val firstBar = kotlin.math.floor(start/bar).toLong()
-                for (n in firstBar..firstBar+4) {
-                    val x = ((n*bar-start)/span).toFloat()
-                    add(HighlightNote(x,0f,x+0.002f,1f,AppColors.plotGrid.toArgb()))
-                }
-                state.liveSections.filter { it.begins && it.start.toDouble() in start..(start+span) }.forEach {
-                    val x = ((it.start-start)/span).toFloat()
-                    add(HighlightNote(x,0f,x+0.004f,1f,sectionColor(it.type).toArgb()))
-                }
                 notes.forEach { (bounds, status) ->
                     val (sounding, opacity) = status
                     val color = if (sounding) colors[lane] else lerp(AppColors.plotBackground, colors[lane], opacity)
                     add(bounds.copy(rgb = color.toArgb(), glow = sounding))
+                }
+                barDividers(start,bar,span).forEach { x ->
+                    add(HighlightNote(x,0f,(x+0.004f).coerceAtMost(1f),1f,AppColors.plotBarGrid.toArgb()))
+                }
+                state.liveSections.filter { it.begins && it.start.toDouble() in start..(start+span) }.forEach {
+                    val x = ((it.start-start)/span).toFloat()
+                    add(HighlightNote(x,0f,(x+0.005f).coerceAtMost(1f),1f,
+                        lerp(sectionColor(it.type),AppColors.onSurface,0.4f).toArgb()))
                 }
                 add(HighlightNote(0.248f,0f,0.252f,1f,AppColors.cursorLight.toArgb()))
             }
@@ -845,15 +844,6 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
             Box(Modifier.fillMaxWidth().height(54.dp).clip(MaterialTheme.shapes.small).background(AppColors.plotBackground)) {
               Canvas(Modifier.matchParentSize()) {
                 val width = size.width
-                val firstBar = kotlin.math.floor(start/bar).toLong()
-                for (n in firstBar..firstBar+4) {
-                    val x = ((n*bar-start)/span*width).toFloat()
-                    drawLine(AppColors.plotGrid, Offset(x,0f), Offset(x,size.height), 1f)
-                }
-                state.liveSections.filter { it.begins && it.start.toDouble() in start..(start+span) }.forEach { section ->
-                    val x = ((section.start-start)/span*width).toFloat()
-                    drawLine(sectionColor(section.type),Offset(x,0f),Offset(x,size.height),2f)
-                }
                 notes.forEach { (note, status) ->
                     val (sounding, opacity) = status
                     val color = if (sounding) lerp(colors[lane], AppColors.cursorLight, 0.22f)
@@ -861,6 +851,7 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                     drawRect(color, Offset(note.left*width,note.top*size.height),
                         Size((note.right-note.left)*width, (note.bottom-note.top)*size.height))
                 }
+                drawTimeDividers(start,bar,span,state.liveSections)
                 drawLine(AppColors.cursorLight, Offset(width*0.25f,0f), Offset(width*0.25f,size.height), 2f)
               }
               HdrHighlights(Modifier.matchParentSize(), hdrNotes)
@@ -1412,6 +1403,7 @@ private fun evolutionLabel(key: EvolutionKey) =
                             drawRect(AppColors.primary,Offset(left*size.width,y),
                                 Size((right-left)*size.width,3f))
                         }
+                        drawTimeDividers(start,config.meter.ticks.toDouble(),span,state.liveSections)
                         drawLine(AppColors.cursorLight,Offset(size.width*0.25f,0f),Offset(size.width*0.25f,size.height),2f)
                     }
                 }
@@ -1546,5 +1538,19 @@ private fun evolutionLabel(key: EvolutionKey) =
             save(tracks.filterNot { it.id == t.id }.map { if (it.follows == t.id) it.copy(follows = null) else it })
             selected = null
         }) { Text("Remove") }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTimeDividers(
+    start: Double, bar: Double, span: Double, sections: List<VisibleSection>
+) {
+    barDividers(start,bar,span).forEach { position ->
+        val x = position*size.width
+        drawLine(AppColors.plotBarGrid,Offset(x,0f),Offset(x,size.height),2.dp.toPx())
+    }
+    sections.filter { it.begins && it.start.toDouble() in start..(start+span) }.forEach { section ->
+        val x = ((section.start-start)/span*size.width).toFloat()
+        drawLine(lerp(sectionColor(section.type),AppColors.onSurface,0.4f),
+            Offset(x,0f),Offset(x,size.height),3.dp.toPx())
     }
 }

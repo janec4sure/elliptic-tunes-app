@@ -12,6 +12,7 @@ object AppColors {
     val drums = Color(0xFFFFAA65)
     val plotBackground = Color(0xFF211B19)
     val plotGrid = Color(0xFF493B36)
+    val plotBarGrid = Color(0xFF806C62)
     val cursorLight = Color(0xFFFFFFFF)
     val cursorDark = Color(0xFF000000)
     val intro = Color(0xFF365765)
