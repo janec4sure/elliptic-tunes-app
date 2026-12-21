@@ -19,7 +19,8 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
       - uses: android-actions/setup-android@v3
-      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - run: ./gradlew :shared:testDebugUnitTest :androidApp:assembleRelease
       - name: Sign small preview APKs
         shell: bash
