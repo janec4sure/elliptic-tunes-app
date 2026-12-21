@@ -17,7 +17,7 @@ import kotlin.math.abs
     MelodySound(EvolutionGroup.Instruments), BassSound(EvolutionGroup.Instruments), HarmonySound(EvolutionGroup.Instruments),
     MelodyGain(EvolutionGroup.Instruments), BassGain(EvolutionGroup.Instruments), HarmonyGain(EvolutionGroup.Instruments),
     MelodyPan(EvolutionGroup.Instruments,-1.0,1.0), BassPan(EvolutionGroup.Instruments,-1.0,1.0),
-    HarmonyPan(EvolutionGroup.Instruments,-1.0,1.0),
+    HarmonyPan(EvolutionGroup.Instruments,-1.0,1.0), DrumPan(EvolutionGroup.Instruments,-1.0,1.0),
     MelodyCutoff(EvolutionGroup.Instruments,40.0,20000.0), BassCutoff(EvolutionGroup.Instruments,40.0,20000.0),
     HarmonyCutoff(EvolutionGroup.Instruments,40.0,20000.0),
     MelodyEcho(EvolutionGroup.Effects), BassEcho(EvolutionGroup.Effects), HarmonyEcho(EvolutionGroup.Effects),
@@ -46,7 +46,8 @@ import kotlin.math.abs
     val bassSets: List<InstrumentSet> = emptyList(),
     val harmonySets: List<InstrumentSet> = emptyList(),
     val melodySet: String = "Curated", val bassSet: String = "Curated", val harmonySet: String = "Curated",
-    val phrasesPerChange: Int = 8, val maxGroupsPerChange: Int = 2
+    val phrasesPerChange: Int = 8, val maxGroupsPerChange: Int = 2,
+    val roleRules: Map<TrackRole,Map<EvolutionKey,EvolutionRule>> = emptyMap()
 ) {
     fun validated() = copy(amount = amount.coerceIn(0.0,1.0),
         phrasesPerChange = if (phrasesPerChange in listOf(4,8,16,32)) phrasesPerChange else 8,
@@ -56,7 +57,8 @@ import kotlin.math.abs
             val high = r.high?.takeIf { it.isFinite() }?.coerceIn(key.minimum,key.maximum)
             r.copy(low = if (low != null && high != null) minOf(low,high) else low,
                 high = if (low != null && high != null) maxOf(low,high) else high)
-        }, melodySets = melodySets.take(16), bassSets = bassSets.take(16), harmonySets = harmonySets.take(16))
+        }, roleRules = roleRules.mapValues { validateRules(it.value) }, melodySets = melodySets.take(16), bassSets = bassSets.take(16), harmonySets = harmonySets.take(16))
+    fun forTrack(track: MusicTrack) = copy(rules = rules + roleRules[track.role].orEmpty() + track.evolutionRules)
     fun rule(key: EvolutionKey) = rules[key] ?: EvolutionRule()
     fun permits(key: EvolutionKey, inactive: Boolean = false): Boolean =
         enabled && key.group !in fixedGroups && rule(key).mode == EvolutionMode.Evolving &&
@@ -386,3 +388,11 @@ class EvolutionPlanner {
         return scene to EvolutionMemory(scene.name,scenes)
     }
 }
+
+internal fun validateRules(rules: Map<EvolutionKey,EvolutionRule>): Map<EvolutionKey,EvolutionRule> =
+    rules.mapValues { (key,r) ->
+        val low = r.low?.takeIf { it.isFinite() }?.coerceIn(key.minimum,key.maximum)
+        val high = r.high?.takeIf { it.isFinite() }?.coerceIn(key.minimum,key.maximum)
+        r.copy(low = if (low != null && high != null) minOf(low,high) else low,
+            high = if (low != null && high != null) maxOf(low,high) else high)
+    }

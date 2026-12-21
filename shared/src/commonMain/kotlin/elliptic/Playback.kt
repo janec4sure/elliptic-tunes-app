@@ -66,7 +66,7 @@ data class PlayerState(val status: PlayStatus = PlayStatus.Stopped, val config: 
     val playTick: Double = 0.0, val liveEvents: List<ScoreEvent> = emptyList(),
     val liveSections: List<VisibleSection> = emptyList(), val mixVisual: MixVisual? = null,
     val scene: SceneVisual? = null, val upcomingScene: String? = null, val mixCountdownSeconds: Int? = null, val nextMixDelaySeconds: Int = 1)
-@Serializable data class SavedSettings(val version: Int = 1, val current: GenerationConfig = GenerationConfig(),
+@Serializable data class SavedSettings(val version: Int = 2, val current: GenerationConfig = GenerationConfig(),
     val presets: Map<String,GenerationConfig> = emptyMap(), val bluetoothDelayMs: Int = 0)
 object FactoryPresets {
     val all = mapOf(
@@ -197,7 +197,9 @@ object FactoryPresets {
             }))
     }.let { presets ->
         val featured = listOf("Liquid DnB","Deep House","Japanese Chill Hop")
-        featured.associateWith { presets.getValue(it) } + presets
+        (featured.associateWith { presets.getValue(it) } + presets).mapValues { (name, config) ->
+            if (name == "Liquid DnB") liquidTracks(config) else config.migrateTrackMix()
+        }
     }
 }
 class PlaybackController {
@@ -206,7 +208,10 @@ class PlaybackController {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val store = SettingsStore()
     private val saved = runCatching { store.read()?.let { json.decodeFromString<SavedSettings>(it) } }
-        .getOrNull()?.takeIf { it.version == 1 } ?: SavedSettings()
+        .getOrNull()?.takeIf { it.version in 1..2 }?.let { old ->
+            if (old.version == 1) old.copy(version = 2, current = old.current.migrateTrackMix(),
+                presets = old.presets.mapValues { it.value.migrateTrackMix() }) else old
+        } ?: SavedSettings()
     private val mutable = MutableStateFlow(PlayerState(config = saved.current.validated(), activeConfig = saved.current.validated()))
     val state: StateFlow<PlayerState> = mutable.asStateFlow()
     private val presetFlow = MutableStateFlow(saved.presets.mapValues { it.value.validated() })
@@ -268,7 +273,7 @@ class PlaybackController {
         if (n.isEmpty() || n in FactoryPresets.all || n in presetFlow.value) return false
         presetFlow.value = presetFlow.value + (n to config.validated())
         persist()
-        configure(config)
+        configure(config.validated())
         return true
     }
     fun saveVariation(name: String) {
@@ -537,7 +542,14 @@ class PlaybackController {
                             val changedSounds = Voice.entries.filter {
                                 soundIdentity(effective.instrument(it)) != soundIdentity(previousSceneConfig.instrument(it))
                             }.toSet()
-                            renderer.scheduleScene(nextFrame,effective,changedSounds)
+                            renderer.scheduleScene(nextFrame,effective,changedSounds,initial.bar)
+                            val oldSection = previousSceneConfig.arrangement.timeline()[previousSceneConfig.arrangement.position(
+                                (initial.bar-1).coerceAtLeast(0),previousSceneConfig.phraseBars).section]
+                            val newSection = effective.arrangement.timeline()[effective.arrangement.position(initial.bar,effective.phraseBars).section]
+                            val entering = effective.tracks.orEmpty().filter { t ->
+                                initial.bar > 0 && t.participates(newSection,effective.arrangement.enabled) &&
+                                    previousSceneConfig.tracks?.firstOrNull { it.id == t.id }?.participates(oldSection,previousSceneConfig.arrangement.enabled) == false
+                            }.associate { it.id to roleFadeFrames(rate,it.role,effective.bpm) }
                             renderer.enqueue(segment.events.filter { e ->
                                 if (e.trackId != null) true else if (e.drum != null) effective.drumsEnabled else e.voice in effective.enabledLayers
                             }.map { e ->
@@ -548,7 +560,10 @@ class PlaybackController {
                                     else if (e.response && e.trackId == null) effective.melody.copy(sample = "shakuhachi",
                                         envelope = InstrumentCatalog.find("shakuhachi")!!.envelope, gain = effective.melody.gain*0.7)
                                     else effective.instrumentFor(e).let { it.copy(cutoff = (it.cutoff*e.toneFactor).coerceAtLeast(40.0)) },
-                                    e.drum,e.voice, if (transitionFrame == nextFrame || (e.drum == null && e.voice in changedSounds)) {
+                                    e.drum,e.voice, if (e.trackId in entering) {
+                                        val fade = entering[e.trackId] ?: 0
+                                        (fade-(at-nextFrame)).coerceIn(0L,fade.toLong()).toInt()
+                                    } else if (transitionFrame == nextFrame || (e.drum == null && e.voice in changedSounds)) {
                                         val fade = if (transitionFrame == nextFrame) transitionFade else rate*80/1000
                                         val offset = at-nextFrame
                                         (fade-offset).coerceIn(0L,fade.toLong()).toInt()
@@ -680,4 +695,29 @@ class PlaybackController {
 }
 object Tunes {
     val controller by lazy { PlaybackController() }
+}
+
+/** A shared break supplies the independently mixed drum tracks. */
+internal fun liquidTracks(config: GenerationConfig): GenerationConfig {
+    val base = config.migrateTrackMix()
+    val tracks = base.resolvedTracks().filterNot { it.role == TrackRole.Drums }.map {
+        if (it.role == TrackRole.Bass) it.copy(name = "Sub bass",reverbSend = 0.0,delaySend = 0.0) else it
+    }.toMutableList()
+    tracks += MusicTrack("mid-bass","Mid bass",TrackRole.Bass,
+        Instrument(timbre = SynthTimbre.WarmBass,gain = 0.24,cutoff = 1800.0,
+            envelope = Envelope(0.012,0.12,0.65,0.09)),follows = "bass",transpose = 12,
+        participation = TrackParticipation.Auto)
+    tracks += MusicTrack("atmosphere","Atmosphere",TrackRole.Atmosphere,
+        Instrument(timbre = SynthTimbre.CloudPad,gain = 0.17,pan = 0.15,cutoff = 3600.0,
+            envelope = Envelope(0.45,0.5,0.7,0.9)),reverbSend = 0.25,delaySend = 0.08)
+    val parts = listOf(
+        Triple("kick","Kick",setOf(Drum.Kick)),
+        Triple("snare","Snare",setOf(Drum.Snare,Drum.Clap)),
+        Triple("hats","Hats",setOf(Drum.Hat,Drum.ClosedHat,Drum.OpenHat)),
+        Triple("perc","Percussion",setOf(Drum.Rim)))
+    for ((id,name,partsSet) in parts) tracks += MusicTrack(id,name,TrackRole.Drums,
+        Instrument(Wave.Sine,gain = 0.95,pan = when(id) { "hats" -> 0.18; "perc" -> -0.22; else -> 0.0 }),
+        drumGroove = DrumGroove.DrumAndBass,drumParts = partsSet,
+        reverbSend = when(id) { "snare" -> 0.09; "perc" -> 0.12; else -> 0.0 })
+    return base.copy(tracks = tracks).validated()
 }

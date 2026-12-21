@@ -73,7 +73,7 @@ class LoFiProcessor(private val rate: Int) {
 }
 
 /** Parallel stereo feedback delay and damped, parallel-comb room reverb. */
-class LayerEffects(private val rate: Int) {
+class LayerEffects(private val rate: Int, private val wetOnly: Boolean = false) {
     private val delayL = FloatArray((rate*1.5).toInt()+2)
     private val delayR = FloatArray(delayL.size)
     private var delayPos = 0
@@ -125,7 +125,7 @@ class LayerEffects(private val rate: Int) {
         inputL = 0.0; inputR = 0.0
         if (wetEcho <= 0 && wetRoom <= 0) {
             if (active) reset()
-            outputL = l; outputR = r
+            outputL = if (wetOnly) 0.0 else l; outputR = if (wetOnly) 0.0 else r
             return
         }
         if (!active) { delayFrames = (rate*e.delayMs/1000).coerceIn(1.0,(delayL.size-2).toDouble()); active = true }
@@ -155,7 +155,7 @@ class LayerEffects(private val rate: Int) {
                 rr += vr*0.35
             }
         }
-        outputL = l+dl*wetEcho+rl*wetRoom
-        outputR = r+dr*wetEcho+rr*wetRoom
+        outputL = (if (wetOnly) 0.0 else l)+dl*wetEcho+rl*wetRoom
+        outputR = (if (wetOnly) 0.0 else r)+dr*wetEcho+rr*wetRoom
     }
 }

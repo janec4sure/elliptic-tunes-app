@@ -1425,6 +1425,21 @@ private fun evolutionLabel(key: EvolutionKey) =
     val t = tracks.firstOrNull { it.id == selected }
     if (t == null) {
         Text("Tracks can share a role and play independently.")
+        AdvancedControls("role buses and shared returns") {
+            SubControls {
+                TrackRole.entries.forEach { role ->
+                    SliderSetting("${role.name} bus",c.trackMix.roleGains[role] ?: 1.0,0f..1.5f) {
+                        change(c.copy(trackMix = c.trackMix.copy(roleGains = c.trackMix.roleGains+(role to it))))
+                    }
+                }
+                SliderSetting("Reverb return",c.trackMix.reverbReturn,0f..1f) {
+                    change(c.copy(trackMix = c.trackMix.copy(reverbReturn = it)))
+                }
+                SliderSetting("Delay return",c.trackMix.delayReturn,0f..1f) {
+                    change(c.copy(trackMix = c.trackMix.copy(delayReturn = it)))
+                }
+            }
+        }
         tracks.forEach { track ->
             OutlinedButton(onClick = { selected = track.id },modifier = Modifier.fillMaxWidth()) {
                 Text("${track.name} · ${track.role.name} · ${track.participation.name}")
@@ -1468,6 +1483,19 @@ private fun evolutionLabel(key: EvolutionKey) =
                         Choice("Play",t.sections[section] == true) { update(t.copy(sections = t.sections+(section to true))) }
                         Choice("Mute",t.sections[section] == false) { update(t.copy(sections = t.sections+(section to false))) }
                     }
+                }
+            }
+        }
+    }
+    if (t.role == TrackRole.Drums) SubControls {
+        FieldLabel("Drum parts")
+        Text("All parts uses the full groove. Select individual parts to share its timing.")
+        Toggle("All parts",t.drumParts.isEmpty()) { update(t.copy(drumParts = if (it) emptySet() else setOf(Drum.Kick))) }
+        if (t.drumParts.isNotEmpty()) SubControls {
+            Drum.entries.forEach { part ->
+                Toggle(part.name,part in t.drumParts) { on ->
+                    val parts = if (on) t.drumParts+part else t.drumParts-part
+                    if (parts.isNotEmpty()) update(t.copy(drumParts = parts))
                 }
             }
         }
@@ -1535,8 +1563,55 @@ private fun evolutionLabel(key: EvolutionKey) =
         }
     }
     EffectsEditor(t.instrument.effects,{ update(t.copy(instrument = t.instrument.copy(effects = it))) })
+    FieldLabel("Shared effects sends")
+    SubControls {
+        SliderSetting("Reverb send",t.reverbSend,0f..1f) { update(t.copy(reverbSend = it)) }
+        SliderSetting("Delay send",t.delaySend,0f..1f) { update(t.copy(delaySend = it)) }
+    }
     FieldLabel("Track evolution")
     Choices { TrackEvolution.entries.forEach { Choice(it.name,t.evolution == it) { update(t.copy(evolution = it)) } } }
+    if (t.evolution == TrackEvolution.Evolving) SubControls {
+        Text("Role defaults apply unless a track override is set.")
+        var roleDefaults by remember(t.id) { mutableStateOf(false) }
+        Choices {
+            Choice("Track overrides",!roleDefaults) { roleDefaults = false }
+            Choice("Role defaults",roleDefaults) { roleDefaults = true }
+        }
+        val roleRules = c.evolution.roleRules[t.role].orEmpty()
+        val keys = when (t.role) {
+            TrackRole.Drums -> listOf(EvolutionKey.DrumLevel,EvolutionKey.DrumPan)
+            TrackRole.Bass -> listOf(EvolutionKey.BassGain,EvolutionKey.BassPan,EvolutionKey.BassCutoff,EvolutionKey.BassSound)
+            TrackRole.Harmony,TrackRole.Atmosphere -> listOf(EvolutionKey.HarmonyGain,EvolutionKey.HarmonyPan,EvolutionKey.HarmonyCutoff,EvolutionKey.HarmonySound)
+            else -> listOf(EvolutionKey.MelodyGain,EvolutionKey.MelodyPan,EvolutionKey.MelodyCutoff,EvolutionKey.MelodySound)
+        }
+        keys.forEach { key ->
+            val rules = if (roleDefaults) roleRules else t.evolutionRules
+            val rule = rules[key]
+            fun setRule(value: EvolutionRule?) {
+                val next = if (value == null) rules-key else rules+(key to value)
+                if (roleDefaults) change(c.copy(evolution = c.evolution.copy(
+                    roleRules = c.evolution.roleRules+(t.role to next))))
+                else update(t.copy(evolutionRules = next))
+            }
+            Text(key.name,style = MaterialTheme.typography.labelMedium)
+            Choices {
+                Choice("Inherit",rule == null) { setRule(null) }
+                EvolutionMode.entries.forEach { mode ->
+                    Choice(mode.name,rule?.mode == mode) { setRule((rule ?: EvolutionRule()).copy(mode = mode)) }
+                }
+            }
+            if (rule?.mode == EvolutionMode.Evolving) SubControls {
+                Toggle("Allow inactive values",rule.allowInactive) { setRule(rule.copy(allowInactive = it)) }
+                if (key.maximum > key.minimum && key !in setOf(EvolutionKey.BassSound,EvolutionKey.HarmonySound,EvolutionKey.MelodySound)) {
+                    val low = rule.low ?: key.minimum
+                    val high = rule.high ?: key.maximum
+                    val range = key.minimum.toFloat()..key.maximum.toFloat()
+                    SliderSetting("Minimum",low,range) { setRule(rule.copy(low = it.coerceAtMost(high))) }
+                    SliderSetting("Maximum",high,range) { setRule(rule.copy(high = it.coerceAtLeast(low))) }
+                }
+            }
+        }
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val index = tracks.indexOfFirst { it.id == t.id }
         OutlinedButton(enabled = index > 0,onClick = {

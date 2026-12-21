@@ -22,7 +22,11 @@ import kotlin.math.abs
     val bassPattern: BassPattern? = null,
     val texture: Texture? = null,
     val drumGroove: DrumGroove? = null,
-    val legacy: Boolean = false
+    val legacy: Boolean = false,
+    val drumParts: Set<Drum> = emptySet(),
+    val reverbSend: Double = 0.0,
+    val delaySend: Double = 0.0,
+    val evolutionRules: Map<EvolutionKey,EvolutionRule> = emptyMap()
 ) {
     fun participates(section: ArrangementSection, arrangementEnabled: Boolean): Boolean = when(participation) {
         TrackParticipation.On -> true
@@ -44,6 +48,14 @@ fun TrackRole.voice(): Voice = when(this) {
     TrackRole.Bass -> Voice.Bass
     TrackRole.Harmony, TrackRole.Atmosphere -> Voice.Harmony
     else -> Voice.Melody
+}
+
+@Serializable data class TrackMixSettings(
+    val roleGains: Map<TrackRole,Double> = emptyMap(),
+    val reverbReturn: Double = 1.0, val delayReturn: Double = 1.0
+) {
+    fun validated() = copy(roleGains = roleGains.mapValues { it.value.coerceIn(0.0,1.5) },
+        reverbReturn = reverbReturn.coerceIn(0.0,1.0), delayReturn = delayReturn.coerceIn(0.0,1.0))
 }
 
 const val MAX_TRACKS = 16
@@ -78,6 +90,8 @@ internal fun GenerationConfig.validTracks(): List<MusicTrack>? = tracks?.distinc
     ?.filter { it.id.isNotBlank() }?.take(MAX_TRACKS)?.map { t ->
         t.copy(name = t.name.trim().take(48).ifEmpty { t.role.name }, transpose = t.transpose.coerceIn(-24,24),
             density = t.density?.coerceIn(0.0,1.0),
+            reverbSend = t.reverbSend.coerceIn(0.0,1.0), delaySend = t.delaySend.coerceIn(0.0,1.0),
+            evolutionRules = validateRules(t.evolutionRules),
             follows = t.follows?.takeUnless { it == t.id || tracks.none { other -> other.id == it && other.follows == null } },
             instrument = t.instrument.copy(gain = t.instrument.gain.coerceIn(0.0,1.0),
                 pan = t.instrument.pan.coerceIn(-1.0,1.0), cutoff = t.instrument.cutoff.coerceIn(40.0,20000.0),
@@ -117,16 +131,17 @@ internal fun evolveTracks(base: GenerationConfig, phrase: Long, previous: List<M
     val t = result[index]
     val original = tracks[index].instrument
     val v = t.role.voice()
-    val panKey = when(v) { Voice.Melody -> EvolutionKey.MelodyPan; Voice.Bass -> EvolutionKey.BassPan; Voice.Harmony -> EvolutionKey.HarmonyPan }
+    val panKey = if (t.role == TrackRole.Drums) EvolutionKey.DrumPan else when(v) { Voice.Melody -> EvolutionKey.MelodyPan; Voice.Bass -> EvolutionKey.BassPan; Voice.Harmony -> EvolutionKey.HarmonyPan }
     val gainKey = if (t.role == TrackRole.Drums) EvolutionKey.DrumLevel else when(v) {
         Voice.Melody -> EvolutionKey.MelodyGain; Voice.Bass -> EvolutionKey.BassGain; Voice.Harmony -> EvolutionKey.HarmonyGain
     }
     val cutoffKey = when(v) { Voice.Melody -> EvolutionKey.MelodyCutoff; Voice.Bass -> EvolutionKey.BassCutoff; Voice.Harmony -> EvolutionKey.HarmonyCutoff }
     val soundKey = when(v) { Voice.Melody -> EvolutionKey.MelodySound; Voice.Bass -> EvolutionKey.BassSound; Voice.Harmony -> EvolutionKey.HarmonySound }
-    fun allowed(key: EvolutionKey, inactive: Boolean = false) = settings.permits(key,inactive)
+    val trackSettings = settings.forTrack(t)
+    fun allowed(key: EvolutionKey, inactive: Boolean = false) = trackSettings.permits(key,inactive)
     val d = (hash(2).toDouble()/4294967296.0*2-1)*settings.amount
     fun bounded(key: EvolutionKey, value: Double): Double {
-        val rule = settings.rule(key)
+        val rule = trackSettings.rule(key)
         return value.coerceIn(rule.low ?: key.minimum,rule.high ?: key.maximum)
     }
     val choices = (if (t.role == TrackRole.Drums) listOf(panKey,gainKey) else listOf(panKey,gainKey,cutoffKey,soundKey)).filter {
@@ -167,3 +182,11 @@ internal fun GenerationConfig.withLegacyTrackSwitches(base: GenerationConfig): G
 /** Track labels are presentation metadata and must never invalidate scheduled audio. */
 internal fun GenerationConfig.audioSettings(): GenerationConfig =
     copy(volume = 1.0, tracks = resolvedTracks().map { it.copy(name = "") })
+
+/** Adopt the shared mix once for legacy presets. Explicit track mixes are preserved. */
+fun GenerationConfig.migrateTrackMix(): GenerationConfig {
+    return copy(tracks = resolvedTracks().map { it.copy(
+        reverbSend = when(it.role) { TrackRole.Harmony -> 0.16; TrackRole.Melody -> 0.10; TrackRole.Drums -> 0.035; else -> 0.0 },
+        delaySend = if (it.role == TrackRole.Melody) 0.06 else 0.0
+    ) }).validated()
+}

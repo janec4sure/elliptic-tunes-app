@@ -96,6 +96,7 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
     val drumLevels: Map<Drum,Double> = emptyMap(), val soloDrum: Drum? = null,
     val drumTone: Double = 0.45, val drumPartEffects: Map<Drum,Effects> = emptyMap(),
     val enabledLayers: Set<Voice> = Voice.entries.toSet(), val drumsEnabled: Boolean = true,
+    val trackMix: TrackMixSettings = TrackMixSettings(),
     val arrangement: ArrangementSettings = ArrangementSettings(), val mixing: MixingSettings = MixingSettings(),
     val evolution: EvolutionSettings = EvolutionSettings(), val tracks: List<MusicTrack>? = null
 ) {
@@ -108,7 +109,7 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
             effects = i.effects.validated(),
             envelope = i.envelope.let { Envelope(it.attack.coerceIn(0.001,5.0), it.decay.coerceIn(0.001,5.0), it.sustain.coerceIn(0.0,1.0), it.release.coerceIn(0.005,5.0)) })
         val lo = lowOctave.coerceIn(1,6)
-        return copy(tracks = validTracks(), arrangement = arrangement.validated(), mixing = mixing.validated(), evolution = evolution.validated(), tonic = ((tonic % 12)+12)%12, bpm = bpm.coerceIn(40,240), meter = safeMeter,
+        return copy(tracks = validTracks(), trackMix = trackMix.validated(), arrangement = arrangement.validated(), mixing = mixing.validated(), evolution = evolution.validated(), tonic = ((tonic % 12)+12)%12, bpm = bpm.coerceIn(40,240), meter = safeMeter,
             progression = progression.filter { it in scale.intervals.indices }.take(32).ifEmpty { listOf(0) },
             harmonicTension = harmonicTension.coerceIn(0.0,1.0), drumLevel = drumLevel.coerceIn(0.0,1.0),
             chordSize = chordSize.coerceIn(3,5), chordBars = chordBars.coerceIn(1,8),
@@ -274,6 +275,7 @@ class CompositionEngine {
         } else c.progression
         val events = mutableMapOf<String,List<ScoreEvent>>()
         val next = mutableMapOf<String,CompositionState>()
+        val drumSegments = mutableMapOf<DrumGroove,Segment>()
         for (track in tracks) {
             val role = track.role.voice()
             val legacyRole = when(track.id) {
@@ -286,7 +288,14 @@ class CompositionEngine {
             val unchangedPattern = track.legacy && track.role == legacyRole &&
                 track.density == null && track.bassPattern == null && track.texture == null &&
                 track.drumGroove == null && track.participation == TrackParticipation.Auto && track.sections.isEmpty()
-            val segment = if (unchangedPattern) canonical else {
+            val segment = if (track.role == TrackRole.Drums && track.density == null) {
+                val groove = track.drumGroove ?: c.drumGroove
+                drumSegments.getOrPut(groove) {
+                    if (groove == c.drumGroove && c.drumsEnabled && (!c.arrangement.enabled || section.drums)) canonical else generate(
+                        c.copy(tracks = null, arrangement = open, drumsEnabled = true, drumGroove = groove),
+                        state.copy(trackStates = emptyMap()))
+                }
+            } else if (unchangedPattern) canonical else {
                 val prior = state.trackStates[track.id] ?: CompositionState(
                     state.random xor track.id.hashCode().toUInt(),bar = state.bar)
                 val local = c.copy(tracks = null, arrangement = open,
@@ -300,11 +309,11 @@ class CompositionEngine {
             }
             next[track.id] = segment.next.copy(trackStates = emptyMap())
             val raw = segment.events.filter { e ->
-                if (track.role == TrackRole.Drums) e.drum != null else e.drum == null && e.voice == role
+                if (track.role == TrackRole.Drums) e.drum != null && (track.drumParts.isEmpty() || e.drum in track.drumParts) else e.drum == null && e.voice == role
             }
             val shaped = if (track.role == TrackRole.Atmosphere || track.role == TrackRole.FX)
                 raw.filterIndexed { index, _ -> index % (if (track.role == TrackRole.Atmosphere) 4 else 8) == 0 }
-                    .map { it.copy(duration = (it.duration * 2).coerceAtMost(c.meter.ticks*2),velocity = it.velocity*0.65) }
+                    .map { it.copy(duration = (it.duration * 2).coerceAtMost((c.meter.ticks-it.start % c.meter.ticks).toInt()),velocity = it.velocity*0.65) }
                 else raw
             events[track.id] = shaped.map { it.copy(trackId = track.id, pitch = (it.pitch+track.transpose).coerceIn(0,127)) }
         }

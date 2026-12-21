@@ -106,7 +106,32 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
     private val slots = Array(voices) { Slot() }
     private val noiseCoefficient = 1.0-exp(-2.0*PI*4200.0/rate)
     private val buses = Array(Voice.entries.size) { LayerEffects(rate).also { it.smoothChanges = true } }
-    private data class TrackBus(val effects: LayerEffects, var retiredAt: Long? = null)
+    private class TrackBus(var role: TrackRole, var effects: LayerEffects? = null,
+        var reverb: Double = 0.0, var delay: Double = 0.0, var retiredAt: Long? = null, var effectsOffAt: Long? = null) {
+        var inputL = 0.0
+        var inputR = 0.0
+        fun process() {
+            val fx = effects
+            if (fx != null) {
+                fx.inputL += inputL; fx.inputR += inputR; fx.process()
+                inputL = fx.outputL; inputR = fx.outputR
+            }
+        }
+    }
+    private val roleL = DoubleArray(TrackRole.entries.size)
+    private val roleR = DoubleArray(TrackRole.entries.size)
+    private val roleGain = DoubleArray(TrackRole.entries.size) { 1.0 }
+    private var mix = TrackMixSettings()
+    private val roleTarget = DoubleArray(TrackRole.entries.size) { 1.0 }
+    private var sharedTail = 0
+    private var reverbGain = 1.0
+    private var delayGain = 1.0
+    private val sharedRoom = LayerEffects(rate,wetOnly = true).also {
+        it.settings = Effects(reverb = 1.0); it.smoothChanges = true
+    }
+    private val sharedDelay = LayerEffects(rate,wetOnly = true).also {
+        it.settings = Effects(echo = 1.0, delayMs = 320.0, feedback = 0.32); it.smoothChanges = true
+    }
     private val trackBuses = mutableMapOf<String,TrackBus>()
     private val drumBus = LayerEffects(rate).also { it.smoothChanges = true }
     private val drumPartBuses = arrayOfNulls<LayerEffects>(Drum.entries.size)
@@ -122,7 +147,7 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
             val bus = drumPartBuses[drum.ordinal]
             if (bus != null) bus.settings = settings
             else if (settings.echo > 0 || settings.reverb > 0) {
-                drumPartBuses[drum.ordinal] = LayerEffects(rate).also { it.smoothChanges = true; it.settings = settings }
+                drumPartBuses[drum.ordinal] = LayerEffects(rate,wetOnly = true).also { it.smoothChanges = true; it.settings = settings }
             }
         }
     }
@@ -130,41 +155,54 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
     fun setEffects(layer: Voice, effects: Effects) { buses[layer.ordinal].settings = effects }
     fun setDrumEffects(effects: Effects) { drumBus.settings = effects }
     fun setLoFi(effects: LoFiEffects) { loFi.settings = effects }
-    private data class SceneChange(val frame: Long, val config: GenerationConfig, val fade: Set<Voice>)
+    private data class SceneChange(val frame: Long, val config: GenerationConfig, val fade: Set<Voice>, val bar: Long)
     private var scenes = emptyList<SceneChange>()
-    fun scheduleScene(at: Long, config: GenerationConfig, fade: Set<Voice>) {
-        scenes = (scenes.filter { it.frame < at } + SceneChange(at,config,fade)).sortedBy { it.frame }
+    fun scheduleScene(at: Long, config: GenerationConfig, fade: Set<Voice>, bar: Long = 0) {
+        scenes = (scenes.filter { it.frame < at } + SceneChange(at,config,fade,bar)).sortedBy { it.frame }
     }
     private fun applyScene(scene: SceneChange) {
+        mix = scene.config.trackMix
+        for (role in TrackRole.entries) roleTarget[role.ordinal] = mix.roleGains[role] ?: 1.0
         Voice.entries.forEach { setEffects(it,scene.config.instrument(it).effects) }
         val tracks = scene.config.tracks.orEmpty()
         val ids = tracks.map { it.id }.toSet()
-        trackBuses.forEach { (id,bus) -> if (id !in ids && bus.retiredAt == null) bus.retiredAt = frame+rate*2L }
+        trackBuses.forEach { (id,bus) -> if (id !in ids && bus.retiredAt == null) bus.retiredAt = frame+rate*8L }
         for (t in tracks) {
             val fx = t.instrument.effects
-            val bus = trackBuses[t.id]
-            if (bus != null) { bus.retiredAt = null; bus.effects.settings = fx }
-            else if (fx.echo > 0 || fx.reverb > 0) {
+            var bus = trackBuses[t.id]
+            if (bus == null) {
                 if (trackBuses.size >= MAX_TRACKS*2) {
                     val retired = trackBuses.entries.firstOrNull { it.value.retiredAt != null }
                     if (retired != null) trackBuses.remove(retired.key)
                 }
-                if (trackBuses.size < MAX_TRACKS*2) trackBuses[t.id] = TrackBus(
-                    LayerEffects(rate).also { it.smoothChanges = true; it.settings = fx })
+                if (trackBuses.size >= MAX_TRACKS*2) continue
+                bus = TrackBus(t.role).also { trackBuses[t.id] = it }
             }
+            bus.retiredAt = null; bus.role = t.role
+            bus.reverb = t.reverbSend; bus.delay = t.delaySend
+            if (bus.effects == null && (fx.echo > 0 || fx.reverb > 0) &&
+                trackBuses.values.count { it.effects != null } < MAX_TRACKS)
+                bus.effects = LayerEffects(rate).also { it.smoothChanges = true }
+            bus.effects?.settings = fx
+            if (fx.echo > 0 || fx.reverb > 0) bus.effectsOffAt = null
+            else if (bus.effects != null && bus.effectsOffAt == null) bus.effectsOffAt = frame+rate*8L
         }
         setDrumEffects(scene.config.drumEffects)
         setDrumParts(scene.config.drumLevels,scene.config.soloDrum,scene.config.drumTone,scene.config.drumPartEffects)
         setLoFi(scene.config.loFi)
-        for (s in slots) if (s.active && s.drum == null) {
+        val section = scene.config.arrangement.timeline()[scene.config.arrangement.position(scene.bar,scene.config.phraseBars).section]
+        for (s in slots) if (s.active) {
             val track = s.trackId?.let { id -> tracks.firstOrNull { it.id == id } }
-            val changedTrack = s.trackId != null && (track == null || track.participation == TrackParticipation.Off ||
+            val inactive = s.trackId != null && (track == null || !track.participates(section,scene.config.arrangement.enabled))
+            val changedSound = track != null && s.drum == null &&
                 listOf(s.inst.sample,s.inst.timbre,s.inst.wave,s.inst.envelope,s.inst.octave,s.inst.harmonicContent) !=
-                listOf(track.instrument.sample,track.instrument.timbre,track.instrument.wave,track.instrument.envelope,track.instrument.octave,track.instrument.harmonicContent))
-            if ((s.trackId == null && s.layer in scene.fade) || changedTrack) {
-                s.fadeTotal = rate*80/1000
-                s.fadeRemaining = s.fadeTotal
-            } else {
+                listOf(track.instrument.sample,track.instrument.timbre,track.instrument.wave,track.instrument.envelope,track.instrument.octave,track.instrument.harmonicContent)
+            if (inactive || changedSound || (s.trackId == null && s.drum == null && s.layer in scene.fade)) {
+                val duration = roleFadeFrames(rate,track?.role ?: if (s.drum != null) TrackRole.Drums else TrackRole.Harmony,scene.config.bpm)
+                if (s.fadeRemaining == 0 || duration < s.fadeRemaining) {
+                    s.fadeTotal = duration; s.fadeRemaining = duration
+                }
+            } else if (s.drum == null) {
                 val i = track?.instrument ?: scene.config.instrument(s.layer)
                 s.targetLevel = i.gain
                 s.targetLeft = sqrt((1-i.pan)/2); s.targetRight = sqrt((1+i.pan)/2)
@@ -231,6 +269,7 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         slots.forEach { it.active = false }
         buses.forEach { it.reset() }
         trackBuses.clear()
+        sharedRoom.reset(); sharedDelay.reset(); sharedTail = 0
         drumBus.reset(); loFi.reset()
         drumPartBuses.forEach { it?.reset() }
         drumLowL = 0.0; drumLowR = 0.0
@@ -447,20 +486,18 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                     })
                 if (drum != null) {
                     val level = if (soloDrum == null || soloDrum == drum) drumLevels[drum] ?: 1.0 else 0.0
-                    val trackBus = s.trackId?.let { trackBuses[it]?.effects }
+                    val trackBus = s.trackId?.let { trackBuses[it] }
                     val part = drumPartBuses[drum.ordinal]
-                    if (trackBus != null) {
-                        trackBus.inputL += v*s.left*level; trackBus.inputR += v*s.right*level
-                    } else if (part != null) {
-                        part.inputL += v*s.left*level; part.inputR += v*s.right*level
-                    } else {
-                        drumBus.inputL += v*s.left*level; drumBus.inputR += v*s.right*level
-                    }
+                    val dl = v*s.left*level; val dr = v*s.right*level
+                    if (part != null) { part.inputL += dl; part.inputR += dr }
+                    if (trackBus != null) { trackBus.inputL += dl; trackBus.inputR += dr }
+                    else { drumBus.inputL += dl; drumBus.inputR += dr }
                 } else {
                     val trackId = s.trackId
-                    val bus = if (trackId == null) buses[s.layer.ordinal] else trackBuses[trackId]?.effects
-                    if (bus == null) { l += v*s.left; r += v*s.right }
-                    else { bus.inputL += v*s.left; bus.inputR += v*s.right }
+                    val trackBus = trackId?.let { trackBuses[it] }
+                    if (trackBus != null) { trackBus.inputL += v*s.left; trackBus.inputR += v*s.right }
+                    else if (trackId == null) { buses[s.layer.ordinal].inputL += v*s.left; buses[s.layer.ordinal].inputR += v*s.right }
+                    else { l += v*s.left; r += v*s.right }
                 }
                 s.age++
             }
@@ -468,11 +505,41 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                 bus.process()
                 l += bus.outputL; r += bus.outputR
             }
+            roleL.fill(0.0); roleR.fill(0.0)
             for (bus in trackBuses.values) {
-                bus.effects.process()
-                l += bus.effects.outputL; r += bus.effects.outputR
+                bus.process()
+                val role = bus.role.ordinal
+                roleL[role] += bus.inputL; roleR[role] += bus.inputR
+                sharedRoom.inputL += bus.inputL*bus.reverb; sharedRoom.inputR += bus.inputR*bus.reverb
+                sharedDelay.inputL += bus.inputL*bus.delay; sharedDelay.inputR += bus.inputR*bus.delay
+                bus.inputL = 0.0; bus.inputR = 0.0
             }
-            if (frame % 128L == 0L) trackBuses.entries.removeAll { (it.value.retiredAt ?: Long.MAX_VALUE) <= frame }
+            for (i in roleL.indices) {
+                roleGain[i] += (roleTarget[i]-roleGain[i])*0.0015
+                roleL[i] *= roleGain[i]; roleR[i] *= roleGain[i]
+                if (i == TrackRole.Drums.ordinal) {
+                    drumBus.inputL += roleL[i]; drumBus.inputR += roleR[i]
+                } else { l += roleL[i]; r += roleR[i] }
+            }
+            if (kotlin.math.abs(sharedRoom.inputL)+kotlin.math.abs(sharedRoom.inputR)+
+                kotlin.math.abs(sharedDelay.inputL)+kotlin.math.abs(sharedDelay.inputR) > 1e-9) sharedTail = rate*8
+            reverbGain += (mix.reverbReturn-reverbGain)*0.0015
+            delayGain += (mix.delayReturn-delayGain)*0.0015
+            if (sharedTail > 0) {
+                sharedRoom.process(); sharedDelay.process()
+                l += sharedRoom.outputL*reverbGain+sharedDelay.outputL*delayGain
+                r += sharedRoom.outputR*reverbGain+sharedDelay.outputR*delayGain
+                sharedTail--
+            } else {
+                sharedRoom.inputL = 0.0; sharedRoom.inputR = 0.0
+                sharedDelay.inputL = 0.0; sharedDelay.inputR = 0.0
+            }
+            if (frame % 128L == 0L) {
+                trackBuses.entries.removeAll { (it.value.retiredAt ?: Long.MAX_VALUE) <= frame }
+                for (bus in trackBuses.values) if ((bus.effectsOffAt ?: Long.MAX_VALUE) <= frame) {
+                    bus.effects = null; bus.effectsOffAt = null
+                }
+            }
             for (part in drumPartBuses) {
                 if (part == null) continue
                 part.process()
@@ -492,4 +559,17 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
             frame++
         }
     }
+}
+
+/** Short drum ramps preserve transients; sustained parts breathe over a beat or more. */
+internal fun roleFadeFrames(rate: Int, role: TrackRole, bpm: Int): Int {
+    val beats = when(role) {
+        TrackRole.Drums -> 0.025
+        TrackRole.Bass -> 0.12
+        TrackRole.Melody -> 0.25
+        TrackRole.Harmony -> 0.5
+        TrackRole.Atmosphere -> 1.5
+        TrackRole.FX -> 0.5
+    }
+    return (rate*60.0/bpm.coerceAtLeast(40)*beats).toInt().coerceAtLeast(1)
 }

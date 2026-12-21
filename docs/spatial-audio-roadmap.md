@@ -1,6 +1,6 @@
 # Spatial audio and mix roadmap
 
-Work through these stages in order, starting with the track foundation. Each stage should ship with automated tests and a headphone listening check before starting the next. This is a design roadmap; the features below are not yet implemented.
+Work through these stages in order, starting with the track foundation. Each stage should ship with automated tests and a headphone listening check before starting the next. Stage 0 implementation is recorded in [the completion plan](stage-0-completion-plan.md). Physical-device listening and performance checks remain outstanding. Later stages are planned.
 
 ## Current signal path
 
@@ -20,11 +20,11 @@ The current Melody, Harmony, Bass and Drums lanes are useful musical roles. Prod
 - Add Atmosphere and FX roles. Treat audio effects and shared returns as routing resources, separate from generated musical tracks.
 - Allow the arranger to activate, retain, fade and restore tracks at phrase or section boundaries. Preserve motifs on return and limit simultaneous changes. Keep sub and kick stable when appropriate.
 - Route tracks into role buses and shared effect returns. Make drum parts individually addressable while retaining the drum group.
-- Migrate existing presets into equivalent tracks with stable IDs and unchanged defaults. Preserve older saved presets and evolution permissions. Version the persisted model and test round trips.
+- Migrate existing presets into tracks with stable IDs and conservative shared mix defaults. Preserve older saved presets and evolution permissions. Version the persisted model and test round trips.
 - Bound active tracks, voices, effect instances and transition overlap for mobile devices. Reuse resources, retire tails safely and define graceful behavior when budgets are exhausted.
 - In the Player, keep grouped lanes with expandable tracks. In Playground, allow adding, duplicating, removing and editing tracks, including section participation and evolution permissions.
 
-**Done when** existing presets sound and behave as before after migration, a DnB preset can independently introduce mid-bass and atmosphere over a continuous sub and drum groove, and tests cover deterministic generation, track removal during playback, crossfades, persistence and mobile resource limits.
+**Done when** existing presets migrate with documented mix changes, a DnB preset can independently introduce mid-bass and atmosphere over a continuous sub and drum groove, and tests cover deterministic generation, track removal during playback, crossfades, persistence and mobile resource limits.
 
 ## 1. Stereo foundation
 

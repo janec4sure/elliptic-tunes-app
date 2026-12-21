@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 @Serializable private data class PresetDocument(val format: String = "elliptic-tunes-preset",
-    val version: Int = 1, val name: String, val config: GenerationConfig)
+    val version: Int = 2, val name: String, val config: GenerationConfig)
 
 interface PresetFileDriver {
     fun importFile()
@@ -30,9 +30,9 @@ object PresetFiles {
         try {
             require(content.length <= 1_000_000) { "Preset file is too large" }
             val doc = json.decodeFromString<PresetDocument>(content)
-            require(doc.format == "elliptic-tunes-preset" && doc.version == 1) { "Unsupported preset file" }
+            require(doc.format == "elliptic-tunes-preset" && doc.version in 1..2) { "Unsupported preset file" }
             require(doc.name.isNotBlank()) { "Preset has no name" }
-            incoming.value = ImportedPreset(doc.name.trim().take(60), doc.config.validated())
+            incoming.value = ImportedPreset(doc.name.trim().take(60), if (doc.version == 1) doc.config.migrateTrackMix() else doc.config.validated())
         } catch (e: Exception) {
             failure.value = e.message ?: "Could not read preset"
         }
