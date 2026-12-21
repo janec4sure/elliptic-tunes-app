@@ -198,7 +198,7 @@ struct SharedScreen: UIViewControllerRepresentable {
     }
     var body: some Scene {
         WindowGroup {
-            SharedScreen().ignoresSafeArea().onOpenURL { url in
+            SharedScreen().ignoresSafeArea().preferredColorScheme(.dark).onOpenURL { url in
                 if url.isFileURL { PresetDocuments.receive(url) }
             }
         }

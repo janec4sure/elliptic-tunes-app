@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.EllipticTunes" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/token_background</item>
+        <item name="android:colorAccent">@color/token_primary</item>
+        <item name="android:statusBarColor">@color/token_background</item>
+        <item name="android:navigationBarColor">@color/token_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

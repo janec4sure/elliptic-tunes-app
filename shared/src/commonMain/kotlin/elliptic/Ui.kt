@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -131,6 +132,21 @@ private fun musicBrief(config: GenerationConfig) =
     "${NOTE_NAMES[config.tonic]} · ${scaleLabel(config.scale)} · ${config.bpm} BPM"
 
 private enum class Glyph { Play, Pause, Stop, Next, More, Music, Shuffle, Volume, Plus, Import, Export, Edit, Delete, Active }
+
+@Composable private fun BrandMark() {
+    Canvas(Modifier.size(40.dp).clip(MaterialTheme.shapes.medium)
+        .background(AppColors.iconBackground)
+        .semantics { contentDescription = "Elliptic Tunes" }) {
+        val scale = size.minDimension / 76f
+        fun position(p: Offset) = Offset(
+            size.width / 2 + (p.x - 54f) * scale,
+            size.height / 2 + (p.y - 54f) * scale)
+        LogoArtwork.strokes.forEach { stroke ->
+            drawLine(stroke.color, position(stroke.start), position(stroke.end),
+                LogoArtwork.strokeWidth * scale, cap = StrokeCap.Round)
+        }
+    }
+}
 
 @Composable private fun Symbol(glyph: Glyph, tint: Color, modifier: Modifier = Modifier) {
     Canvas(modifier.size(22.dp).semantics { contentDescription = glyph.name }) {
@@ -257,6 +273,7 @@ private enum class Glyph { Play, Pause, Stop, Next, More, Music, Shuffle, Volume
                         if (page == 0) {
                             Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                BrandMark()
                                 Text(presetName,Modifier.weight(1f),style = MaterialTheme.typography.headlineMedium,
                                     maxLines = 1,overflow = TextOverflow.Ellipsis)
                                 Text(musicBrief(displayConfig),style = MaterialTheme.typography.labelMedium,
