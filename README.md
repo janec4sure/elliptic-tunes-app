@@ -68,3 +68,20 @@ with the `elliptic-release` alias. Keep a secure backup of the keystore and
 password. The local encrypted keystore is in the ignored `.signing` directory
 and its password is in macOS Keychain under `elliptic-tunes-android-signing`.
 Older APKs signed with temporary keys need one uninstall before switching.
+
+## App updates
+
+The app checks the project's latest stable GitHub release on launch. An available
+update appears at the top of the app. You can also use **Playlist → ⋮ → Check for
+updates**.
+
+On Android, **Get update** downloads the release APK and checks its SHA-256,
+package name, version code and signing certificate before opening the system
+installer. Android may ask you to allow installs from Elliptic Tunes. Installation
+requires your confirmation. Builds signed with a different key cannot update
+in place.
+
+On iOS, **Get update** opens the GitHub release page. iOS installation requires
+an Apple-supported distribution channel.
+
+The app icon source and macOS generation script live in `tools/icon/`.

@@ -213,6 +213,9 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
     var saveDialog by remember { mutableStateOf(false) }
     var renameDialog by remember { mutableStateOf(false) }
     var creditsDialog by remember { mutableStateOf(false) }
+    var updatesDialog by remember { mutableStateOf(false) }
+    val updateStatus by Updates.status.collectAsState()
+    var dismissedUpdate by remember { mutableStateOf<String?>(null) }
     val incoming by PresetFiles.pending.collectAsState()
     val fileError by PresetFiles.error.collectAsState()
     var importName by remember(incoming) { mutableStateOf(incoming?.name ?: "") }
@@ -227,6 +230,14 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
     MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF9CCBFF), secondary = Color(0xFFB5C9D9))) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeContentPadding()) {
+                val availableUpdate = updateStatus.available
+                if (availableUpdate != null && availableUpdate != dismissedUpdate) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Update $availableUpdate available",Modifier.weight(1f),style = MaterialTheme.typography.labelLarge)
+                        TextButton(onClick = { updatesDialog = true }) { Text("Details") }
+                        TextButton(onClick = { dismissedUpdate = availableUpdate }) { Text("Dismiss") }
+                    }
+                }
                 TabRow(selectedTabIndex = page) {
                     listOf("Player", "Playlist", "Playground").forEachIndexed { i, title ->
                         Tab(selected = page == i, onClick = { page = i; section = null }, text = { Text(title) })
@@ -303,6 +314,9 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                                     DropdownMenu(libraryMenu, { libraryMenu = false }) {
                                         DropdownMenuItem(text = { Text("Import preset") }, onClick = {
                                             libraryMenu = false; PresetFiles.driver?.importFile()
+                                        })
+                                        DropdownMenuItem(text = { Text("Check for updates") }, onClick = {
+                                            libraryMenu = false; updatesDialog = true; Updates.check()
                                         })
                                         DropdownMenuItem(text = { Text("Sound credits") }, onClick = {
                                             libraryMenu = false; creditsDialog = true
@@ -430,6 +444,16 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                 }
             }) { Text("Rename") } },
             dismissButton = { TextButton(onClick = { renameDialog = false }) { Text("Cancel") } })
+        if (updatesDialog) {
+            val update by Updates.status.collectAsState()
+            AlertDialog(onDismissRequest = { updatesDialog = false }, title = { Text("App updates") },
+                text = { Text(update.message) },
+                confirmButton = {
+                    if (update.available != null) TextButton(onClick = { Updates.install() },enabled = !update.busy) {
+                        Text("Get update")
+                    } else TextButton(onClick = { Updates.check() },enabled = !update.busy) { Text("Check again") }
+                }, dismissButton = { TextButton(onClick = { updatesDialog = false }) { Text("Close") } })
+        }
         if (creditsDialog) {
             val links = LocalUriHandler.current
             AlertDialog(onDismissRequest = { creditsDialog = false }, title = { Text("Sound credits") },

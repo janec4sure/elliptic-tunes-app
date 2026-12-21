@@ -16,6 +16,7 @@ class TunesApplication : Application() {
     override fun onCreate() { super.onCreate(); initializeAndroid(this) }
 }
 class MainActivity : ComponentActivity() {
+    private lateinit var updater: ReleaseUpdater
     private val openPreset = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { runCatching {
             val content = contentResolver.openInputStream(it)?.bufferedReader()?.use { reader ->
@@ -33,6 +34,9 @@ class MainActivity : ComponentActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        updater = ReleaseUpdater(this)
+        Updates.driver = updater
+        Updates.check()
         PresetFiles.driver = object : PresetFileDriver {
             override fun importFile() { openPreset.launch(arrayOf("*/*")) }
             override fun exportFile(name: String, content: String) {
@@ -49,6 +53,11 @@ class MainActivity : ComponentActivity() {
         }
         if (savedInstanceState == null) readIncoming(intent)
         setContent { TunesApp() }
+    }
+    override fun onResume() { super.onResume(); if (::updater.isInitialized) updater.resume() }
+    override fun onDestroy() {
+        if (Updates.driver === updater) Updates.driver = null
+        super.onDestroy()
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); readIncoming(intent) }
     private fun readIncoming(intent: Intent?) {

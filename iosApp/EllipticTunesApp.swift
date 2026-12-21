@@ -4,6 +4,30 @@ import MediaPlayer
 import UniformTypeIdentifiers
 import Shared
 
+final class ReleaseUpdates: NSObject, UpdateDriver {
+    func check() {
+        let url = URL(string: "https://api.github.com/repos/janec4sure/elliptic-tunes-app/releases/latest")!
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 20
+        request.setValue("EllipticTunes-Update", forHTTPHeaderField: "User-Agent")
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        URLSession.shared.dataTask(with: request) { data, response, _ in
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+                  let data = data, data.count <= 100_000, let body = String(data: data, encoding: .utf8) else {
+                Updates.shared.fail(message: "Could not check GitHub Releases. Check your connection and try again.")
+                return
+            }
+            let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+            Updates.shared.receive(content: body, current: current)
+        }.resume()
+    }
+    func openRelease(tag: String) {
+        guard Updates.shared.version(tag: tag) != nil,
+              let url = URL(string: "https://github.com/janec4sure/elliptic-tunes-app/releases/tag/" + tag) else { return }
+        DispatchQueue.main.async { UIApplication.shared.open(url) }
+    }
+}
+
 final class PresetDocuments: NSObject, PresetFileDriver, UIDocumentPickerDelegate {
     private func presenter() -> UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
@@ -166,7 +190,12 @@ struct SharedScreen: UIViewControllerRepresentable {
 @main struct EllipticTunesApp: App {
     private let audio = AudioCoordinator()
     private let documents = PresetDocuments()
-    init() { PresetFiles.shared.driver = documents }
+    private let updates = ReleaseUpdates()
+    init() {
+        PresetFiles.shared.driver = documents
+        Updates.shared.driver = updates
+        Updates.shared.check()
+    }
     var body: some Scene {
         WindowGroup {
             SharedScreen().ignoresSafeArea().onOpenURL { url in
