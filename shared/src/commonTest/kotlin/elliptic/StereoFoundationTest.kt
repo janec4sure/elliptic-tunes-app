@@ -54,6 +54,30 @@ class StereoFoundationTest {
         assertTrue(isolated.indices.filter { it%2 == 1 }.all { abs(isolated[it]) < 0.00001f })
     }
 
+    @Test fun resampledStereoLoopsCrossfadeWithoutBoundaryJumps() {
+        val left = FloatArray(1000) { (-0.25 + it*0.0005).toFloat() }
+        val sample = Sample(60,8000,left,200,800,FloatArray(left.size) { left[it]*0.5f })
+        val i = Instrument(sample = "test",envelope = Envelope(0.001,0.01,1.0,0.1))
+        val out = render(i,sample,pitch = 63)
+        // The resampling step is fractional and the loop wraps repeatedly.
+        val maxJump = (2000 until 10000 step 2).maxOf { abs(out[it+2]-out[it]) }
+        assertTrue(maxJump < 0.03f,"Loop discontinuity: $maxJump")
+        assertTrue((2000 until 10000 step 2).all { abs(out[it+1]-out[it]*0.5f) < 0.002f })
+    }
+
+    @Test fun maximumVoiceSpreadStress() {
+        val renderer = PcmRenderer(44100,emptyMap(),voices = 48)
+        val synth = Instrument(timbre = SynthTimbre.Supersaw,synthSpread = 1.0)
+        renderer.enqueue(List(48) { n -> RenderEvent(0,11025,60+n%12,0.05,synth) })
+        val out = FloatArray(22050)
+        val start = kotlin.time.TimeSource.Monotonic.markNow()
+        renderer.render(out)
+        val elapsed = start.elapsedNow()
+        println("48 spread voices, 250 ms audio at 44.1 kHz: $elapsed")
+        assertTrue(out.all { it.isFinite() && abs(it) <= 1f })
+        assertTrue(out.any { abs(it) > 0.001f })
+    }
+
     @Test fun synthSpreadIsDeterministicAndKeepsLowBassCentered() {
         val i = Instrument(timbre = SynthTimbre.Supersaw,synthSpread = 1.0,
             envelope = Envelope(0.001,0.01,1.0,0.1))

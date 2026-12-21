@@ -1,6 +1,6 @@
 # Spatial audio and mix roadmap
 
-Work through these stages in order, starting with the track foundation. Each stage should ship with automated tests and a headphone listening check before starting the next. Stage 1 is implemented in v0.7.33 with selectable stereo piano and vibraphone. Broader sample replacement remains in Stage 4. Stage 0 implementation is recorded in [the completion plan](stage-0-completion-plan.md). The user reported device verification complete. Quantitative device profiling remains unrecorded. Later stages are planned.
+Work through these stages in order, starting with the track foundation. Each stage should ship with automated tests and a headphone listening check before starting the next. Stage 1 is implemented from v0.7.33 with selectable stereo piano and vibraphone. Broader sample replacement remains in Stage 4. Stage 0 implementation is recorded in [the completion plan](stage-0-completion-plan.md). The user reported device verification complete. Quantitative device profiling remains unrecorded. Later stages are planned.
 
 ## Current signal path
 
@@ -87,5 +87,15 @@ select Stereo grand piano or Stereo vibraphone on a track. See
 
 Automated checks cover stereo decoding, linked normalization, channel
 isolation, looping, balance, mono fold down, deterministic spread, live
-updates and preset defaults. Physical device listening and performance
-profiling remain to be recorded.
+updates and preset defaults. The user reported successful headphone and
+playback checks on the phone.
+
+An optimized iOS simulator stress run rendered 250 ms of audio with 48 spread
+Supersaw voices at 44.1 kHz in approximately 20 ms on the development host.
+This is a single synthetic run, not a physical device measurement. The
+unoptimized simulator run took approximately 396 ms. The renderer uses one
+additional oscillator per side for Supersaw and CloudPad spread.
+
+Android JVM and iOS simulator tests and builds passed. Physical device CPU and
+memory measurements remain unrecorded and should be captured during Stage 2
+performance checks. Stage 1 is ready for Stage 2.

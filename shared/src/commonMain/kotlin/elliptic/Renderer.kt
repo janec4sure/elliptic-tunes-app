@@ -460,6 +460,17 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
     }
 
 
+    /** The side voices add one oscillator each to the existing center voice. */
+    private fun spreadSignal(s: Slot, cycles: Double, step: Double): Double {
+        val phase = cycles % 1.0
+        return when (s.inst.timbre) {
+            SynthTimbre.Supersaw -> 2*phase-1.0-blep(phase,step)
+            SynthTimbre.CloudPad -> sin(2*PI*cycles)*
+                (0.8+0.2*sin(2*PI*0.4*s.age/rate))
+            else -> synthSignal(s,cycles,step)
+        }
+    }
+
     private fun sampleAt(channel: FloatArray, pos: Double, sample: Sample, looping: Boolean, cross: Int): Double {
         val p = pos.toInt().coerceIn(0,channel.lastIndex-1)
         val f = pos-p
@@ -552,8 +563,8 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                     val stepR = (s.step*(1+detune)).coerceAtMost(0.45)
                     if (amount > 0.00001) {
                         val blend = 0.45*amount
-                        signalL = center*(1-blend)+synthSignal(s,s.cyclesL,stepL)*blend
-                        signalR = center*(1-blend)+synthSignal(s,s.cyclesR,stepR)*blend
+                        signalL = center*(1-blend)+spreadSignal(s,s.cyclesL,stepL)*blend
+                        signalR = center*(1-blend)+spreadSignal(s,s.cyclesR,stepR)*blend
                         stereo = true
                     } else { signalL = center; signalR = center }
                     s.cyclesL += stepL; s.cyclesR += stepR
