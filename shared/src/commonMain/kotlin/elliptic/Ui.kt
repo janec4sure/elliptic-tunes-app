@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalUriHandler
@@ -53,10 +54,23 @@ private fun number(v: Double): String {
 }
 @Composable private fun SliderSetting(label: String, value: Double, range: ClosedFloatingPointRange<Float>,
                                       onChange: (Double)->Unit) {
-    Column {
-        Text("$label  ${number(value)}", style = MaterialTheme.typography.bodyMedium)
-        Slider(value = value.toFloat().coerceIn(range), onValueChange = { onChange(it.toDouble()) }, valueRange = range)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(0.43f).padding(end = 4.dp)) {
+            Text(label, style = MaterialTheme.typography.bodySmall)
+            Text(number(value), style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Slider(value = value.toFloat().coerceIn(range), onValueChange = { onChange(it.toDouble()) },
+            valueRange = range, modifier = Modifier.weight(0.57f).semantics { contentDescription = label })
     }
+}
+
+/** A lightweight guide connects dependent controls to the setting immediately above. */
+@Composable private fun SubControls(content: @Composable ColumnScope.() -> Unit) {
+    val guide = MaterialTheme.colorScheme.outlineVariant
+    Column(Modifier.fillMaxWidth().drawBehind {
+        drawLine(guide, Offset(1.dp.toPx(), 3.dp.toPx()), Offset(1.dp.toPx(), size.height-3.dp.toPx()), 1.dp.toPx())
+    }.padding(start = 10.dp), content = content)
 }
 @Composable private fun Toggle(label: String, value: Boolean, onChange: (Boolean)->Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -433,8 +447,10 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                     }
                     if (c.randomHarmony && !c.fixedChord) {
                         SliderSetting("Harmonic tension",c.harmonicTension,0f..1f) { controller.configure(c.copy(harmonicTension = it)) }
-                        Text("Higher values favor non-tonic chords in generated progressions.",
-                            style = MaterialTheme.typography.bodySmall)
+                        SubControls {
+                            Text("Higher values favor non-tonic chords in generated progressions.",
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                     FieldLabel("Chord size")
                         Choices {
@@ -464,17 +480,19 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                     FieldLabel("Time signature")
                     Choices { meters.forEach { m -> Choice("${m.numerator}/${m.denominator}",c.meter == m) { controller.configure(c.copy(meter = m)) } } }
                     if (c.meter.numerator == 7 || c.meter.numerator == 5) {
-                        Text("Beat grouping")
-                        val n = c.meter.numerator
-                        Choices {
-                            for (first in 2 until n) {
-                                val groups = listOf(first,n-first)
-                                Choice(groups.joinToString("+"),c.meter.groups == groups) {
-                                    controller.configure(c.copy(meter = c.meter.copy(groups = groups)))
+                        SubControls {
+                            Text("Beat grouping", style = MaterialTheme.typography.labelMedium)
+                            val n = c.meter.numerator
+                            Choices {
+                                for (first in 2 until n) {
+                                    val groups = listOf(first,n-first)
+                                    Choice(groups.joinToString("+"),c.meter.groups == groups) {
+                                        controller.configure(c.copy(meter = c.meter.copy(groups = groups)))
+                                    }
                                 }
-                            }
-                            if (n == 7) Choice("2+2+3",c.meter.groups == listOf(2,2,3)) {
-                                controller.configure(c.copy(meter = c.meter.copy(groups = listOf(2,2,3))))
+                                if (n == 7) Choice("2+2+3",c.meter.groups == listOf(2,2,3)) {
+                                    controller.configure(c.copy(meter = c.meter.copy(groups = listOf(2,2,3))))
+                                }
                             }
                         }
                     }
@@ -483,20 +501,24 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                     Text("Shorter values may be used to close a bar when selected lengths cannot fit exactly.",
                         style = MaterialTheme.typography.bodySmall)
                     AdvancedControls("rhythm shaping") {
-                        if (c.durations.size > 1) c.durations.forEachIndexed { index, d ->
-                            SliderSetting("Length ${d.ticks} ticks weight",d.weight,0.1f..5f) { weight ->
-                                controller.configure(c.copy(durations = c.durations.mapIndexed { n, x -> if (n == index) x.copy(weight = weight) else x }))
+                        if (c.durations.size > 1) SubControls {
+                            c.durations.forEachIndexed { index, d ->
+                                SliderSetting("Length ${d.ticks} ticks weight",d.weight,0.1f..5f) { weight ->
+                                    controller.configure(c.copy(durations = c.durations.mapIndexed { n, x -> if (n == index) x.copy(weight = weight) else x }))
+                                }
                             }
+                        }
                     }
                     SliderSetting("Rest probability",c.restChance,0f..1f) { controller.configure(c.copy(restChance = it)) }
                     SliderSetting("Density",c.density,0f..1f) { controller.configure(c.copy(density = it)) }
                     SliderSetting("Metric accent",c.metricAccent,0f..1f) { controller.configure(c.copy(metricAccent = it)) }
                     Toggle("Tie melody across bars within phrases",c.crossBarTies) { controller.configure(c.copy(crossBarTies = it)) }
-                    if (c.crossBarTies) SliderSetting("Tie probability",c.tieChance,0f..1f) { controller.configure(c.copy(tieChance = it)) }
+                    if (c.crossBarTies) SubControls {
+                        SliderSetting("Tie probability",c.tieChance,0f..1f) { controller.configure(c.copy(tieChance = it)) }
+                    }
                     SliderSetting("Syncopation",c.syncopation,0f..1f) { controller.configure(c.copy(syncopation = it)) }
                     SliderSetting("Swing",c.swing,0f..0.45f) { controller.configure(c.copy(swing = it)) }
                     SliderSetting("Articulation",c.gate,0.1f..1f) { controller.configure(c.copy(gate = it)) }
-                    }
                 }
                 2 -> {
                     FieldLabel("Melodic contour")
@@ -583,23 +605,7 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
             if (c.drumGroove != DrumGroove.Off) {
                 SliderSetting("Drum variation",c.drumVariation,0f..1f) { controller.configure(c.copy(drumVariation = it)) }
             }
-            SliderSetting("Drum reverb",c.drumEffects.reverb,0f..1f) {
-                controller.configure(c.copy(drumEffects = c.drumEffects.copy(reverb = it)))
-            }
-            SliderSetting("Drum echo",c.drumEffects.echo,0f..1f) {
-                controller.configure(c.copy(drumEffects = c.drumEffects.copy(echo = it)))
-            }
-            if (c.drumEffects.echo > 0) {
-                SliderSetting("Drum echo time (ms)",c.drumEffects.delayMs,40f..1500f) {
-                    controller.configure(c.copy(drumEffects = c.drumEffects.copy(delayMs = it)))
-                }
-                SliderSetting("Drum echo feedback",c.drumEffects.feedback,0f..0.85f) {
-                    controller.configure(c.copy(drumEffects = c.drumEffects.copy(feedback = it)))
-                }
-            }
-            if (c.drumEffects.reverb > 0) SliderSetting("Drum room size",c.drumEffects.room,0f..1f) {
-                controller.configure(c.copy(drumEffects = c.drumEffects.copy(room = it)))
-            }
+            EffectsEditor(c.drumEffects, { change(c.copy(drumEffects = it)) }, prefix = "Drum ")
         }
         Heading("Percussion effects")
         Text("Choose a sound to edit its effects before the drum mix bus.")
@@ -632,19 +638,21 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
             }
         }
     }
-    if (i.sample == null && i.timbre == SynthTimbre.ElectricPiano) {
-        Text("Electric Piano uses a synthesized tone. Sampled pianos are available in the same menu.",
-            style = MaterialTheme.typography.bodySmall)
-    }
-    if (i.sample == null && i.timbre == SynthTimbre.Basic) {
-        FieldLabel("Waveform")
-        Choices { Wave.entries.forEach { Choice(it.name,i.wave == it) { update(i.copy(wave = it)) } } }
-    }
-    if (i.sample == null && i.timbre in listOf(SynthTimbre.Supersaw,SynthTimbre.Pluck,SynthTimbre.CloudPad)) {
-        SliderSetting("Brightness",i.harmonicContent,0f..1f) { update(i.copy(harmonicContent = it)) }
-    }
-    if (i.sample == null && i.timbre == SynthTimbre.WarmBass) {
-        SliderSetting("Bass harmonics",i.harmonicContent,0f..1f) { update(i.copy(harmonicContent = it)) }
+    if (i.sample == null) SubControls {
+        if (i.timbre == SynthTimbre.ElectricPiano) {
+            Text("Electric Piano uses a synthesized tone. Sampled pianos are available in the same menu.",
+                style = MaterialTheme.typography.bodySmall)
+        }
+        if (i.timbre == SynthTimbre.Basic) {
+            FieldLabel("Waveform")
+            Choices { Wave.entries.forEach { Choice(it.name,i.wave == it) { update(i.copy(wave = it)) } } }
+        }
+        if (i.timbre in listOf(SynthTimbre.Supersaw,SynthTimbre.Pluck,SynthTimbre.CloudPad)) {
+            SliderSetting("Brightness",i.harmonicContent,0f..1f) { update(i.copy(harmonicContent = it)) }
+        }
+        if (i.timbre == SynthTimbre.WarmBass) {
+            SliderSetting("Bass harmonics",i.harmonicContent,0f..1f) { update(i.copy(harmonicContent = it)) }
+        }
     }
     OutlinedButton(onClick = { controller.preview(i) }, enabled = player.status in listOf(PlayStatus.Stopped,PlayStatus.Playing,PlayStatus.Error)) {
         Text("Preview sound · C4")
@@ -652,15 +660,7 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
     SliderSetting("Gain",i.gain,0f..1f) { update(i.copy(gain = it)) }
     Heading("Layer effects")
     Text("Effects apply to the selected musical layer.", style = MaterialTheme.typography.bodySmall)
-    SliderSetting("Echo mix",i.effects.echo,0f..1f) { update(i.copy(effects = i.effects.copy(echo = it))) }
-    if (i.effects.echo > 0) {
-        SliderSetting("Echo time (ms)",i.effects.delayMs,40f..1500f) { update(i.copy(effects = i.effects.copy(delayMs = it))) }
-        SliderSetting("Echo feedback",i.effects.feedback,0f..0.85f) { update(i.copy(effects = i.effects.copy(feedback = it))) }
-    }
-    SliderSetting("Reverb mix",i.effects.reverb,0f..1f) { update(i.copy(effects = i.effects.copy(reverb = it))) }
-    if (i.effects.reverb > 0) {
-        SliderSetting("Room size",i.effects.room,0f..1f) { update(i.copy(effects = i.effects.copy(room = it))) }
-    }
+    EffectsEditor(i.effects) { update(i.copy(effects = it)) }
     Heading("Master lo-fi effects")
     SliderSetting("Warmth",c.loFi.warmth,0f..1f) { change(c.copy(loFi = c.loFi.copy(warmth = it))) }
     SliderSetting("Noise",c.loFi.noise,0f..1f) { change(c.copy(loFi = c.loFi.copy(noise = it))) }
@@ -676,14 +676,20 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
         SliderSetting("Release seconds",i.envelope.release,0.005f..5f) { update(i.copy(envelope = i.envelope.copy(release = it))) }
     }
 }
-@Composable private fun EffectsEditor(fx: Effects, change: (Effects) -> Unit) {
-    SliderSetting("Echo mix",fx.echo,0f..1f) { change(fx.copy(echo = it)) }
-    if (fx.echo > 0) {
-        SliderSetting("Echo time (ms)",fx.delayMs,40f..1500f) { change(fx.copy(delayMs = it)) }
-        SliderSetting("Echo feedback",fx.feedback,0f..0.85f) { change(fx.copy(feedback = it)) }
+@Composable private fun EffectsEditor(fx: Effects, change: (Effects) -> Unit) =
+    EffectsEditor(fx, change, "")
+
+@Composable private fun EffectsEditor(fx: Effects, change: (Effects) -> Unit, prefix: String) {
+    fun label(text: String) = if (prefix.isEmpty()) text else prefix + text.replaceFirstChar { it.lowercase() }
+    SliderSetting(label("Echo mix"),fx.echo,0f..1f) { change(fx.copy(echo = it)) }
+    if (fx.echo > 0) SubControls {
+        SliderSetting("Time (ms)",fx.delayMs,40f..1500f) { change(fx.copy(delayMs = it)) }
+        SliderSetting("Feedback",fx.feedback,0f..0.85f) { change(fx.copy(feedback = it)) }
     }
-    SliderSetting("Reverb mix",fx.reverb,0f..1f) { change(fx.copy(reverb = it)) }
-    if (fx.reverb > 0) SliderSetting("Room size",fx.room,0f..1f) { change(fx.copy(room = it)) }
+    SliderSetting(label("Reverb mix"),fx.reverb,0f..1f) { change(fx.copy(reverb = it)) }
+    if (fx.reverb > 0) SubControls {
+        SliderSetting("Room size",fx.room,0f..1f) { change(fx.copy(room = it)) }
+    }
 }
 
 @Composable private fun TrackView(state: PlayerState, config: GenerationConfig) {
