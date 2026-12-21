@@ -111,6 +111,13 @@ object FactoryPresets {
             restChance = 0.25, melody = Instrument(Wave.Sine), progression = listOf(0,5,3,4)),
         "Cinematic" to GenerationConfig(tonic = 0, bpm = 96, scale = Scale.HarmonicMinor,
             chordSize = 4, progression = listOf(0,3,5,4), contour = Contour.Arch, chordBars = 2),
+        "Liquid DnB" to GenerationConfig(tonic = 2, scale = Scale.NaturalMinor, bpm = 174,
+            progression = listOf(0,5,2,6), chordSize = 4, texture = Texture.Metered,
+            bassPattern = BassPattern.DrumAndBass, drumGroove = DrumGroove.DrumAndBass,
+            drumLevel = 0.9, swing = 0.02, density = 0.5, restChance = 0.32,
+            evolution = EvolutionSettings(rules = mapOf(
+                EvolutionKey.DrumGrooveChoice to EvolutionRule(EvolutionMode.Fixed),
+                EvolutionKey.BassPatternChoice to EvolutionRule(EvolutionMode.Fixed)))),
         "Deep House" to GenerationConfig(tonic = 2, scale = Scale.NaturalMinor, bpm = 122,
             progression = listOf(0,3,5,4), chordSize = 4, texture = Texture.Stabs,
             bassPattern = BassPattern.House, drumGroove = DrumGroove.DeepHouse, swing = 0.12,
@@ -161,10 +168,18 @@ object FactoryPresets {
             "Pop" -> voiced.copy(drumPartEffects = mapOf(Drum.Snare to Effects(reverb = 0.12, room = 0.3)))
             "R&B Soul" -> voiced.copy(drumTone = 0.36)
             else -> voiced
-        }.refineFactorySound(name).copy(volume = 1.0, arrangement = ArrangementSettings(
+        }.refineFactorySound(name).copy(volume = 1.0, arrangement = if (name == "Liquid DnB") {
+            fun part(type: SectionType, phrases: Int, energy: Double) =
+                ArrangementSection(type,phrases,energy,Voice.entries.toSet(),true)
+            ArrangementSettings(style = ArrangementStyle.Dance,automatic = false,sections = listOf(
+                part(SectionType.Intro,2,0.5),part(SectionType.Main,4,0.75),
+                part(SectionType.Build,1,0.85),part(SectionType.Drop,4,0.95),
+                part(SectionType.Breakdown,1,0.45),part(SectionType.Main,4,0.75),
+                part(SectionType.Return,4,0.9)))
+        } else ArrangementSettings(
             style = when(name) {
                 "Ambient", "Reflective", "Cinematic", "Koto Dawn", "Bamboo Night" -> ArrangementStyle.Ambient
-                "Electronic Dance", "Deep House", "Latin Dance" -> ArrangementStyle.Dance
+                "Electronic Dance", "Deep House", "Latin Dance", "Liquid DnB" -> ArrangementStyle.Dance
                 else -> ArrangementStyle.Groove
             }))
     }

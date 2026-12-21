@@ -28,6 +28,18 @@ class DrumVoicingTest {
             events.filter { it.drum == Drum.Clap && it.start < 3840 }.map { it.start })
     }
 
+    @Test fun liquidDnbKeepsTheBackbeatAndSubWithinBars() {
+        val engine = CompositionEngine()
+        val preset = FactoryPresets.all.getValue("Liquid DnB")
+        assertEquals(174,preset.bpm)
+        val events = engine.generate(preset.copy(arrangement = ArrangementSettings(enabled = false)),engine.initial(preset.seed)).events
+        val bar = preset.meter.ticks
+        assertTrue(events.all { it.start % bar + it.duration <= bar })
+        val snares = events.filter { it.drum == Drum.Snare }.map { it.start % bar }.toSet()
+        assertTrue(960L in snares && 2880L in snares)
+        assertTrue(events.any { it.voice == Voice.Bass && it.drum == null })
+    }
+
     @Test fun groovesStayInsideOddBars() {
         val engine = CompositionEngine()
         for (groove in DrumGroove.entries) {

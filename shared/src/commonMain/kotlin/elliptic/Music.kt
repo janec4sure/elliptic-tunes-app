@@ -25,8 +25,8 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
     Major9(listOf(0,4,7,11,14)), Minor9(listOf(0,3,7,10,14)), Dominant9(listOf(0,4,7,10,14))
 }
 @Serializable enum class Texture { Blocks, Arpeggio, Off, Stabs, Metered }
-@Serializable enum class BassPattern { Root, RootFifth, Walking, House, Metered, ChillHop }
-@Serializable enum class DrumGroove { Off, DeepHouse, ChillHop, Backbeat, Latin }
+@Serializable enum class BassPattern { Root, RootFifth, Walking, House, Metered, ChillHop, DrumAndBass }
+@Serializable enum class DrumGroove { Off, DeepHouse, ChillHop, Backbeat, Latin, DrumAndBass }
 @Serializable enum class Drum { Kick, Clap, Hat, ClosedHat, Snare, Rim, OpenHat }
 @Serializable enum class ArpPattern { Up, Down, UpDown }
 @Serializable enum class PhraseRelation { Repeat, Vary, Contrast }
@@ -344,6 +344,17 @@ class CompositionEngine {
                     }
                 }
             }
+            if (c.bassPattern == BassPattern.DrumAndBass) {
+                val offsets = listOf(0, QUARTER*3/2, QUARTER*5/2, QUARTER*7/2)
+                val notes = listOf(bassRoot, bassRoot, bassRoot+12, bassRoot)
+                offsets.forEachIndexed { index, offset ->
+                    if (offset < barTicks && (index == 0 || index == 2 || r.next() >= 0.25)) {
+                        val end = minOf(barTicks,offsets.getOrElse(index+1) { barTicks })
+                        events += ScoreEvent(Voice.Bass,notes[index].coerceIn(0,127),at+offset,
+                            ((end-offset)*0.74).toInt().coerceAtLeast(1),if (index == 0) 0.86 else 0.66)
+                    }
+                }
+            }
             if (c.bassPattern == BassPattern.Metered) {
                 planner.plan(c.meter,c.bassRhythm,r::next).filterNot { it.rest }.forEach {
                     events += ScoreEvent(Voice.Bass,bassRoot.coerceIn(0,127),at+it.offset,
@@ -351,7 +362,7 @@ class CompositionEngine {
                 }
             }
             while (bassAt < barTicks) {
-                if (c.bassPattern in listOf(BassPattern.House, BassPattern.Metered, BassPattern.ChillHop)) break
+                if (c.bassPattern in listOf(BassPattern.House, BassPattern.Metered, BassPattern.ChillHop, BassPattern.DrumAndBass)) break
                 val dur = minOf(bassDuration,barTicks-bassAt)
                 val p = when(c.bassPattern) {
                     BassPattern.Root -> bassRoot
@@ -359,7 +370,7 @@ class CompositionEngine {
                     BassPattern.Walking -> if (bassStep%2 == 0) bassRoot else c.pitch(degree+1,2)
                     BassPattern.House -> bassRoot
                     BassPattern.Metered -> bassRoot
-                    BassPattern.ChillHop -> bassRoot
+                    BassPattern.ChillHop, BassPattern.DrumAndBass -> bassRoot
                 }
                 events += ScoreEvent(Voice.Bass,p.coerceIn(0,127),at+bassAt,(dur*0.92).toInt().coerceAtLeast(1),0.7)
                 bassAt += dur; bassStep++
@@ -422,6 +433,22 @@ class CompositionEngine {
                 }
             } else if (c.drumGroove != DrumGroove.Off && c.drumLevel > 0) {
                 when (c.drumGroove) {
+                    DrumGroove.DrumAndBass -> {
+                        // Two step break with a stable backbeat and alternating kick syncopation.
+                        val kicks = if (globalBar%2 == 0L) listOf(0,QUARTER*5/2)
+                            else listOf(0,QUARTER*3/2,QUARTER*5/2)
+                        kicks.forEach { drum(Drum.Kick,it,QUARTER/2,0.95) }
+                        for (beat in listOf(1,3)) drum(Drum.Snare,beat*QUARTER,QUARTER/3,0.95)
+                        for (eighth in 0 until 8) {
+                            val t = eighth*QUARTER/2
+                            drum(if (eighth == 7 && globalBar%4 == 2L) Drum.OpenHat else Drum.ClosedHat,
+                                t,QUARTER/6,if (eighth%2 == 0) 0.38 else 0.24)
+                        }
+                        if (globalBar%2 == 1L && c.drumVariation > 0)
+                            drum(Drum.Snare,QUARTER*7/4,QUARTER/8,0.18+0.15*c.drumVariation)
+                        if (globalBar%8 == 7L && c.drumVariation > 0)
+                            drum(Drum.Snare,QUARTER*15/4,QUARTER/8,0.28+0.2*c.drumVariation)
+                    }
                     DrumGroove.DeepHouse -> {
                         for (beat in 0 until 4) {
                             val t = beat*QUARTER

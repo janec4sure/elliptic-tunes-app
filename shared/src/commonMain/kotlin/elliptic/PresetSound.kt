@@ -62,6 +62,12 @@ internal fun GenerationConfig.refineFactorySound(name: String): GenerationConfig
             melody = sample("cello",0.44,-0.16,5200.0,hall),
             harmony = synth(SynthTimbre.CloudPad,0.32,Envelope(0.28,0.5,0.7,0.8),2400.0,0.2,hall,0.68),
             bass = warmBass.copy(gain = 0.52, cutoff = 620.0, envelope = Envelope(0.16,0.4,0.8,0.5)))
+        "Liquid DnB" -> copy(
+            melody = synth(SynthTimbre.Pluck,0.42,Envelope(0.008,0.24,0.45,0.16),6800.0,-0.14,
+                Effects(echo = 0.16, delayMs = 259.0, feedback = 0.27, reverb = 0.22)),
+            harmony = synth(SynthTimbre.ElectricPiano,0.43,ep,4200.0,0.22,smallRoom),
+            bass = Instrument(Wave.Sine,gain = 0.88,cutoff = 420.0,
+                envelope = Envelope(0.008,0.12,0.78,0.065)))
         "Deep House" -> copy(
             melody = sample("vibraphone",0.34,-0.18,5000.0,Effects(echo = 0.14, delayMs = 369.0, reverb = 0.22)),
             harmony = synth(SynthTimbre.ElectricPiano,0.42,Envelope(0.006,0.20,0.28,0.12),2300.0,0.22,smallRoom),

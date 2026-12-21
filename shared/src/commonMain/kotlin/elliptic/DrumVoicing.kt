@@ -7,6 +7,9 @@ fun GenerationConfig.withDrumVoicing(groove: DrumGroove): GenerationConfig {
             Drum.ClosedHat to closed, Drum.OpenHat to open, Drum.Rim to rim)
     return when (groove) {
         DrumGroove.Off -> copy(drumGroove = groove)
+        DrumGroove.DrumAndBass -> copy(drumGroove = groove, drumTone = 0.58, drumVariation = 0.42,
+            drumLevels = levels(1.0,0.96,0.35,0.4,0.43,0.42,0.42), drumEffects = Effects(),
+            drumPartEffects = mapOf(Drum.Snare to Effects(reverb = 0.14, room = 0.3)))
         DrumGroove.DeepHouse -> copy(drumGroove = groove, drumTone = 0.48, drumVariation = 0.16,
             drumLevels = levels(1.0,0.65,0.72,0.48,0.40,0.55,0.5),
             drumEffects = Effects(), drumPartEffects = mapOf(
