@@ -67,7 +67,8 @@ data class PlayerState(val status: PlayStatus = PlayStatus.Stopped, val config: 
     val liveSections: List<VisibleSection> = emptyList(), val mixVisual: MixVisual? = null,
     val scene: SceneVisual? = null, val upcomingScene: String? = null, val mixCountdownSeconds: Int? = null, val nextMixDelaySeconds: Int = 1)
 @Serializable data class SavedSettings(val version: Int = 2, val current: GenerationConfig = GenerationConfig(),
-    val presets: Map<String,GenerationConfig> = emptyMap(), val bluetoothDelayMs: Int = 0)
+    val presets: Map<String,GenerationConfig> = emptyMap(), val bluetoothDelayMs: Int = 0,
+    val randomizeFactorySeed: Boolean = true)
 object FactoryPresets {
     val all = mapOf(
         "Ambient" to GenerationConfig(texture = Texture.Blocks,
@@ -197,12 +198,19 @@ object FactoryPresets {
             }))
     }.let { presets ->
         val featured = listOf("Liquid DnB","Deep House","Japanese Chill Hop")
+        val seeds = mapOf(
+            "Liquid DnB" to 183742591, "Deep House" to -721643089, "Japanese Chill Hop" to 934168207,
+            "Ambient" to -1385076421, "Pop" to 670231849, "Rock" to -492810367,
+            "R&B Soul" to 1287463901, "Latin Dance" to -870316245, "Electronic Dance" to 341902786,
+            "Reflective" to -154702831, "Cinematic" to 1963408725, "Koto Dawn" to -617294803,
+            "Bamboo Night" to 780124963, "Playful" to -193824670
+        )
         (featured.associateWith { presets.getValue(it) } + presets).mapValues { (name, config) ->
             val tracks = if (name == "Liquid DnB") liquidTracks(config) else config.expandFactoryTracks(name)
             val defaults = tracks.evolution
             val stable = listOf(EvolutionKey.DrumGrooveChoice,EvolutionKey.BassPatternChoice,
                 EvolutionKey.BassSound,EvolutionKey.BassPan,EvolutionKey.Tempo)
-            tracks.copy(evolution = defaults.copy(rules = defaults.rules +
+            tracks.copy(seed = seeds[name] ?: config.seed, evolution = defaults.copy(rules = defaults.rules +
                 stable.associateWith { EvolutionRule(EvolutionMode.Fixed) })).withFactorySpatial(name)
         }
     }
@@ -241,8 +249,14 @@ class PlaybackController {
         delayFlow.value = ms.coerceIn(0,500)
         persist()
     }
+    private val randomizeSeedFlow = MutableStateFlow(saved.randomizeFactorySeed)
+    val randomizeFactorySeed: StateFlow<Boolean> = randomizeSeedFlow.asStateFlow()
+    fun setRandomizeFactorySeed(enabled: Boolean) {
+        randomizeSeedFlow.value = enabled
+        persist()
+    }
     private fun persist() = store.write(json.encodeToString(SavedSettings(current = mutable.value.config,
-        presets = presetFlow.value, bluetoothDelayMs = delayFlow.value)))
+        presets = presetFlow.value, bluetoothDelayMs = delayFlow.value, randomizeFactorySeed = randomizeSeedFlow.value)))
     fun configure(config: GenerationConfig) {
         val old = mutable.value.config
         var edited = config
@@ -268,7 +282,13 @@ class PlaybackController {
         } else persist()
     }
     fun preset(name: String) {
-        (FactoryPresets.all[name] ?: presetFlow.value[name])?.let {
+        val factory = FactoryPresets.all[name]
+        val selected = if (factory != null && randomizeSeedFlow.value) {
+            var seed: Int
+            do { seed = kotlin.random.Random.nextInt() } while (seed == mutable.value.config.seed || seed == factory.seed)
+            factory.copy(seed = seed)
+        } else factory ?: presetFlow.value[name]
+        selected?.let {
             configure(it)
             presetRevision.value += 1
         }

@@ -241,7 +241,11 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
     var page by remember { mutableStateOf(0) }
     var section by remember { mutableStateOf<Int?>(null) }
     var presetName by remember {
-        mutableStateOf((FactoryPresets.all + custom).entries.firstOrNull { it.value == state.config }?.key ?: "Custom mix")
+        val customName = custom.entries.firstOrNull { it.value == state.config }?.key
+        val factoryName = FactoryPresets.all.entries.firstOrNull {
+            it.value.copy(seed = state.config.seed) == state.config
+        }?.key
+        mutableStateOf(customName ?: factoryName ?: "Custom mix")
     }
     var renameTarget by remember { mutableStateOf("") }
     var saveDialog by remember { mutableStateOf(false) }
@@ -635,6 +639,12 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                     FieldLabel("Motif development")
                     Choices { Development.entries.forEach { Choice(it.name,c.development == it) { controller.configure(c.copy(development = it)) } } }
                     }
+                    val randomizeFactorySeed by controller.randomizeFactorySeed.collectAsState()
+                    Toggle("Randomize seed when loading built-in presets",randomizeFactorySeed) {
+                        controller.setRandomizeFactorySeed(it)
+                    }
+                    Text("Built-in presets use a new seed on each load when enabled. Saved custom presets keep their seed.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Seed ${c.seed}")
                     OutlinedButton(onClick = { controller.regenerate() }) { Text("New seed") }
                     AdvancedControls("Bluetooth sync") {
