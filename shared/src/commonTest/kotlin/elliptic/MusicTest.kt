@@ -65,6 +65,21 @@ class MusicTest {
         r.render(out)
         assertTrue(out.all { it.isFinite() && it in -1f..1f })
     }
+    @Test fun liveEditsReplaceQueuedNotesWithoutResettingClock() {
+        val renderer = PcmRenderer(44100,emptyMap())
+        val instrument = Instrument(Wave.Sine, envelope = Envelope(0.001,0.01,1.0,0.1))
+        renderer.enqueue(listOf(RenderEvent(0,10000,60,1.0,instrument), RenderEvent(3000,1000,72,1.0,instrument)))
+        renderer.render(FloatArray(2048))
+        val position = renderer.frame
+        renderer.replaceSchedule(100)
+        val tail = FloatArray(8192)
+        renderer.render(tail)
+        assertEquals(position+4096,renderer.frame)
+        assertTrue(tail.takeLast(1000).all { it == 0f }, "Old queued notes must be removed")
+        renderer.enqueue(listOf(RenderEvent(renderer.frame,1000,67,1.0,instrument)))
+        renderer.render(tail)
+        assertTrue(tail.any { kotlin.math.abs(it) > 0.01f }, "New notes should play without restarting")
+    }
     @Test fun rendererLimitsAndResets() {
         val r = PcmRenderer(44100,emptyMap())
         r.enqueue((0..60).map { RenderEvent(0,1000,60,1.0,Instrument(Wave.Square)) })

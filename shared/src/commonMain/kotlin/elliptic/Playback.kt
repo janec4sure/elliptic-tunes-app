@@ -132,85 +132,67 @@ class PlaybackController {
                 withContext(Dispatchers.Default) {
                     data class Timeline(val start: Long, val end: Long, val bar: Long,
                         val barFrames: Double, val config: GenerationConfig, val segment: Segment,
-                        val firstIndex: Int = 0, val bars: Int = config.phraseBars)
+                        val initial: CompositionState)
                     val renderer = PcmRenderer(rate, bank)
                     val engine = CompositionEngine()
                     var config = mutable.value.config
                     var composition = engine.initial(config.seed)
                     var nextFrame = 0L
+                    var lastRebuild = -rate.toLong()
                     val timeline = mutableListOf<Timeline>()
                     val buffer = FloatArray(1024)
                     while (isActive) {
                         if (mutable.value.status == PlayStatus.Paused) { delay(20); continue }
                         val requested = mutable.value.config
                         renderer.volume = requested.volume
+                        while (timeline.size > 1 && timeline[0].end <= renderer.frame) timeline.removeAt(0)
+                        val current = timeline.firstOrNull()
+                        // Apply musical edits on the next render block. Limit rebuilds while dragging
+                        // sliders to keep audio rendering responsive. Volume is smoothed separately.
+                        val musicalChange = requested.copy(volume = config.volume) != config
+                        if (current != null && musicalChange && renderer.frame-lastRebuild >= rate/20) {
+                            val localBar = ((renderer.frame-current.start)/current.barFrames).toLong()
+                                .coerceIn(0, (current.config.phraseBars-1).toLong())
+                            val bar = current.bar+localBar
+                            val seedChanged = requested.seed != config.seed
+                            composition = if (seedChanged) engine.initial(requested.seed).copy(bar = bar)
+                                else current.initial.copy(bar = bar, motif = emptyList(), lastPhrase = emptyList(), currentDegree = 0)
+                            config = requested
+                            renderer.replaceSchedule(rate/50)
+                            timeline.clear()
+                            nextFrame = renderer.frame
+                            lastRebuild = renderer.frame
+                        } else if (!musicalChange) {
+                            config = config.copy(volume = requested.volume)
+                        }
                         previews.tryReceive().getOrNull()?.let { instrument ->
                             renderer.enqueue(listOf(RenderEvent(renderer.frame+512,rate.toLong(),60,0.8,instrument)))
                         }
                         val lookahead = (rate*60.0/config.bpm * config.meter.ticks/QUARTER * 2).toLong()
                         while (nextFrame <= renderer.frame+lookahead) {
-                            val musicalRequest = requested.copy(volume = config.volume, bpm = config.bpm)
-                            if (musicalRequest != config) {
-                                val resetSeed = requested.seed != config.seed
-                                config = musicalRequest
-                                composition = if (resetSeed) engine.initial(config.seed).copy(bar = composition.bar)
-                                    else composition.copy(motif = emptyList(), currentDegree = 0, lastPhrase = emptyList())
-                            }
-                            val segment = engine.generate(config, composition)
+                            val initial = composition
+                            val segment = engine.generate(config, initial)
                             val framesPerTick = rate*60.0/config.bpm/QUARTER
                             val barFrames = config.meter.ticks*framesPerTick
-                            val tickStart = composition.bar*config.meter.ticks
+                            val tickStart = initial.bar*config.meter.ticks
                             val end = nextFrame+(config.phraseBars*barFrames).toLong()
                             renderer.enqueue(segment.events.map { e ->
                                 RenderEvent(nextFrame+((e.start-tickStart)*framesPerTick).toLong(),
                                     (e.duration*framesPerTick).toLong(), e.pitch, e.velocity, config.instrument(e.voice))
                             })
-                            timeline += Timeline(nextFrame,end,composition.bar,barFrames,config,segment)
+                            timeline += Timeline(nextFrame,end,initial.bar,barFrames,config,segment,initial)
                             nextFrame = end
                             composition = segment.next
                         }
-                        while (timeline.size > 1 && timeline[0].end <= renderer.frame) timeline.removeAt(0)
-                        if (requested.bpm != config.bpm) {
-                            val current = timeline.first()
-                            val used = (((renderer.frame-current.start)/current.barFrames).toInt()+1).coerceIn(1,current.bars)
-                            val boundary = if (used == current.bars) current.end else current.start+(used*current.barFrames).toLong()
-                            val future = timeline.firstOrNull { it.start >= boundary || it.end > boundary }
-                            val oldBpm = if (boundary >= current.end) {
-                                timeline.firstOrNull { it.start >= boundary }?.config?.bpm ?: config.bpm
-                            } else current.config.bpm
-                            if (future != null && boundary < nextFrame && oldBpm != requested.bpm) {
-                                val ratio = oldBpm.toDouble()/requested.bpm
-                                val revised = mutableListOf<Timeline>()
-                                for (part in timeline) {
-                                    when {
-                                        part.end <= boundary -> revised += part
-                                        part.start >= boundary -> revised += part.copy(
-                                            start = boundary+((part.start-boundary)*ratio).toLong(),
-                                            end = boundary+((part.end-boundary)*ratio).toLong(),
-                                            barFrames = part.barFrames*ratio, config = part.config.copy(bpm = requested.bpm))
-                                        else -> {
-                                            val remaining = part.bars-used
-                                            revised += part.copy(end = boundary, bars = used)
-                                            revised += part.copy(start = boundary, end = boundary+((part.end-boundary)*ratio).toLong(),
-                                                bar = part.bar+used, firstIndex = part.firstIndex+used, bars = remaining,
-                                                barFrames = part.barFrames*ratio, config = part.config.copy(bpm = requested.bpm))
-                                        }
-                                    }
-                                }
-                                timeline.clear(); timeline.addAll(revised)
-                                renderer.retimeFrom(boundary,ratio)
-                                nextFrame = boundary+((nextFrame-boundary)*ratio).toLong()
-                            }
-                            config = config.copy(bpm = requested.bpm)
-                        }
-                        val current = timeline.first()
-                        val localBar = ((renderer.frame-current.start)/current.barFrames).toLong().coerceIn(0, (current.bars-1).toLong())
-                        val bar = current.bar+localBar
-                        val degree = current.segment.chords[current.firstIndex+localBar.toInt()].second
-                        if (mutable.value.bar != bar || mutable.value.degree != degree || mutable.value.activeConfig != current.config ||
-                            mutable.value.preview !== current.segment.events) {
-                            mutable.update { it.copy(bar = bar, degree = degree, activeConfig = current.config,
-                                chords = current.segment.chords.map { mark -> mark.second }, preview = current.segment.events) }
+                        val playing = timeline.first()
+                        val localBar = ((renderer.frame-playing.start)/playing.barFrames).toLong()
+                            .coerceIn(0, (playing.config.phraseBars-1).toLong())
+                        val bar = playing.bar+localBar
+                        val degree = playing.segment.chords[localBar.toInt()].second
+                        if (mutable.value.bar != bar || mutable.value.degree != degree || mutable.value.activeConfig != playing.config ||
+                            mutable.value.preview !== playing.segment.events) {
+                            mutable.update { it.copy(bar = bar, degree = degree, activeConfig = playing.config,
+                                chords = playing.segment.chords.map { mark -> mark.second }, preview = playing.segment.events) }
                         }
                         renderer.render(buffer)
                         sink.write(buffer)

@@ -72,7 +72,8 @@ private class Slot {
     var sample: Sample? = null
     var inst = Instrument()
     var velocity = 0.0
-    var releaseLevel = 0.0
+    var fadeRemaining = 0
+    var fadeTotal = 0
     var x1 = 0.0
     var x2 = 0.0
     var y1 = 0.0
@@ -108,6 +109,18 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         }.sortedBy { it.frame }
         index = 0
     }
+    /** Drop future notes and briefly fade sounding voices without resetting the audio clock. */
+    fun replaceSchedule(fadeFrames: Int) {
+        pending = emptyList()
+        index = 0
+        val length = fadeFrames.coerceAtLeast(1)
+        for (slot in slots) {
+            if (slot.active) {
+                slot.fadeTotal = length
+                slot.fadeRemaining = length
+            }
+        }
+    }
     fun reset() {
         pending = emptyList(); index = 0; frame = 0
         slots.forEach { it.active = false }
@@ -125,6 +138,7 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         val s = slots.firstOrNull { !it.active } ?: slots.maxBy { it.age }
         val i = e.instrument
         s.active = true; s.age = 0; s.length = e.length.coerceAtLeast(1)
+        s.fadeRemaining = 0; s.fadeTotal = 0
         s.phase = 0.0; s.samplePos = 0.0; s.inst = i; s.velocity = e.velocity
         val pitch = (e.pitch + i.octave*12).toDouble()
         s.step = (midiFrequency(pitch)/rate).coerceAtMost(0.45)
@@ -160,6 +174,10 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                     envelope(s,s.length)*(1.0-elapsed.toDouble()/release)
                 }
                 val sample = s.sample
+                val fade = if (s.fadeTotal > 0) {
+                    if (s.fadeRemaining <= 0) { s.active = false; continue }
+                    (s.fadeRemaining--).toDouble()/s.fadeTotal
+                } else 1.0
                 val signal = if (sample != null) {
                     val looping = sample.loopEnd > sample.loopStart && sample.loopEnd < sample.pcm.size
                     val cross = minOf((sample.rate*0.04).toInt().coerceAtLeast(1),
@@ -194,7 +212,7 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                 }
                 val filtered = s.b0*signal+s.b1*s.x1+s.b2*s.x2-s.a1*s.y1-s.a2*s.y2
                 s.x2 = s.x1; s.x1 = signal; s.y2 = s.y1; s.y1 = filtered
-                val v = filtered*env*s.velocity*s.inst.gain*0.35
+                val v = filtered*env*fade*s.velocity*s.inst.gain*0.35
                 l += v*s.left; r += v*s.right
                 s.age++
             }

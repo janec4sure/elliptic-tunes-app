@@ -169,8 +169,8 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
                                 PianoRoll(state.preview)
                             }
                         }
-                        if (state.status != PlayStatus.Stopped && c.copy(volume = state.activeConfig.volume, bpm = state.activeConfig.bpm) != state.activeConfig) {
-                            Text("Music changes apply at the next generated phrase.", style = MaterialTheme.typography.bodySmall,
+                        if (state.status == PlayStatus.Paused && c.copy(volume = state.activeConfig.volume) != state.activeConfig) {
+                            Text("Changes will apply when playback resumes.", style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.secondary)
                         }
                     }

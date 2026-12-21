@@ -28,7 +28,7 @@ xcodebuild -project iosApp/EllipticTunes.xcodeproj -scheme EllipticTunes -sdk ip
 
 The shared module contains the theory model, deterministic composition engine, PCM renderer, playback controller and Compose UI. Android streams PCM through AudioTrack. The iOS host streams the same PCM through AVAudioEngine.
 
-Musical time uses 960 ticks per quarter note. Musical changes take effect at the next ungenerated phrase. Tempo changes take effect at the next bar, and volume is smoothed immediately. Playback maintains a bounded lookahead. Stop resets the composition position.
+Musical time uses 960 ticks per quarter note. Playground edits replace upcoming notes on the next render block, with a short crossfade for sounding voices. Slider edits are coalesced to at most 20 updates per second. Volume is smoothed immediately. Playback maintains a bounded lookahead. Stop resets the composition position.
 
 The bundled piano, marimba and bowed psaltery recordings come from the CC0 [Versilian Community Sample Library](https://versilian-studios.com/vcsl/). See `SAMPLE_LICENSES.json` for sources, modifications and checksums.
 
