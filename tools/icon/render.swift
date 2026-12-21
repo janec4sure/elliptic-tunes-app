@@ -1,7 +1,8 @@
 import AppKit
 import Foundation
 
-let shapes = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))) as! [Any]
+let artwork = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))) as! [String: Any]
+let shapes = artwork["shapes"] as! [Any]
 let size = 1024
 let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size*4,
     space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
@@ -9,7 +10,7 @@ func color(_ hex: String) -> CGColor {
     let n = UInt32(hex.dropFirst(), radix: 16)!
     return CGColor(red: CGFloat((n >> 16)&255)/255, green: CGFloat((n >> 8)&255)/255, blue: CGFloat(n&255)/255, alpha: 1)
 }
-context.setFillColor(color("#10182C"))
+context.setFillColor(color(artwork["background"] as! String))
 context.fill(CGRect(x: 0,y: 0,width: size,height: size))
 context.translateBy(x: 0,y: CGFloat(size))
 context.scaleBy(x: CGFloat(size)/108,y: -CGFloat(size)/108)

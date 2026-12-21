@@ -229,7 +229,7 @@ private enum class Glyph { Play, Pause, Stop, Next, More, Music, Shuffle, Volume
     PlatformBackHandler(page != 0) {
         if (section != null) section = null else page = 0
     }
-    MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF9CCBFF), secondary = Color(0xFFB5C9D9))) {
+    MaterialTheme(colorScheme = AppColors.materialScheme()) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeContentPadding()) {
                 val availableUpdate = updateStatus.available
@@ -754,7 +754,7 @@ private enum class Glyph { Play, Pause, Stop, Next, More, Music, Shuffle, Volume
 
 @Composable private fun TrackView(state: PlayerState, config: GenerationConfig) {
     val lanes = listOf("Melody", "Bass", "Harmony", "Drums")
-    val colors = listOf(Color(0xFF9CCBFF), Color(0xFF72D6B0), Color(0xFFC6A5F5), Color(0xFFFFB86C))
+    val colors = listOf(AppColors.primary, AppColors.bass, AppColors.harmony, AppColors.drums)
     val bar = config.meter.ticks.toDouble()
     val span = bar*3
     val start = state.playTick-span*0.25
@@ -764,12 +764,12 @@ private enum class Glyph { Play, Pause, Stop, Next, More, Music, Shuffle, Volume
                 Canvas(Modifier.size(7.dp)) { drawCircle(colors[lane]) }
                 Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Canvas(Modifier.fillMaxWidth().height(54.dp).clip(MaterialTheme.shapes.small).background(Color(0xFF17232E))) {
+            Canvas(Modifier.fillMaxWidth().height(54.dp).clip(MaterialTheme.shapes.small).background(AppColors.plotBackground)) {
                 val width = size.width
                 val firstBar = kotlin.math.floor(start/bar).toLong()
                 for (n in firstBar..firstBar+4) {
                     val x = ((n*bar-start)/span*width).toFloat()
-                    drawLine(Color(0xFF364452), Offset(x,0f), Offset(x,size.height), 1f)
+                    drawLine(AppColors.plotGrid, Offset(x,0f), Offset(x,size.height), 1f)
                 }
                 state.liveSections.filter { it.begins && it.start.toDouble() in start..(start+span) }.forEach { section ->
                     val x = ((section.start-start)/span*width).toFloat()
@@ -795,7 +795,7 @@ private enum class Glyph { Play, Pause, Stop, Next, More, Music, Shuffle, Volume
                             Offset(x,y), Size((endX-x).coerceAtLeast(1f),row.coerceAtLeast(1f)))
                     }
                 }
-                drawLine(Color.White, Offset(width*0.25f,0f), Offset(width*0.25f,size.height), 2f)
+                drawLine(AppColors.cursorLight, Offset(width*0.25f,0f), Offset(width*0.25f,size.height), 2f)
             }
         }
     }
@@ -808,12 +808,12 @@ private enum class Glyph { Play, Pause, Stop, Next, More, Music, Shuffle, Volume
     val end = events.maxOf { it.start+it.duration }.coerceAtLeast(start+1)
     val lo = notes.minOf { it.pitch }
     val hi = notes.maxOf { it.pitch }
-    Canvas(Modifier.fillMaxWidth().height(140.dp).background(Color(0xFF17232E))) {
+    Canvas(Modifier.fillMaxWidth().height(140.dp).background(AppColors.plotBackground)) {
         val row = size.height/(hi-lo+1)
         notes.forEach {
             val x = (it.start-start).toFloat()/(end-start)*size.width
             val width = it.duration.toFloat()/(end-start)*size.width
-            drawRect(Color(0xFF9CCBFF), Offset(x,(hi-it.pitch)*row), Size(width.coerceAtLeast(1f),(row-1).coerceAtLeast(1f)))
+            drawRect(AppColors.primary, Offset(x,(hi-it.pitch)*row), Size(width.coerceAtLeast(1f),(row-1).coerceAtLeast(1f)))
         }
     }
 }
@@ -843,17 +843,17 @@ private enum class Glyph { Play, Pause, Stop, Next, More, Music, Shuffle, Volume
     Row(Modifier.fillMaxWidth().height(42.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         sections.forEachIndexed { index, section ->
             val color = when(section.type) {
-                SectionType.Intro -> Color(0xff527b91)
-                SectionType.Main -> Color(0xff387e73)
-                SectionType.Build -> Color(0xffac7937)
-                SectionType.Drop -> Color(0xffa14d72)
-                SectionType.Breakdown -> Color(0xff6865a0)
-                SectionType.Return -> Color(0xff427b53)
+                SectionType.Intro -> AppColors.intro
+                SectionType.Main -> AppColors.main
+                SectionType.Build -> AppColors.build
+                SectionType.Drop -> AppColors.drop
+                SectionType.Breakdown -> AppColors.breakdown
+                SectionType.Return -> AppColors.returnSection
             }
             Box(Modifier.weight(section.phrases.toFloat()).fillMaxHeight().background(color)
                 .clickable { selected = index }.semantics { contentDescription = section.type.name },
                 contentAlignment = Alignment.Center) {
-                Text(if (position.section == index) "▶" else "${index+1}",color = Color.White,
+                Text(if (position.section == index) "▶" else "${index+1}",color = AppColors.cursorLight,
                     style = MaterialTheme.typography.labelSmall)
             }
         }
@@ -869,7 +869,7 @@ private enum class Glyph { Play, Pause, Stop, Next, More, Music, Shuffle, Volume
             path.lineTo(x+width,y)
             x += width
         }
-        drawPath(path,Color(0xff719bdb),style = Stroke(2.dp.toPx()))
+        drawPath(path,AppColors.curve,style = Stroke(2.dp.toPx()))
     }
     Text("Playing ${sections[position.section].type.name} · bar ${position.phrase*phraseBars+bar%phraseBars+1}",
         style = MaterialTheme.typography.bodySmall)
@@ -906,12 +906,12 @@ private enum class Glyph { Play, Pause, Stop, Next, More, Music, Shuffle, Volume
 }
 
 private fun sectionColor(type: SectionType): Color = when(type) {
-    SectionType.Intro -> Color(0xff527b91)
-    SectionType.Main -> Color(0xff387e73)
-    SectionType.Build -> Color(0xffac7937)
-    SectionType.Drop -> Color(0xffa14d72)
-    SectionType.Breakdown -> Color(0xff6865a0)
-    SectionType.Return -> Color(0xff427b53)
+    SectionType.Intro -> AppColors.intro
+    SectionType.Main -> AppColors.main
+    SectionType.Build -> AppColors.build
+    SectionType.Drop -> AppColors.drop
+    SectionType.Breakdown -> AppColors.breakdown
+    SectionType.Return -> AppColors.returnSection
 }
 
 private fun sectionAbbreviation(type: SectionType) = when(type) {
@@ -970,15 +970,15 @@ private fun sectionAbbreviation(type: SectionType) = when(type) {
                             }.semantics {
                                 contentDescription = "$label, section ${index+1}, ${part.type.name}, ${part.phrases*config.phraseBars} bars. Show legend"
                             },contentAlignment = Alignment.Center) {
-                            if (maxWidth >= 26.dp) Text(sectionAbbreviation(part.type),color = Color.White,
+                            if (maxWidth >= 26.dp) Text(sectionAbbreviation(part.type),color = AppColors.cursorLight,
                                 style = MaterialTheme.typography.labelSmall,maxLines = 1,softWrap = false)
                         }
                     }
                 }
                 if (playing) Canvas(Modifier.fillMaxSize()) {
                     val x = (cycleBar/totalBars*size.width).toFloat()
-                    drawLine(Color.Black,Offset(x,0f),Offset(x,size.height),5f)
-                    drawLine(Color.White,Offset(x,0f),Offset(x,size.height),2f)
+                    drawLine(AppColors.cursorDark,Offset(x,0f),Offset(x,size.height),5f)
+                    drawLine(AppColors.cursorLight,Offset(x,0f),Offset(x,size.height),2f)
                 }
             } else Spacer(Modifier.weight(1f))
             if (reserveButton) {
@@ -1053,17 +1053,17 @@ private fun evolutionDistance(key: EvolutionKey, base: GenerationConfig, live: G
             val subset = keys.filterIndexed { i,_ -> i%3 == row }
             val distance = subset.maxOfOrNull { evolutionDistance(it,base,live) } ?: 0.0
             val color = when {
-                !settings.enabled -> Color(0xFF25313D)
-                settings.amount <= 0 || group in settings.fixedGroups -> Color(0xFF465363)
+                !settings.enabled -> AppColors.evolutionOff
+                settings.amount <= 0 || group in settings.fixedGroups -> AppColors.evolutionFixed
                 distance > 0.0 -> when {
-                    distance < 0.05 -> Color(0xFF27887D)
-                    distance < 0.15 -> Color(0xFF39B9A8)
-                    distance < 0.35 -> Color(0xFF56E5CF)
-                    else -> Color(0xFF9AFFF0)
+                    distance < 0.05 -> AppColors.evolutionSmall
+                    distance < 0.15 -> AppColors.evolutionMedium
+                    distance < 0.35 -> AppColors.evolutionLarge
+                    else -> AppColors.evolutionStrong
                 }
-                subset.any { settings.rule(it).mode == EvolutionMode.Evolving } -> Color(0xFF628FB8)
-                subset.any { settings.rule(it).mode == EvolutionMode.Fixed } -> Color(0xFF465363)
-                else -> Color(0xFF25313D)
+                subset.any { settings.rule(it).mode == EvolutionMode.Evolving } -> AppColors.evolutionReady
+                subset.any { settings.rule(it).mode == EvolutionMode.Fixed } -> AppColors.evolutionFixed
+                else -> AppColors.evolutionOff
             }
             val changed = settings.enabled && settings.amount > 0 && group !in settings.fixedGroups &&
                 previous != null && subset.any { evolutionChanged(it,previous,live) }
@@ -1090,7 +1090,7 @@ private fun evolutionDistance(key: EvolutionKey, base: GenerationConfig, live: G
                         lineTo(left+w,top+corner)
                         close()
                     }
-                    drawPath(mark,Color.White)
+                    drawPath(mark,AppColors.cursorLight)
                 }
             } }
         }
