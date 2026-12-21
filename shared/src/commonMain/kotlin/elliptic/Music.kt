@@ -96,7 +96,7 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
     val drumLevels: Map<Drum,Double> = emptyMap(), val soloDrum: Drum? = null,
     val drumTone: Double = 0.45, val drumPartEffects: Map<Drum,Effects> = emptyMap(),
     val enabledLayers: Set<Voice> = Voice.entries.toSet(), val drumsEnabled: Boolean = true,
-    val arrangement: ArrangementSettings = ArrangementSettings()
+    val arrangement: ArrangementSettings = ArrangementSettings(), val mixing: MixingSettings = MixingSettings()
 ) {
     fun validated(): GenerationConfig {
         val m = meter.takeIf { it.numerator in 1..12 && it.denominator in listOf(2,4,8,16) } ?: Meter()
@@ -107,7 +107,7 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
             effects = i.effects.validated(),
             envelope = i.envelope.let { Envelope(it.attack.coerceIn(0.001,5.0), it.decay.coerceIn(0.001,5.0), it.sustain.coerceIn(0.0,1.0), it.release.coerceIn(0.005,5.0)) })
         val lo = lowOctave.coerceIn(1,6)
-        return copy(arrangement = arrangement.validated(), tonic = ((tonic % 12)+12)%12, bpm = bpm.coerceIn(40,240), meter = safeMeter,
+        return copy(arrangement = arrangement.validated(), mixing = mixing.validated(), tonic = ((tonic % 12)+12)%12, bpm = bpm.coerceIn(40,240), meter = safeMeter,
             progression = progression.filter { it in scale.intervals.indices }.take(32).ifEmpty { listOf(0) },
             harmonicTension = harmonicTension.coerceIn(0.0,1.0), drumLevel = drumLevel.coerceIn(0.0,1.0),
             chordSize = chordSize.coerceIn(3,5), chordBars = chordBars.coerceIn(1,8),
@@ -179,7 +179,11 @@ class CompositionEngine {
 
     fun generate(config: GenerationConfig, state: CompositionState): Segment {
         val c = config.validated()
-        val raw = generatePhrase(c, state)
+        val harmonyConfig = if (c.arrangement.enabled && c.arrangement.form == MusicalForm.Blues &&
+            c.scale.intervals.size == 7) c.copy(progression = listOf(0,0,0,0,3,3,0,0,4,3,0,4),
+            fixedChord = false, randomHarmony = false, chordBars = 1, chordQuality = ChordQuality.Dominant7)
+            else c
+        val raw = generatePhrase(harmonyConfig, state)
         if (!c.arrangement.enabled) return raw
         val pos = c.arrangement.position(state.bar,c.phraseBars)
         val section = c.arrangement.timeline()[pos.section]
@@ -189,11 +193,14 @@ class CompositionEngine {
         val theme = state.theme.ifEmpty {
             original.map { ThemeTone(it.pitch,it.start-start,it.duration,it.velocity) }
         }
+        val form = c.arrangement.form
+        val contrasting = form in setOf(MusicalForm.Ternary,MusicalForm.Rondo,MusicalForm.AABA) &&
+            section.type == SectionType.Breakdown
         val use = when(section.type) {
             SectionType.Intro, SectionType.Build -> ThemeUse.Fragment
             SectionType.Breakdown -> ThemeUse.Answer
             SectionType.Return -> ThemeUse.Variation
-            else -> if (pos.phrase % 2 == 1) ThemeUse.Answer else ThemeUse.Hook
+            else -> if (form == MusicalForm.StyleDefault && pos.phrase % 2 == 1) ThemeUse.Answer else ThemeUse.Hook
         }
         fun shift(p: Int, steps: Int): Int {
             val scale = c.scale.intervals
@@ -210,7 +217,8 @@ class CompositionEngine {
             ThemeUse.Variation -> theme.mapIndexed { i,t ->
                 if (i >= theme.size*3/4) t.copy(pitch = shift(t.pitch,1)) else t
             }
-        }.map { ScoreEvent(Voice.Melody,it.pitch,start+it.offset,it.duration,it.velocity) }
+        }.map { ScoreEvent(Voice.Melody,if (contrasting) shift(it.pitch,if (form == MusicalForm.Rondo && pos.section == 3) 4 else 3) else it.pitch,
+            start+it.offset,it.duration,it.velocity) }
         val end = start+c.phraseBars.toLong()*c.meter.ticks
         val boundary = pos.phrase == section.phrases-1
         val fills = if (boundary && section.type == SectionType.Build && section.drums) {

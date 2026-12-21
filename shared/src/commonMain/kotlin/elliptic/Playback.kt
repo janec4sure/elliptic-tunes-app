@@ -41,11 +41,12 @@ internal data class ScoreClock(val startFrame: Long, val startTick: Long, val ba
 
 enum class PlayStatus { Stopped, Playing, Paused, Loading, Error }
 data class VisibleSection(val type: SectionType, val start: Long, val end: Long, val begins: Boolean)
+data class MixVisual(val outgoing: GenerationConfig, val outgoingBar: Double, val progress: Double)
 data class PlayerState(val status: PlayStatus = PlayStatus.Stopped, val config: GenerationConfig = GenerationConfig(),
     val activeConfig: GenerationConfig = GenerationConfig(), val bar: Long = 0, val degree: Int = 0,
     val chords: List<Int> = emptyList(), val preview: List<ScoreEvent> = emptyList(), val error: String? = null,
     val playTick: Double = 0.0, val liveEvents: List<ScoreEvent> = emptyList(),
-    val liveSections: List<VisibleSection> = emptyList())
+    val liveSections: List<VisibleSection> = emptyList(), val mixVisual: MixVisual? = null)
 @Serializable data class SavedSettings(val version: Int = 1, val current: GenerationConfig = GenerationConfig(),
     val presets: Map<String,GenerationConfig> = emptyMap(), val bluetoothDelayMs: Int = 0)
 object FactoryPresets {
@@ -165,6 +166,8 @@ class PlaybackController {
     private var audition: Job? = null
     private val previews = Channel<Instrument>(Channel.CONFLATED)
     private val presetRevision = MutableStateFlow(0L)
+    private val nextRevision = MutableStateFlow(0L)
+    fun nextComposition() { nextRevision.value += 1 }
     private var output: PlatformOutput? = null
     private val delayFlow = MutableStateFlow(saved.bluetoothDelayMs.coerceIn(0,500))
     val bluetoothDelayMs: StateFlow<Int> = delayFlow.asStateFlow()
@@ -262,11 +265,16 @@ class PlaybackController {
                     data class Timeline(val start: Long, val end: Long, val bar: Long,
                         val barFrames: Double, val config: GenerationConfig, val segment: Segment,
                         val initial: CompositionState)
-                    val renderer = PcmRenderer(rate, bank)
+                    val renderer = SessionMixer(rate, bank)
                     val engine = CompositionEngine()
                     var config = mutable.value.config
                     var composition = engine.initial(config.seed)
                     var appliedPresetRevision = presetRevision.value
+                    var appliedNext = nextRevision.value
+                    var mixStart = 0L
+                    var mixEnd = 0L
+                    var mixFromBar = 0L
+                    var mixOld: GenerationConfig? = null
                     var transitionFrame: Long? = null
                     var transitionFade = 0
                     var nextFrame = 0L
@@ -306,6 +314,8 @@ class PlaybackController {
                                 renderer.replaceScheduleAt(boundary,fade)
                                 timeline.clear()
                                 config = requested
+                                mixOld = null
+                                appliedNext = nextRevision.value
                                 composition = engine.initial(config.seed)
                                 nextFrame = boundary
                                 transitionFrame = boundary
@@ -327,6 +337,7 @@ class PlaybackController {
                                         current.initial.theme else emptyList())
                             config = requested
                             transitionFrame = null
+                            mixOld = null
                             renderer.replaceSchedule(rate/50)
                             timeline.clear()
                             // Previously queued audio can still be audible after a schedule replacement.
@@ -341,6 +352,54 @@ class PlaybackController {
                         val lookahead = (rate*60.0/config.bpm * config.meter.ticks/QUARTER *
                             if (visualEnabled.value) 4 else 2).toLong()
                         while (nextFrame <= renderer.frame+lookahead) {
+                            val totalBars = config.arrangement.timeline().sumOf { it.phrases } * config.phraseBars
+                            val nextRequested = nextRevision.value != appliedNext
+                            val cycleEnded = config.arrangement.enabled && composition.bar >= totalBars
+                            if (config.mixing.enabled && !renderer.blending && (nextRequested || cycleEnded)) {
+                                val oldConfig = config
+                                val blendBars = config.mixing.bars
+                                val boundary = nextFrame
+                                val framesPerBar = rate*60.0/config.bpm * config.meter.ticks/QUARTER
+                                val length = (blendBars*framesPerBar).toLong().coerceAtLeast(1)
+                                renderer.begin(boundary,length,config.mixing.direction)
+                                mixStart = boundary
+                                mixEnd = boundary+length
+                                mixOld = oldConfig
+                                mixFromBar = (composition.bar-blendBars).coerceAtLeast(0)
+                                // Continue the outgoing material under the new composition.
+                                var tail = composition.copy(bar = mixFromBar)
+                                var tailFrame = boundary
+                                val framesPerTick = rate*60.0/config.bpm/QUARTER
+                                while (tailFrame < mixEnd) {
+                                    val segment = engine.generate(config,tail)
+                                    val tickStart = tail.bar*config.meter.ticks
+                                    renderer.enqueueOutgoing(segment.events.filter { e ->
+                                        if (e.drum != null) config.drumsEnabled else e.voice in config.enabledLayers
+                                    }.mapNotNull { e ->
+                                        val at = tailFrame+((e.start-tickStart)*framesPerTick).toLong()
+                                        if (at >= mixEnd) null else RenderEvent(at,
+                                            minOf((e.duration*framesPerTick).toLong(),mixEnd-at),e.pitch,e.velocity,
+                                            if (e.drum != null) Instrument(Wave.Sine,gain = 0.95)
+                                            else config.instrument(e.voice),e.drum,e.voice)
+                                    })
+                                    tailFrame += (config.phraseBars*framesPerBar).toLong().coerceAtLeast(1)
+                                    tail = segment.next
+                                }
+                                val seed = config.seed*1664525+1013904223
+                                val tonic = (config.tonic+if (seed and 1 == 0) 7 else 0)%12
+                                config = config.copy(seed = seed,tonic = tonic)
+                                val nextConfig = config
+                                mutable.update { if (it.config == oldConfig) it.copy(config = nextConfig) else it }
+                                composition = engine.initial(seed)
+                                // Begin at the first main section when available.
+                                val mainIndex = config.arrangement.timeline().indexOfFirst {
+                                    it.type == SectionType.Main || it.type == SectionType.Return
+                                }
+                                val skip = if (mainIndex > 0) config.arrangement.timeline().take(mainIndex)
+                                    .sumOf { it.phrases }*config.phraseBars else 0
+                                composition = composition.copy(bar = skip.toLong())
+                                appliedNext = nextRevision.value
+                            }
                             val initial = composition
                             val segment = engine.generate(config, initial)
                             val framesPerTick = rate*60.0/config.bpm/QUARTER
@@ -415,8 +474,14 @@ class PlaybackController {
                                     VisibleSection(a.timeline()[pos.section].type,from,to,
                                         pos.phrase == 0 && t.start < cutoff)
                                 }
+                                val mix = mixOld?.takeIf { audibleFrame in mixStart until mixEnd }?.let { old ->
+                                    val barOffset = (audibleFrame-mixStart) /
+                                        (rate*60.0/old.bpm * old.meter.ticks/QUARTER)
+                                    MixVisual(old,mixFromBar+barOffset,
+                                        (audibleFrame-mixStart).toDouble()/(mixEnd-mixStart))
+                                }
                                 mutable.update { it.copy(playTick = tick, liveEvents = events, liveSections = sections,
-                                    activeConfig = visible.config) }
+                                    activeConfig = visible.config, mixVisual = mix) }
                                 lastVisualFrame = audibleFrame
                             }
                         } else {
@@ -453,7 +518,7 @@ class PlaybackController {
         job?.cancel()
         status(PlayStatus.Stopped)
         mutable.update { it.copy(bar = 0, degree = 0, chords = emptyList(), preview = emptyList(),
-            playTick = 0.0, liveEvents = emptyList(), liveSections = emptyList(), activeConfig = it.config, error = null) }
+            playTick = 0.0, liveEvents = emptyList(), liveSections = emptyList(), mixVisual = null, activeConfig = it.config, error = null) }
     }
 }
 object Tunes {

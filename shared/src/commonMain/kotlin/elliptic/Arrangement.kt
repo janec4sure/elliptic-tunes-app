@@ -7,6 +7,12 @@ import kotlin.math.PI
 @Serializable enum class ArrangementStyle { Ambient, Groove, Dance }
 @Serializable enum class Direction { Steady, Uplifting, Descending, Waves }
 @Serializable enum class SectionType { Intro, Main, Build, Drop, Breakdown, Return }
+@Serializable enum class MusicalForm { StyleDefault, Ternary, Rondo, Variations, AABA, Blues, Progressive }
+@Serializable enum class MixDirection { Maintain, Rise, Fall }
+@Serializable data class MixingSettings(val enabled: Boolean = true, val bars: Int = 8,
+    val direction: MixDirection = MixDirection.Maintain) {
+    fun validated() = copy(bars = if (bars in listOf(4,8,16)) bars else 8)
+}
 @Serializable enum class ThemeUse { Hook, Answer, Variation, Fragment }
 @Serializable data class ArrangementSection(
     val type: SectionType = SectionType.Main,
@@ -18,12 +24,29 @@ import kotlin.math.PI
 @Serializable data class ArrangementSettings(
     val enabled: Boolean = true, val style: ArrangementStyle = ArrangementStyle.Groove,
     val energy: Double = 0.65, val direction: Direction = Direction.Waves,
-    val automatic: Boolean = true, val sections: List<ArrangementSection> = emptyList()
+    val automatic: Boolean = true, val form: MusicalForm = MusicalForm.StyleDefault, val sections: List<ArrangementSection> = emptyList()
 ) {
     fun validated() = copy(energy = energy.coerceIn(0.0,1.0),
         sections = sections.take(32).map { it.copy(phrases = it.phrases.coerceIn(1,8), energy = it.energy.coerceIn(0.0,1.0)) })
     fun timeline(): List<ArrangementSection> {
         if (!automatic && sections.isNotEmpty()) return sections
+        if (form != MusicalForm.StyleDefault) {
+            // Form templates use four-bar units.
+            fun part(type: SectionType, phrases: Int, energy: Double) =
+                ArrangementSection(type,phrases,energy,Voice.entries.toSet(),style != ArrangementStyle.Ambient)
+            val a = part(SectionType.Main,4,0.7)
+            val b = part(SectionType.Breakdown,2,0.5)
+            return when(form) {
+                MusicalForm.Ternary -> listOf(a,b,a.copy(type = SectionType.Return))
+                MusicalForm.Rondo -> listOf(a,b,a,b.copy(energy = 0.6),a.copy(type = SectionType.Return))
+                MusicalForm.Variations -> listOf(a,a.copy(energy = 0.75),a.copy(energy = 0.85),a.copy(type = SectionType.Return))
+                MusicalForm.AABA -> listOf(a,a,b.copy(phrases = 4),a.copy(type = SectionType.Return))
+                MusicalForm.Blues -> listOf(a.copy(phrases = 3))
+                MusicalForm.Progressive -> listOf(a.copy(type = SectionType.Intro,energy = 0.35),
+                    a,a.copy(type = SectionType.Build),a.copy(type = SectionType.Return,energy = 0.9))
+                else -> listOf(a)
+            }
+        }
         fun section(t: SectionType, e: Double): ArrangementSection {
             val layers = when(t) {
                 SectionType.Intro, SectionType.Breakdown -> setOf(Voice.Melody, Voice.Harmony)

@@ -95,7 +95,7 @@ private class Slot {
 }
 
 /** Render on a dedicated worker. All sample data is loaded before playback. */
-class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices: Int = 48) {
+class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices: Int = 48, initialFrame: Long = 0) {
     private val slots = Array(voices) { Slot() }
     private val noiseCoefficient = 1.0-exp(-2.0*PI*4200.0/rate)
     private val buses = Array(Voice.entries.size) { LayerEffects(rate) }
@@ -123,8 +123,10 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
     fun setLoFi(effects: LoFiEffects) { loFi.settings = effects }
     private var pending = emptyList<RenderEvent>()
     private var index = 0
-    var frame = 0L
+    var frame = initialFrame
         private set
+    var bassGain = 1.0
+    var melodyGain = 1.0
     var volume = 1.0
     private var smoothedVolume = 1.0
     fun enqueue(events: List<RenderEvent>) {
@@ -352,7 +354,12 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                 val filtered = s.b0*signal+s.b1*s.x1+s.b2*s.x2-s.a1*s.y1-s.a2*s.y2
                 s.x2 = s.x1; s.x1 = signal; s.y2 = s.y1; s.y1 = filtered
                 val attackFade = if (s.fadeInFrames > 0) (s.age.toDouble()/s.fadeInFrames).coerceIn(0.0,1.0) else 1.0
-                val v = filtered*env*fade*attackFade*s.velocity*s.inst.gain*0.35
+                val v = filtered*env*fade*attackFade*s.velocity*s.inst.gain*0.35 *
+                    (if (s.drum != null) 1.0 else when(s.layer) {
+                        Voice.Bass -> bassGain
+                        Voice.Melody -> melodyGain
+                        Voice.Harmony -> 1.0
+                    })
                 if (drum != null) {
                     val level = if (soloDrum == null || soloDrum == drum) drumLevels[drum] ?: 1.0 else 0.0
                     val part = drumPartBuses[drum.ordinal]

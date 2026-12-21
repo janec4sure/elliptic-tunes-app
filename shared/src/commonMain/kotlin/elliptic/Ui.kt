@@ -247,6 +247,37 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                             Text(musicBrief(displayConfig),
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             PlayerArrangement(state, displayConfig)
+                            state.mixVisual?.let { mix ->
+                                Text("Outgoing · bar ${mix.outgoingBar.toInt()+1}",style = MaterialTheme.typography.labelMedium)
+                                val a = mix.outgoing.arrangement
+                                if (a.enabled) {
+                                    val parts = a.timeline()
+                                    val total = parts.sumOf { it.phrases } * mix.outgoing.phraseBars
+                                    Box(Modifier.fillMaxWidth().height(24.dp)) {
+                                        Row(Modifier.fillMaxSize()) {
+                                            parts.forEach { part ->
+                                                Box(Modifier.weight(part.phrases.toFloat()).fillMaxHeight()
+                                                    .background(sectionColor(part.type)),contentAlignment = Alignment.Center) {
+                                                    Text(part.type.name.take(1),color = Color.White)
+                                                }
+                                            }
+                                        }
+                                        Canvas(Modifier.fillMaxSize()) {
+                                            val x = (mix.outgoingBar % total / total * size.width).toFloat()
+                                            drawLine(Color.Black,Offset(x,0f),Offset(x,size.height),4f)
+                                            drawLine(Color.White,Offset(x,0f),Offset(x,size.height),2f)
+                                        }
+                                    }
+                                    Text("Cycle bar ${mix.outgoingBar.toInt()%total+1} of $total",
+                                        style = MaterialTheme.typography.labelSmall)
+                                }
+                                Text("Blend ${(mix.progress*100).toInt()}%",style = MaterialTheme.typography.labelMedium)
+                                LinearProgressIndicator(progress = { mix.progress.toFloat() },modifier = Modifier.fillMaxWidth())
+                            }
+                            if (c.mixing.enabled) {
+                                OutlinedButton(onClick = { controller.nextComposition() },
+                                    enabled = state.status == PlayStatus.Playing) { Text("Next composition") }
+                            }
                             TrackView(state, displayConfig)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Symbol(Glyph.Volume, MaterialTheme.colorScheme.onSurfaceVariant)
@@ -544,7 +575,22 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                     }
                 }
                 3 -> {
-                    ArrangementEditor(c.arrangement,state.bar,c.phraseBars) { controller.configure(c.copy(arrangement = it)) }
+                    ArrangementEditor(c.arrangement,state.bar,c.phraseBars) {
+                        controller.configure(c.copy(arrangement = it,
+                            phraseBars = if (it.form != MusicalForm.StyleDefault && it.automatic) 4 else c.phraseBars))
+                    }
+                    Heading("Continuous mixing")
+                    Toggle("Continuous mixing",c.mixing.enabled) { controller.configure(c.copy(mixing = c.mixing.copy(enabled = it))) }
+                    if (c.mixing.enabled) {
+                        FieldLabel("Blend length")
+                        Choices { listOf(4,8,16).forEach { Choice("$it bars",c.mixing.bars == it) {
+                            controller.configure(c.copy(mixing = c.mixing.copy(bars = it)))
+                        } } }
+                        FieldLabel("Energy during mix")
+                        Choices { MixDirection.entries.forEach { Choice(it.name,c.mixing.direction == it) {
+                            controller.configure(c.copy(mixing = c.mixing.copy(direction = it)))
+                        } } }
+                    }
                     AdvancedControls("phrase structure") {
                     SliderSetting("Motif bars",c.motifBars.toDouble(),1f..8f) { controller.configure(c.copy(motifBars = it.roundToInt())) }
                     SliderSetting("Phrase bars",c.phraseBars.toDouble(),1f..8f) { controller.configure(c.copy(phraseBars = it.roundToInt())) }
@@ -771,6 +817,10 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
     Heading("Arrangement")
     Toggle("Arrange sections",a.enabled) { change(a.copy(enabled = it)) }
     if (!a.enabled) return
+    FieldLabel("Form")
+    Choices { MusicalForm.entries.forEach { Choice(it.name,a.form == it) {
+        change(a.copy(form = it,automatic = true))
+    } } }
     FieldLabel("Style")
     Choices { ArrangementStyle.entries.forEach { Choice(it.name,a.style == it) { change(a.copy(style = it,automatic = true)) } } }
     SliderSetting("Energy",a.energy,0f..1f) { change(a.copy(energy = it)) }
