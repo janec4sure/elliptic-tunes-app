@@ -615,7 +615,7 @@ private enum class Glyph { Play, Pause, Stop, Next, More, Music, Shuffle, Volume
                 4 -> InstrumentEditor(c) { controller.configure(it) }
                 5 -> {
                     EvolutionEditor(c) { controller.configure(it) }
-                    Text("Status grid · teal changed, blue evolving, gray fixed, dark off",
+                    Text("Grid · brighter teal means a larger change from the preset. A white corner marks a change since the previous scene. Blue means evolving, gray fixed, dark off.",
                         style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
                     SceneControls(state,controller)
                 }
@@ -1031,23 +1031,43 @@ private fun evolutionChanged(key: EvolutionKey, base: GenerationConfig, live: Ge
     }
 }
 
+private fun evolutionDistance(key: EvolutionKey, base: GenerationConfig, live: GenerationConfig): Double {
+    if (!evolutionChanged(key,base,live)) return 0.0
+    if (key !in EvolutionValues.numeric) return 1.0
+    val a = EvolutionValues.get(base,key)
+    val b = EvolutionValues.get(live,key)
+    val scale = when (key) {
+        EvolutionKey.MelodyCutoff, EvolutionKey.BassCutoff, EvolutionKey.HarmonyCutoff -> maxOf(200.0,a*0.5)
+        else -> key.maximum-key.minimum
+    }
+    return (kotlin.math.abs(b-a)/scale).coerceIn(0.0,1.0)
+}
+
 @Composable private fun EvolutionIndicator(state: PlayerState, live: GenerationConfig, open: ()->Unit) {
     val settings = state.config.evolution
     val base = state.config
-    // Each column represents a capability group. Each pixel summarizes a third
-    // of that group's controls, prioritizing changes, then active permissions.
+    val previous = state.scene?.previous
     val pixels = EvolutionGroup.entries.map { group ->
         val keys = EvolutionKey.entries.filter { it.group == group }
         (0..2).map { row ->
             val subset = keys.filterIndexed { i,_ -> i%3 == row }
-            when {
+            val distance = subset.maxOfOrNull { evolutionDistance(it,base,live) } ?: 0.0
+            val color = when {
                 !settings.enabled -> Color(0xFF25313D)
                 settings.amount <= 0 || group in settings.fixedGroups -> Color(0xFF465363)
-                subset.any { evolutionChanged(it,base,live) } -> Color(0xFF56E5CF)
+                distance > 0.0 -> when {
+                    distance < 0.05 -> Color(0xFF27887D)
+                    distance < 0.15 -> Color(0xFF39B9A8)
+                    distance < 0.35 -> Color(0xFF56E5CF)
+                    else -> Color(0xFF9AFFF0)
+                }
                 subset.any { settings.rule(it).mode == EvolutionMode.Evolving } -> Color(0xFF628FB8)
                 subset.any { settings.rule(it).mode == EvolutionMode.Fixed } -> Color(0xFF465363)
                 else -> Color(0xFF25313D)
             }
+            val changed = settings.enabled && settings.amount > 0 && group !in settings.fixedGroups &&
+                previous != null && subset.any { evolutionChanged(it,previous,live) }
+            color to changed
         }
     }
     Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = open)
@@ -1058,8 +1078,20 @@ private fun evolutionChanged(key: EvolutionKey, base: GenerationConfig, live: Ge
             val gap = 2.dp.toPx()
             val w = (size.width-gap*(pixels.size-1))/pixels.size
             val h = (size.height-gap*2)/3
-            pixels.forEachIndexed { x, column -> column.forEachIndexed { y, color ->
-                drawRect(color,Offset(x*(w+gap),y*(h+gap)),Size(w,h))
+            pixels.forEachIndexed { x, column -> column.forEachIndexed { y, (color, changed) ->
+                val left = x*(w+gap)
+                val top = y*(h+gap)
+                drawRect(color,Offset(left,top),Size(w,h))
+                if (changed) {
+                    val corner = minOf(w,h)*0.48f
+                    val mark = Path().apply {
+                        moveTo(left+w-corner,top)
+                        lineTo(left+w,top)
+                        lineTo(left+w,top+corner)
+                        close()
+                    }
+                    drawPath(mark,Color.White)
+                }
             } }
         }
         Column(Modifier.weight(1f)) {

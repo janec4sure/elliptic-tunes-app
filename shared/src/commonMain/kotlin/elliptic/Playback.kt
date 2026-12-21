@@ -58,7 +58,7 @@ internal data class ScoreClock(val startFrame: Long, val startTick: Long, val ba
 
 enum class PlayStatus { Stopped, Playing, Paused, Loading, Error }
 data class VisibleSection(val type: SectionType, val start: Long, val end: Long, val begins: Boolean)
-data class SceneVisual(val name: String, val changes: List<String>)
+data class SceneVisual(val name: String, val changes: List<String>, val previous: GenerationConfig? = null)
 data class MixVisual(val outgoing: GenerationConfig, val outgoingBar: Double, val progress: Double)
 data class PlayerState(val status: PlayStatus = PlayStatus.Stopped, val config: GenerationConfig = GenerationConfig(),
     val activeConfig: GenerationConfig = GenerationConfig(), val bar: Long = 0, val degree: Int = 0,
@@ -302,6 +302,7 @@ class PlaybackController {
                     var evolutionMemory = EvolutionMemory()
                     var tempo = config.bpm.toDouble()
                     var previousSceneConfig = config
+                    var sceneBeforeChange = config
                     var composition = engine.initial(config.seed)
                     var appliedPresetRevision = presetRevision.value
                     var appliedNext = nextRevision.value
@@ -458,7 +459,8 @@ class PlaybackController {
                             Voice.entries.forEach { v ->
                                 if (effective.instrument(v) != previousSceneConfig.instrument(v)) changes += v.name
                             }
-                            val sceneVisual = SceneVisual(scene.name,changes.distinct())
+                            if (effective != previousSceneConfig) sceneBeforeChange = previousSceneConfig
+                            val sceneVisual = SceneVisual(scene.name,changes.distinct(),sceneBeforeChange)
                             fun soundIdentity(i: Instrument) = listOf(i.sample,i.timbre,i.wave,i.envelope,i.octave,i.harmonicContent)
                             val changedSounds = Voice.entries.filter {
                                 soundIdentity(effective.instrument(it)) != soundIdentity(previousSceneConfig.instrument(it))
