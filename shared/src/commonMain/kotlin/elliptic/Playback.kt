@@ -162,6 +162,7 @@ class PlaybackController {
     private var job: Job? = null
     private var audition: Job? = null
     private val previews = Channel<Instrument>(Channel.CONFLATED)
+    private val presetRevision = MutableStateFlow(0L)
     private var output: PlatformOutput? = null
     private val delayFlow = MutableStateFlow(saved.bluetoothDelayMs.coerceIn(0,500))
     val bluetoothDelayMs: StateFlow<Int> = delayFlow.asStateFlow()
@@ -176,7 +177,12 @@ class PlaybackController {
         mutable.update { it.copy(config = c) }
         persist()
     }
-    fun preset(name: String) { (FactoryPresets.all[name] ?: presetFlow.value[name])?.let { configure(it) } }
+    fun preset(name: String) {
+        (FactoryPresets.all[name] ?: presetFlow.value[name])?.let {
+            configure(it)
+            presetRevision.value += 1
+        }
+    }
     fun importPreset(name: String, config: GenerationConfig): Boolean {
         val n = name.trim().take(60)
         if (n.isEmpty() || n in FactoryPresets.all || n in presetFlow.value) return false
@@ -258,6 +264,9 @@ class PlaybackController {
                     val engine = CompositionEngine()
                     var config = mutable.value.config
                     var composition = engine.initial(config.seed)
+                    var appliedPresetRevision = presetRevision.value
+                    var transitionFrame: Long? = null
+                    var transitionFade = 0
                     var nextFrame = 0L
                     var lastRebuild = -rate.toLong()
                     val timeline = mutableListOf<Timeline>()
@@ -281,10 +290,28 @@ class PlaybackController {
                         val musicalChange = requested.copy(volume = config.volume, loFi = config.loFi,
                             drumEffects = config.drumEffects, drumPartEffects = config.drumPartEffects,
                             drumLevels = config.drumLevels, soloDrum = config.soloDrum, drumTone = config.drumTone) != config
+                        val presetChanged = presetRevision.value != appliedPresetRevision
                         val arrangementChanged = requested.arrangement != config.arrangement
                         val sectionBoundary = current != null && renderer.frame >= current.start &&
                             current.config.arrangement.position(current.bar,current.config.phraseBars).phrase == 0
-                        if (current != null && musicalChange && (!arrangementChanged || sectionBoundary) &&
+                        if (current != null && presetChanged) {
+                            // Quantize against the outgoing tempo, using its scheduled score clock.
+                            val beatFrames = current.barFrames * QUARTER / current.config.meter.ticks
+                            val beat = kotlin.math.floor((renderer.frame-current.start)/beatFrames).toLong()+1
+                            val boundary = current.start + kotlin.math.round(beat*beatFrames).toLong()
+                            if (boundary <= renderer.frame+1024) {
+                                val fade = (rate*0.12).toInt()
+                                renderer.replaceScheduleAt(boundary,fade)
+                                timeline.clear()
+                                config = requested
+                                composition = engine.initial(config.seed)
+                                nextFrame = boundary
+                                transitionFrame = boundary
+                                transitionFade = fade
+                                appliedPresetRevision = presetRevision.value
+                                lastRebuild = renderer.frame
+                            }
+                        } else if (current != null && musicalChange && (!arrangementChanged || sectionBoundary) &&
                             renderer.frame-lastRebuild >= rate/20) {
                             val localBar = ((renderer.frame-current.start)/current.barFrames).toLong()
                                 .coerceIn(0, (current.config.phraseBars-1).toLong())
@@ -297,6 +324,7 @@ class PlaybackController {
                                         requested.lowOctave == config.lowOctave && requested.highOctave == config.highOctave)
                                         current.initial.theme else emptyList())
                             config = requested
+                            transitionFrame = null
                             renderer.replaceSchedule(rate/50)
                             timeline.clear()
                             // Previously queued audio can still be audible after a schedule replacement.
@@ -325,7 +353,11 @@ class PlaybackController {
                                     if (e.drum != null) Instrument(Wave.Sine, gain = 0.95)
                                     else if (e.response) config.melody.copy(sample = "shakuhachi",
                                         envelope = InstrumentCatalog.find("shakuhachi")!!.envelope, gain = config.melody.gain*0.7)
-                                    else config.instrument(e.voice).let { it.copy(cutoff = (it.cutoff*e.toneFactor).coerceAtLeast(40.0)) }, e.drum, e.voice)
+                                    else config.instrument(e.voice).let { it.copy(cutoff = (it.cutoff*e.toneFactor).coerceAtLeast(40.0)) }, e.drum, e.voice,
+                                    if (transitionFrame != null && nextFrame == transitionFrame) {
+                                        val offset = ((e.start-tickStart)*framesPerTick).toLong()
+                                        (transitionFade-offset).coerceIn(0L,transitionFade.toLong()).toInt()
+                                    } else 0)
                             })
                             val entry = Timeline(nextFrame,end,initial.bar,barFrames,config,segment,initial)
                             timeline += entry

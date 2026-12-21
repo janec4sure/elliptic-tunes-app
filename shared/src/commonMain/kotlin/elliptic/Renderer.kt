@@ -61,7 +61,7 @@ fun decodeWave(bytes: ByteArray, root: Int): Sample {
 }
 
 data class RenderEvent(val frame: Long, val length: Long, val pitch: Int, val velocity: Double, val instrument: Instrument,
-    val drum: Drum? = null, val layer: Voice = Voice.Melody)
+    val drum: Drum? = null, val layer: Voice = Voice.Melody, val fadeInFrames: Int = 0)
 private class Slot {
     var active = false
     var age = 0L
@@ -80,6 +80,7 @@ private class Slot {
     var softNoise = 0.0
     var fadeRemaining = 0
     var fadeTotal = 0
+    var fadeInFrames = 0
     var x1 = 0.0
     var x2 = 0.0
     var y1 = 0.0
@@ -139,8 +140,21 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         }.sortedBy { it.frame }
         index = 0
     }
+    private var scheduledFadeFrame: Long? = null
+    private var scheduledFadeLength = 0
+
+    /** Keep outgoing notes before the beat and fade their sounding tails at the switch. */
+    fun replaceScheduleAt(boundary: Long, fadeFrames: Int) {
+        require(boundary >= frame)
+        pending = pending.drop(index).filter { it.frame < boundary }
+        index = 0
+        scheduledFadeFrame = boundary
+        scheduledFadeLength = fadeFrames.coerceAtLeast(1)
+    }
+
     /** Drop future notes and briefly fade sounding voices without resetting the audio clock. */
     fun replaceSchedule(fadeFrames: Int) {
+        scheduledFadeFrame = null
         pending = emptyList()
         index = 0
         val length = fadeFrames.coerceAtLeast(1)
@@ -152,6 +166,7 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         }
     }
     fun reset() {
+        scheduledFadeFrame = null
         pending = emptyList(); index = 0; frame = 0
         slots.forEach { it.active = false }
         buses.forEach { it.reset() }
@@ -172,7 +187,7 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         val s = slots.firstOrNull { !it.active } ?: slots.maxBy { it.age }
         val i = e.instrument
         s.active = true; s.age = 0; s.length = e.length.coerceAtLeast(1)
-        s.fadeRemaining = 0; s.fadeTotal = 0
+        s.fadeRemaining = 0; s.fadeTotal = 0; s.fadeInFrames = e.fadeInFrames
         s.phase = 0.0; s.samplePos = 0.0; s.inst = i; s.velocity = e.velocity
         s.drum = e.drum
         s.layer = e.layer
@@ -239,6 +254,14 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
     fun render(out: FloatArray, frames: Int = out.size/2) {
         require(frames*2 <= out.size)
         for (n in 0 until frames) {
+            val fadeAt = scheduledFadeFrame
+            if (fadeAt != null && frame >= fadeAt) {
+                for (slot in slots) if (slot.active) {
+                    slot.fadeTotal = scheduledFadeLength
+                    slot.fadeRemaining = scheduledFadeLength
+                }
+                scheduledFadeFrame = null
+            }
             while (index < pending.size && pending[index].frame <= frame) trigger(pending[index++])
             var l = 0.0; var r = 0.0
             for (s in slots) {
@@ -328,7 +351,8 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                 }
                 val filtered = s.b0*signal+s.b1*s.x1+s.b2*s.x2-s.a1*s.y1-s.a2*s.y2
                 s.x2 = s.x1; s.x1 = signal; s.y2 = s.y1; s.y1 = filtered
-                val v = filtered*env*fade*s.velocity*s.inst.gain*0.35
+                val attackFade = if (s.fadeInFrames > 0) (s.age.toDouble()/s.fadeInFrames).coerceIn(0.0,1.0) else 1.0
+                val v = filtered*env*fade*attackFade*s.velocity*s.inst.gain*0.35
                 if (drum != null) {
                     val level = if (soloDrum == null || soloDrum == drum) drumLevels[drum] ?: 1.0 else 0.0
                     val part = drumPartBuses[drum.ordinal]

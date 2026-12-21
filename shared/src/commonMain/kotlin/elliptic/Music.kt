@@ -222,12 +222,28 @@ class CompositionEngine {
         } else emptyList()
         val events = (raw.events.filter { it.voice != Voice.Melody || it.drum != null || it.response } + melody + fills)
             .filter { if (it.drum != null) section.drums else it.voice in section.layers }
+            .filter { e ->
+                // Keep the pulse through quieter sections while leaving room for the theme.
+                val sparse = c.arrangement.automatic && c.arrangement.style != ArrangementStyle.Ambient &&
+                    section.type in setOf(SectionType.Intro,SectionType.Breakdown)
+                if (!sparse || e.drum == null) true else {
+                    val local = (e.start % c.meter.ticks).toInt()
+                    when(e.drum) {
+                        Drum.Kick -> local == 0 || local == QUARTER*2
+                        Drum.Snare, Drum.Clap -> section.type == SectionType.Breakdown && local == QUARTER*3
+                        Drum.Hat, Drum.ClosedHat, Drum.OpenHat -> local % QUARTER == QUARTER/2
+                        Drum.Rim -> false
+                    }
+                }
+            }
             .filterNot { boundary && section.type == SectionType.Build && it.start >= end-c.meter.unit/2 }
             .map { e ->
                 val progress = (e.start-start).toDouble()/(end-start).coerceAtLeast(1)
                 val rise = if (section.type == SectionType.Build)
                     (pos.phrase+progress)/section.phrases else 0.5
-                e.copy(velocity = (e.velocity*(0.65+0.35*level)).coerceIn(0.0,1.0),
+                val drumLevel = if (c.arrangement.automatic && c.arrangement.style != ArrangementStyle.Ambient &&
+                    section.type in setOf(SectionType.Intro,SectionType.Breakdown) && e.drum != null) 0.7 else 1.0
+                e.copy(velocity = (e.velocity*(0.65+0.35*level)*drumLevel).coerceIn(0.0,1.0),
                     toneFactor = (0.45+0.4*level+0.15*rise).coerceIn(0.3,1.0))
             }
         return raw.copy(events = events.sortedBy { it.start }, next = raw.next.copy(theme = theme))

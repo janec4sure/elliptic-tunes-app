@@ -30,8 +30,7 @@ import kotlin.math.PI
                 SectionType.Build -> setOf(Voice.Melody, Voice.Harmony)
                 else -> Voice.entries.toSet()
             }
-            return ArrangementSection(t,2,e,layers,style != ArrangementStyle.Ambient &&
-                t in setOf(SectionType.Main,SectionType.Drop,SectionType.Return,SectionType.Build))
+            return ArrangementSection(t,2,e,layers,style != ArrangementStyle.Ambient)
         }
         if (style == ArrangementStyle.Ambient) {
             return listOf(section(SectionType.Intro,0.35), section(SectionType.Main,0.65),
