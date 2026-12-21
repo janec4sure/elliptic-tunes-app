@@ -16,6 +16,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -779,11 +781,53 @@ private enum class Glyph { Play, Pause, Stop, Next, More, Music, Shuffle, Volume
     val start = state.playTick-span*0.25
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         lanes.forEachIndexed { lane, label ->
+            val notes = state.liveEvents.mapNotNull { e ->
+                val belongs = if (lane == 3) e.drum != null else e.drum == null && e.voice.ordinal == lane
+                if (!belongs || e.start+e.duration <= start || e.start >= start+span) return@mapNotNull null
+                val rows = if (lane == 3) Drum.entries.size else 36
+                val pitch = when (lane) {
+                    0 -> e.pitch-48
+                    1 -> e.pitch-24
+                    2 -> e.pitch-42
+                    else -> e.drum!!.ordinal
+                }.coerceIn(0,rows-1)
+                val row = 1f/rows
+                val y = if (lane == 3) (pitch+0.5f)*row else (rows-pitch-0.5f)*row
+                val height = maxOf(row, 2.5f/54f).coerceAtMost(1f)
+                val top = (y-height/2).coerceIn(0f,1f-height)
+                val bounds = HighlightNote(((e.start-start)/span).toFloat().coerceIn(0f,1f), top,
+                    ((e.start+e.duration-start)/span).toFloat().coerceIn(0f,1f), top+height,
+                    colors[lane].toArgb())
+                val sounding = state.status == PlayStatus.Playing &&
+                    e.start <= state.playTick && state.playTick < e.start+e.duration
+                bounds to (sounding to (0.82 + 0.18*e.velocity).toFloat().coerceIn(0.82f,1f))
+            }
+            // Native HDR surfaces draw the complete track on iOS and Android.
+            // The Compose canvas remains available on displays without HDR.
+            val hdrNotes = buildList {
+                add(HighlightNote(0f,0f,1f,1f,AppColors.plotBackground.toArgb()))
+                val firstBar = kotlin.math.floor(start/bar).toLong()
+                for (n in firstBar..firstBar+4) {
+                    val x = ((n*bar-start)/span).toFloat()
+                    add(HighlightNote(x,0f,x+0.002f,1f,AppColors.plotGrid.toArgb()))
+                }
+                state.liveSections.filter { it.begins && it.start.toDouble() in start..(start+span) }.forEach {
+                    val x = ((it.start-start)/span).toFloat()
+                    add(HighlightNote(x,0f,x+0.004f,1f,sectionColor(it.type).toArgb()))
+                }
+                notes.forEach { (bounds, status) ->
+                    val (sounding, opacity) = status
+                    val color = if (sounding) colors[lane] else lerp(AppColors.plotBackground, colors[lane], opacity)
+                    add(bounds.copy(rgb = color.toArgb(), glow = sounding))
+                }
+                add(HighlightNote(0.248f,0f,0.252f,1f,AppColors.cursorLight.toArgb()))
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Canvas(Modifier.size(7.dp)) { drawCircle(colors[lane]) }
                 Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Canvas(Modifier.fillMaxWidth().height(54.dp).clip(MaterialTheme.shapes.small).background(AppColors.plotBackground)) {
+            Box(Modifier.fillMaxWidth().height(54.dp).clip(MaterialTheme.shapes.small).background(AppColors.plotBackground)) {
+              Canvas(Modifier.matchParentSize()) {
                 val width = size.width
                 val firstBar = kotlin.math.floor(start/bar).toLong()
                 for (n in firstBar..firstBar+4) {
@@ -794,27 +838,16 @@ private enum class Glyph { Play, Pause, Stop, Next, More, Music, Shuffle, Volume
                     val x = ((section.start-start)/span*width).toFloat()
                     drawLine(sectionColor(section.type),Offset(x,0f),Offset(x,size.height),2f)
                 }
-                state.liveEvents.forEach { e ->
-                    val belongs = if (lane == 3) e.drum != null else e.drum == null && e.voice.ordinal == lane
-                    if (belongs && e.start+e.duration > start && e.start < start+span) {
-                        val x = ((e.start-start)/span*width).toFloat().coerceAtLeast(0f)
-                        val endX = ((e.start+e.duration-start)/span*width).toFloat().coerceAtMost(width)
-                        val rows = if (lane == 3) Drum.entries.size else 36
-                        val row = size.height/rows
-                        val pitch = when (lane) {
-                            0 -> e.pitch-48
-                            1 -> e.pitch-24
-                            2 -> e.pitch-42
-                            else -> e.drum!!.ordinal
-                        }.coerceIn(0,rows-1)
-                        val y = if (lane == 3) pitch*row else (rows-1-pitch)*row
-                        val sounding = e.start <= state.playTick && state.playTick < e.start+e.duration
-                        val brightness = if (sounding) 1f else 0.55f
-                        drawRect(colors[lane].copy(alpha = ((0.45+0.55*e.velocity)*brightness).toFloat().coerceIn(0f,1f)),
-                            Offset(x,y), Size((endX-x).coerceAtLeast(1f),row.coerceAtLeast(1f)))
-                    }
+                notes.forEach { (note, status) ->
+                    val (sounding, opacity) = status
+                    val color = if (sounding) lerp(colors[lane], AppColors.cursorLight, 0.22f)
+                        else colors[lane].copy(alpha = opacity)
+                    drawRect(color, Offset(note.left*width,note.top*size.height),
+                        Size(((note.right-note.left)*width).coerceAtLeast(1f), (note.bottom-note.top)*size.height))
                 }
                 drawLine(AppColors.cursorLight, Offset(width*0.25f,0f), Offset(width*0.25f,size.height), 2f)
+              }
+              HdrHighlights(Modifier.matchParentSize(), hdrNotes)
             }
         }
     }

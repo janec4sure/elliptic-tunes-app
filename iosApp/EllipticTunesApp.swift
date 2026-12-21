@@ -192,6 +192,7 @@ struct SharedScreen: UIViewControllerRepresentable {
     private let documents = PresetDocuments()
     private let updates = ReleaseUpdates()
     init() {
+        HdrOverlay.shared.driver = MetalHdrDriver()
         PresetFiles.shared.driver = documents
         Updates.shared.driver = updates
         Updates.shared.check()

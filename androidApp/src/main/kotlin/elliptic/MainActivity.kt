@@ -2,6 +2,11 @@ package elliptic.android
 
 import android.app.Application
 import android.os.Bundle
+import android.os.Build
+import android.content.pm.ActivityInfo
+import android.hardware.display.DisplayManager
+import android.os.Handler
+import android.os.Looper
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.IntentCompat
@@ -17,6 +22,28 @@ class TunesApplication : Application() {
 }
 class MainActivity : ComponentActivity() {
     private lateinit var updater: ReleaseUpdater
+    private val displays by lazy { getSystemService(DisplayManager::class.java) }
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = updateHdrMode()
+        override fun onDisplayRemoved(displayId: Int) = updateHdrMode()
+        override fun onDisplayChanged(displayId: Int) = updateHdrMode()
+    }
+    private fun updateHdrMode() {
+        if (Build.VERSION.SDK_INT >= 34) {
+            val mode = if (window.decorView.display?.isHdr == true) ActivityInfo.COLOR_MODE_HDR
+                else ActivityInfo.COLOR_MODE_DEFAULT
+            if (window.colorMode != mode) window.colorMode = mode
+        }
+    }
+    override fun onStart() {
+        super.onStart()
+        displays.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
+        window.decorView.post { updateHdrMode() }
+    }
+    override fun onStop() {
+        displays.unregisterDisplayListener(displayListener)
+        super.onStop()
+    }
     private val openPreset = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { runCatching {
             val content = contentResolver.openInputStream(it)?.bufferedReader()?.use { reader ->
