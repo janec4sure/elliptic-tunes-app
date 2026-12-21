@@ -4,6 +4,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class ScoreClockTest {
+    @Test fun presentationTimeAccountsForFutureDeviceTimestamps() {
+        assertEquals(22050L, presentationFrame(26460, 1_100_000_000, 1_000_000_000, 44100, 30000))
+        assertEquals(30000L, presentationFrame(29900, 1_000_000_000, 1_100_000_000, 44100, 30000))
+        assertEquals(0L, presentationFrame(100, 1_100_000_000, 1_000_000_000, 44100, 30000))
+    }
+
     @Test fun playheadAndNotesUseTheSameDeviceFrame() {
         val clock = ScoreClock(44100, 3840, 88200.0, 3840)
         val eighth = 4320L

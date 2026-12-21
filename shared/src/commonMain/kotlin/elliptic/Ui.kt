@@ -527,6 +527,14 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                     Choices { Development.entries.forEach { Choice(it.name,c.development == it) { controller.configure(c.copy(development = it)) } } }
                     Text("Seed ${c.seed}")
                     OutlinedButton(onClick = { controller.regenerate() }) { Text("New seed") }
+                    AdvancedControls("Bluetooth sync") {
+                        val delayMs by controller.bluetoothDelayMs.collectAsState()
+                        Text("Output latency is estimated automatically. Add a delay if the display leads your Bluetooth audio.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        SliderSetting("Extra visual delay (ms)", delayMs.toDouble(), 0f..500f) {
+                            controller.setBluetoothDelay(it.roundToInt())
+                        }
+                    }
                 }
                 4 -> InstrumentEditor(c) { controller.configure(it) }
             }
@@ -711,7 +719,9 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                             else -> e.drum!!.ordinal
                         }.coerceIn(0,rows-1)
                         val y = if (lane == 3) pitch*row else (rows-1-pitch)*row
-                        drawRect(colors[lane].copy(alpha = (0.45+0.55*e.velocity).toFloat().coerceIn(0f,1f)),
+                        val sounding = e.start <= state.playTick && state.playTick < e.start+e.duration
+                        val brightness = if (sounding) 1f else 0.55f
+                        drawRect(colors[lane].copy(alpha = ((0.45+0.55*e.velocity)*brightness).toFloat().coerceIn(0f,1f)),
                             Offset(x,y), Size((endX-x).coerceAtLeast(1f),row.coerceAtLeast(1f)))
                     }
                 }

@@ -8,6 +8,7 @@ interface NativeAudioDriver {
     fun start()
     fun enqueue(interleaved: FloatArray): Boolean
     fun playedFrames(): Long
+    fun isBluetooth(): Boolean
     fun pause()
     fun close()
 }
@@ -25,6 +26,7 @@ actual class SettingsStore actual constructor() {
 actual class PlatformOutput actual constructor(rate: Int) {
     private val driver = requireNotNull(driverFactory) { "iOS audio driver is not configured" }(rate)
     actual fun playedFrames() = driver.playedFrames()
+    actual fun isBluetooth() = driver.isBluetooth()
     actual fun start() = driver.start()
     actual suspend fun write(buffer: FloatArray) {
         while (!driver.enqueue(buffer)) delay(3)

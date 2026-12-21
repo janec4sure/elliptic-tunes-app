@@ -93,11 +93,19 @@ final class EngineDriver: NSObject, NativeAudioDriver {
         }
         return true
     }
+    func isBluetooth() -> Bool {
+        AVAudioSession.sharedInstance().currentRoute.outputs.contains {
+            $0.portType == .bluetoothA2DP || $0.portType == .bluetoothHFP || $0.portType == .bluetoothLE
+        }
+    }
     func playedFrames() -> Int64 {
         guard let renderTime = player.lastRenderTime,
               let time = player.playerTime(forNodeTime: renderTime),
               time.isSampleTimeValid else { return 0 }
-        return max(0, time.sampleTime)
+        // playerTime is the render position. Account for the downstream output
+        // pipeline before placing the visual playhead.
+        let latencyFrames = Int64(max(0, player.outputPresentationLatency) * time.sampleRate)
+        return max(0, time.sampleTime - latencyFrames)
     }
     func pause() { player.pause() }
     func close() {

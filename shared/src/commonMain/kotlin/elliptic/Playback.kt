@@ -11,6 +11,7 @@ expect class PlatformOutput(rate: Int) {
     fun start()
     suspend fun write(buffer: FloatArray)
     fun playedFrames(): Long
+    fun isBluetooth(): Boolean
     fun pause()
     fun close()
 }
@@ -19,6 +20,12 @@ expect class SettingsStore() {
     fun write(value: String)
 }
 expect fun playbackStatusChanged(status: PlayStatus)
+
+/** Estimate the frame being presented now from a device timestamp. */
+internal fun presentationFrame(frame: Long, timestampNanos: Long, nowNanos: Long, rate: Int, submitted: Long): Long {
+    val elapsed = (nowNanos-timestampNanos).coerceIn(-2_000_000_000L, 2_000_000_000L)
+    return (frame + elapsed.toDouble()*rate/1_000_000_000.0).toLong().coerceIn(0L, submitted)
+}
 
 /** Converts between the device frame clock and the score coordinates of one segment. */
 internal data class ScoreClock(val startFrame: Long, val startTick: Long, val barFrames: Double, val barTicks: Int) {
@@ -32,7 +39,7 @@ data class PlayerState(val status: PlayStatus = PlayStatus.Stopped, val config: 
     val chords: List<Int> = emptyList(), val preview: List<ScoreEvent> = emptyList(), val error: String? = null,
     val playTick: Double = 0.0, val liveEvents: List<ScoreEvent> = emptyList())
 @Serializable data class SavedSettings(val version: Int = 1, val current: GenerationConfig = GenerationConfig(),
-    val presets: Map<String,GenerationConfig> = emptyMap())
+    val presets: Map<String,GenerationConfig> = emptyMap(), val bluetoothDelayMs: Int = 0)
 object FactoryPresets {
     val all = mapOf(
         "Ambient" to GenerationConfig(texture = Texture.Blocks,
@@ -145,7 +152,14 @@ class PlaybackController {
     private var audition: Job? = null
     private val previews = Channel<Instrument>(Channel.CONFLATED)
     private var output: PlatformOutput? = null
-    private fun persist() = store.write(json.encodeToString(SavedSettings(current = mutable.value.config, presets = presetFlow.value)))
+    private val delayFlow = MutableStateFlow(saved.bluetoothDelayMs.coerceIn(0,500))
+    val bluetoothDelayMs: StateFlow<Int> = delayFlow.asStateFlow()
+    fun setBluetoothDelay(ms: Int) {
+        delayFlow.value = ms.coerceIn(0,500)
+        persist()
+    }
+    private fun persist() = store.write(json.encodeToString(SavedSettings(current = mutable.value.config,
+        presets = presetFlow.value, bluetoothDelayMs = delayFlow.value)))
     fun configure(config: GenerationConfig) {
         val c = config.validated()
         mutable.update { it.copy(config = c) }
@@ -239,6 +253,8 @@ class PlaybackController {
                     val visualTimeline = mutableListOf<Timeline>()
                     val buffer = FloatArray(1024)
                     var lastVisualFrame = -rate.toLong()
+                    var lastRouteCheck = -rate.toLong()
+                    var bluetoothRoute = false
                     while (isActive) {
                         if (mutable.value.status == PlayStatus.Paused) { delay(20); continue }
                         val requested = mutable.value.config
@@ -307,8 +323,13 @@ class PlaybackController {
                         if (visualEnabled.value) {
                             // The device plays queued PCM behind the render cursor. Use its clock for
                             // both the note window and the playhead, including across schedule changes.
-                            val audibleFrame = sink.playedFrames().coerceIn(0L, renderer.frame)
-                            while (visualTimeline.size > 1 && visualTimeline[1].start <= audibleFrame) {
+                            if (renderer.frame-lastRouteCheck >= rate/2) {
+                                bluetoothRoute = sink.isBluetooth()
+                                lastRouteCheck = renderer.frame
+                            }
+                            val extraDelay = if (bluetoothRoute) rate*delayFlow.value/1000L else 0L
+                            val audibleFrame = (sink.playedFrames()-extraDelay).coerceIn(0L, renderer.frame)
+                            while (visualTimeline.size > 1 && visualTimeline[1].start <= audibleFrame-rate/2) {
                                 visualTimeline.removeAt(0)
                             }
                             val visible = visualTimeline.lastOrNull { it.start <= audibleFrame }
@@ -335,7 +356,7 @@ class PlaybackController {
                             }
                         } else {
                             val audibleFrame = sink.playedFrames().coerceIn(0L, renderer.frame)
-                            while (visualTimeline.size > 1 && visualTimeline[1].start <= audibleFrame) {
+                            while (visualTimeline.size > 1 && visualTimeline[1].start <= audibleFrame-rate/2) {
                                 visualTimeline.removeAt(0)
                             }
                             lastVisualFrame = -rate.toLong()
