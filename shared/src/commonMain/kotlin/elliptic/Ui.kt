@@ -291,7 +291,7 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
                     }
                     FieldLabel("Chord size")
                         Choices {
-                            listOf(3,4).forEach { Choice("$it notes",c.chordSize == it) { controller.configure(c.copy(chordSize = it)) } }
+                            listOf(3,4,5).forEach { Choice("$it notes",c.chordSize == it) { controller.configure(c.copy(chordSize = it)) } }
                     }
                     FieldLabel("Chord quality")
                     Choices { ChordQuality.entries.forEach { Choice(it.name,c.chordQuality == it) { controller.configure(c.copy(chordQuality = it)) } } }
@@ -320,6 +320,15 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
                     } }
                     if (c.drumGroove != DrumGroove.Off) {
                         SliderSetting("Drum level",c.drumLevel,0f..1f) { controller.configure(c.copy(drumLevel = it)) }
+                        if (c.drumGroove == DrumGroove.ChillHop) {
+                            SliderSetting("Drum variation",c.drumVariation,0f..1f) { controller.configure(c.copy(drumVariation = it)) }
+                            SliderSetting("Drum reverb",c.drumEffects.reverb,0f..1f) {
+                                controller.configure(c.copy(drumEffects = c.drumEffects.copy(reverb = it)))
+                            }
+                            if (c.drumEffects.reverb > 0) SliderSetting("Drum room size",c.drumEffects.room,0f..1f) {
+                                controller.configure(c.copy(drumEffects = c.drumEffects.copy(room = it)))
+                            }
+                        }
                     }
                     FieldLabel("Time signature")
                     Choices { meters.forEach { m -> Choice("${m.numerator}/${m.denominator}",c.meter == m) { controller.configure(c.copy(meter = m)) } } }
@@ -371,6 +380,9 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
                         SliderSetting("Chord tone preference",c.chordWeight,0f..1f) { controller.configure(c.copy(chordWeight = it)) }
                         SliderSetting("Variation",c.variation,0f..1f) { controller.configure(c.copy(variation = it)) }
                         Toggle("Chromatic passing tones",c.chromatic) { controller.configure(c.copy(chromatic = it)) }
+                        Toggle("Pentatonic melody",c.pentatonicMelody) { controller.configure(c.copy(pentatonicMelody = it)) }
+                        SliderSetting("Ornament probability",c.ornamentChance,0f..1f) { controller.configure(c.copy(ornamentChance = it)) }
+                        Toggle("Shakuhachi responses",c.fluteResponses) { controller.configure(c.copy(fluteResponses = it)) }
                     }
                 }
                 3 -> {
@@ -403,7 +415,16 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
     Choices { Voice.entries.forEach { Choice(it.name,voice == it) { voice = it } } }
     FieldLabel("Synth waveform")
     Choices {
-        Wave.entries.forEach { Choice(it.name,i.sample == null && i.wave == it) { update(i.copy(wave = it,sample = null)) } }
+        Wave.entries.forEach { Choice(it.name,i.sample == null && i.timbre == SynthTimbre.Basic && i.wave == it) {
+            update(i.copy(wave = it,sample = null,timbre = SynthTimbre.Basic))
+        } }
+    }
+    FieldLabel("Synth timbre")
+    Choices { SynthTimbre.entries.forEach { Choice(it.name,i.sample == null && i.timbre == it) {
+        update(i.copy(sample = null,timbre = it))
+    } } }
+    if (i.sample == null && i.timbre == SynthTimbre.WarmBass) {
+        SliderSetting("Bass harmonics",i.harmonicContent,0f..1f) { update(i.copy(harmonicContent = it)) }
     }
     FieldLabel("Sampled instrument")
     var menu by remember { mutableStateOf(false) }
@@ -437,6 +458,10 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
     if (i.effects.reverb > 0) {
         SliderSetting("Room size",i.effects.room,0f..1f) { update(i.copy(effects = i.effects.copy(room = it))) }
     }
+    Heading("Master lo-fi effects")
+    SliderSetting("Warmth",c.loFi.warmth,0f..1f) { change(c.copy(loFi = c.loFi.copy(warmth = it))) }
+    SliderSetting("Noise",c.loFi.noise,0f..1f) { change(c.copy(loFi = c.loFi.copy(noise = it))) }
+    SliderSetting("Flutter",c.loFi.flutter,0f..1f) { change(c.copy(loFi = c.loFi.copy(flutter = it))) }
     AdvancedControls("sound shaping") {
         SliderSetting("Pan",i.pan,-1f..1f) { update(i.copy(pan = it)) }
         SliderSetting("Octave shift",i.octave.toDouble(),-2f..2f) { update(i.copy(octave = it.roundToInt())) }

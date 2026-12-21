@@ -16,6 +16,7 @@ PATCHES = {
     "koto": "koto", "shamisen": "shamisen", "shakuhachi": "shakuhachi",
     "taiko": "taiko_drum", "cello": "cello", "flute": "flute",
     "harp": "orchestral_harp", "vibraphone": "vibraphone",
+    "electric-piano": "electric_piano_1",
 }
 
 def main():

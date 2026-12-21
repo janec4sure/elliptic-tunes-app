@@ -8,6 +8,7 @@ object InstrumentCatalog {
     private val cRoots = mapOf("C3" to 48,"C4" to 60,"C5" to 72)
     val patches = listOf(
         SamplePatch("piano","Piano",0,cRoots),
+        SamplePatch("electric-piano","Electric piano",4,cRoots),
         SamplePatch("marimba","Marimba",12,mapOf("F3" to 53,"C4" to 60,"B4" to 71)),
         SamplePatch("psaltery","Bowed psaltery",null,mapOf("As3" to 58,"C4" to 60,"C5" to 72),true,Envelope()),
         SamplePatch("koto","Koto",107,cRoots),

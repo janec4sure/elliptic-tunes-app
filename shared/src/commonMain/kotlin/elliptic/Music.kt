@@ -21,12 +21,13 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
 @Serializable enum class ChordQuality(val offsets: List<Int>) {
     Diatonic(emptyList()), Major(listOf(0,4,7)), Minor(listOf(0,3,7)),
     Diminished(listOf(0,3,6)), Augmented(listOf(0,4,8)), Sus2(listOf(0,2,7)),
-    Sus4(listOf(0,5,7)), Dominant7(listOf(0,4,7,10)), Major7(listOf(0,4,7,11)), Minor7(listOf(0,3,7,10))
+    Sus4(listOf(0,5,7)), Dominant7(listOf(0,4,7,10)), Major7(listOf(0,4,7,11)), Minor7(listOf(0,3,7,10)),
+    Major9(listOf(0,4,7,11,14)), Minor9(listOf(0,3,7,10,14)), Dominant9(listOf(0,4,7,10,14))
 }
 @Serializable enum class Texture { Blocks, Arpeggio, Off, Stabs, Metered }
-@Serializable enum class BassPattern { Root, RootFifth, Walking, House, Metered }
-@Serializable enum class DrumGroove { Off, DeepHouse }
-enum class Drum { Kick, Clap, Hat, ClosedHat }
+@Serializable enum class BassPattern { Root, RootFifth, Walking, House, Metered, ChillHop }
+@Serializable enum class DrumGroove { Off, DeepHouse, ChillHop }
+enum class Drum { Kick, Clap, Hat, ClosedHat, Snare, Rim, OpenHat }
 @Serializable enum class ArpPattern { Up, Down, UpDown }
 @Serializable enum class PhraseRelation { Repeat, Vary, Contrast }
 @Serializable enum class Development { Repeat, Transpose, Invert, Fragment }
@@ -44,11 +45,19 @@ enum class Drum { Kick, Clap, Hat, ClosedHat }
     fun validated() = copy(echo = echo.coerceIn(0.0,1.0), delayMs = delayMs.coerceIn(40.0,1500.0),
         feedback = feedback.coerceIn(0.0,0.85), reverb = reverb.coerceIn(0.0,1.0), room = room.coerceIn(0.0,1.0))
 }
+@Serializable data class LoFiEffects(
+    val warmth: Double = 0.0, val noise: Double = 0.0, val flutter: Double = 0.0
+) {
+    fun validated() = copy(warmth = warmth.coerceIn(0.0,1.0), noise = noise.coerceIn(0.0,1.0),
+        flutter = flutter.coerceIn(0.0,1.0))
+}
+@Serializable enum class SynthTimbre { Basic, ElectricPiano, WarmBass }
 @Serializable data class Instrument(
     val wave: Wave = Wave.Triangle, val sample: String? = null,
     val envelope: Envelope = Envelope(), val gain: Double = 0.6, val pan: Double = 0.0,
     val octave: Int = 0, val cutoff: Double = 16000.0, val resonance: Double = 0.707,
-    val effects: Effects = Effects()
+    val effects: Effects = Effects(), val timbre: SynthTimbre = SynthTimbre.Basic,
+    val harmonicContent: Double = 0.5
 )
 @Serializable data class WeightedDuration(val ticks: Int, val weight: Double = 1.0)
 @Serializable data class GenerationConfig(
@@ -80,12 +89,16 @@ enum class Drum { Kick, Clap, Hat, ClosedHat }
     val melody: Instrument = Instrument(),
     val bass: Instrument = Instrument(Wave.Sine, envelope = Envelope(0.02,0.15,0.7,0.12)),
     val harmony: Instrument = Instrument(Wave.Sine, envelope = Envelope(0.15,0.3,0.65,0.35)),
-    val volume: Double = 0.65
+    val volume: Double = 0.65,
+    val loFi: LoFiEffects = LoFiEffects(), val drumEffects: Effects = Effects(),
+    val drumVariation: Double = 0.35, val fluteResponses: Boolean = false,
+    val pentatonicMelody: Boolean = false, val ornamentChance: Double = 0.0
 ) {
     fun validated(): GenerationConfig {
         val m = meter.takeIf { it.numerator in 1..12 && it.denominator in listOf(2,4,8,16) } ?: Meter()
         val safeMeter = if (m.groups.isNotEmpty() && m.groups.all { it > 0 } && m.groups.sum() == m.numerator) m else m.copy(groups = List(m.numerator) { 1 })
         fun inst(i: Instrument) = i.copy(sample = i.sample?.takeIf { InstrumentCatalog.find(it) != null }, gain = i.gain.coerceIn(0.0,1.0), pan = i.pan.coerceIn(-1.0,1.0),
+            harmonicContent = i.harmonicContent.coerceIn(0.0,1.0),
             octave = i.octave.coerceIn(-2,2), cutoff = i.cutoff.coerceIn(40.0,20000.0), resonance = i.resonance.coerceIn(0.5,8.0),
             effects = i.effects.validated(),
             envelope = i.envelope.let { Envelope(it.attack.coerceIn(0.001,5.0), it.decay.coerceIn(0.001,5.0), it.sustain.coerceIn(0.0,1.0), it.release.coerceIn(0.005,5.0)) })
@@ -93,7 +106,7 @@ enum class Drum { Kick, Clap, Hat, ClosedHat }
         return copy(tonic = ((tonic % 12)+12)%12, bpm = bpm.coerceIn(40,240), meter = safeMeter,
             progression = progression.filter { it in scale.intervals.indices }.take(32).ifEmpty { listOf(0) },
             harmonicTension = harmonicTension.coerceIn(0.0,1.0), drumLevel = drumLevel.coerceIn(0.0,1.0),
-            chordSize = chordSize.coerceIn(3,4), chordBars = chordBars.coerceIn(1,8),
+            chordSize = chordSize.coerceIn(3,5), chordBars = chordBars.coerceIn(1,8),
             arpUnit = arpUnit.takeIf { it in listOf(240,320,480,640,960,1920) } ?: 480,
             bassUnit = bassUnit.takeIf { it in listOf(480,960,1920,3840) } ?: 1920,
             cellBeats = cellBeats.coerceIn(1,4),
@@ -106,6 +119,8 @@ enum class Drum { Kick, Clap, Hat, ClosedHat }
             variation = variation.coerceIn(0.0,1.0), motifBars = motifBars.coerceIn(1,8).coerceAtMost(phraseBars.coerceIn(1,8)),
             phraseBars = phraseBars.coerceIn(1,8), periodPhrases = periodPhrases.coerceIn(1,4),
             resolution = resolution.coerceIn(0.0,1.0), volume = volume.coerceIn(0.0,1.0),
+            loFi = loFi.validated(), drumEffects = drumEffects.validated(), drumVariation = drumVariation.coerceIn(0.0,1.0),
+            ornamentChance = ornamentChance.coerceIn(0.0,1.0),
             melody = inst(melody), bass = inst(bass), harmony = inst(harmony))
     }
     fun instrument(v: Voice) = when(v) { Voice.Melody -> melody; Voice.Bass -> bass; Voice.Harmony -> harmony }
@@ -124,13 +139,15 @@ enum class Drum { Kick, Clap, Hat, ClosedHat }
         val third = candidates.filter { it > root }.minBy { abs(it-root-4) }
         val fifth = candidates.filter { it > third }.minBy { abs(it-root-7) }
         val result = mutableListOf(root, third, fifth)
-        if (chordSize == 4) result += candidates.filter { it > fifth }.minBy { abs(it-root-10) }
+        if (chordSize >= 4) result += candidates.filter { it > fifth }.minBy { abs(it-root-10) }
+        if (chordSize >= 5) result += candidates.filter { it > result.last() }.minBy { abs(it-root-14) }
         return result
     }
 }
 fun midiFrequency(note: Double) = 440.0 * 2.0.pow((note-69.0)/12.0)
 
-data class ScoreEvent(val voice: Voice, val pitch: Int, val start: Long, val duration: Int, val velocity: Double, val drum: Drum? = null)
+data class ScoreEvent(val voice: Voice, val pitch: Int, val start: Long, val duration: Int, val velocity: Double,
+    val drum: Drum? = null, val response: Boolean = false)
 data class MotifNote(val offset: Int, val duration: Int, val degree: Int, val rest: Boolean)
 data class CompositionState(val random: UInt, val bar: Long = 0, val previousPitch: Int? = null,
     val motif: List<MotifNote> = emptyList(), val previousChord: List<Int> = emptyList(),
@@ -186,7 +203,10 @@ class CompositionEngine {
         } else state.motif
         val phraseIndex = (state.bar/c.phraseBars % c.periodPhrases).toInt()
         val repeatPhrase = phraseIndex%2 == 1 && c.relation == PhraseRelation.Repeat && state.lastPhrase.isNotEmpty()
-        val pitches = (c.lowOctave..c.highOctave).flatMap { oct -> c.scale.intervals.indices.map { c.pitch(it,oct) } }
+        val melodyDegrees = if (c.pentatonicMelody && c.scale == Scale.NaturalMinor)
+            listOf(0,2,3,4,6) else if (c.pentatonicMelody && c.scale == Scale.Major)
+            listOf(0,1,2,4,5) else c.scale.intervals.indices.toList()
+        val pitches = (c.lowOctave..c.highOctave).flatMap { oct -> melodyDegrees.map { c.pitch(it,oct) } }
             .filter { it in 0..127 }
         val low = pitches.minOrNull() ?: 0
         val high = pitches.maxOrNull() ?: 127
@@ -225,6 +245,17 @@ class CompositionEngine {
                     beatAt += QUARTER
                 }
             }
+            if (c.bassPattern == BassPattern.ChillHop) {
+                val offsets = listOf(0, QUARTER*3/2, QUARTER*5/2, QUARTER*7/2)
+                val notes = listOf(bassRoot,bassRoot+7,bassRoot,bassRoot+12)
+                offsets.forEachIndexed { index, offset ->
+                    if (offset < barTicks && (index == 0 || r.next() >= if (index == 3) 0.55 else 0.2)) {
+                        val end = minOf(barTicks, offsets.getOrElse(index+1) { barTicks })
+                        events += ScoreEvent(Voice.Bass,notes[index].coerceIn(0,127),at+offset,
+                            ((end-offset)*0.82).toInt().coerceAtLeast(1),if (index == 0) 0.8 else 0.62)
+                    }
+                }
+            }
             if (c.bassPattern == BassPattern.Metered) {
                 planner.plan(c.meter,c.bassRhythm,r::next).filterNot { it.rest }.forEach {
                     events += ScoreEvent(Voice.Bass,bassRoot.coerceIn(0,127),at+it.offset,
@@ -232,7 +263,7 @@ class CompositionEngine {
                 }
             }
             while (bassAt < barTicks) {
-                if (c.bassPattern == BassPattern.House || c.bassPattern == BassPattern.Metered) break
+                if (c.bassPattern in listOf(BassPattern.House, BassPattern.Metered, BassPattern.ChillHop)) break
                 val dur = minOf(bassDuration,barTicks-bassAt)
                 val p = when(c.bassPattern) {
                     BassPattern.Root -> bassRoot
@@ -240,11 +271,12 @@ class CompositionEngine {
                     BassPattern.Walking -> if (bassStep%2 == 0) bassRoot else c.pitch(degree+1,2)
                     BassPattern.House -> bassRoot
                     BassPattern.Metered -> bassRoot
+                    BassPattern.ChillHop -> bassRoot
                 }
                 events += ScoreEvent(Voice.Bass,p.coerceIn(0,127),at+bassAt,(dur*0.92).toInt().coerceAtLeast(1),0.7)
                 bassAt += dur; bassStep++
             }
-            when(c.texture) {
+            if (!(c.drumGroove == DrumGroove.ChillHop && globalBar % 8 == 7L)) when(c.texture) {
                 Texture.Blocks -> chord.forEach { events += ScoreEvent(Voice.Harmony,it.coerceIn(0,127),at,(barTicks*0.94).toInt(),0.42) }
                 Texture.Arpeggio -> {
                     val pattern = when(c.arpPattern) {
@@ -289,6 +321,31 @@ class CompositionEngine {
                     drum(Drum.Hat,t+QUARTER/2+swing,QUARTER/3,0.48)
                     drum(Drum.ClosedHat,t+QUARTER*3/4,QUARTER/8,if (beat%2 == 0) 0.16 else 0.25)
                     beat++
+                }
+            }
+            if (c.drumGroove == DrumGroove.ChillHop && c.drumLevel > 0) {
+                fun hit(kind: Drum, offset: Int, duration: Int, level: Double, swung: Boolean = false) {
+                    val shift = if (swung) (c.swing*QUARTER/2).toInt() else 0
+                    val t = offset+shift
+                    if (t !in 0 until barTicks) return
+                    val velocity = (level*(1.0-c.drumVariation*r.next()*0.35)*c.drumLevel).coerceIn(0.0,1.0)
+                    events += ScoreEvent(Voice.Harmony,60,at+t,minOf(duration,barTicks-t),velocity,kind)
+                }
+                val kicks = if (globalBar % 2 == 0L) listOf(0,1440,2400) else listOf(0,1920,3120)
+                kicks.forEach { hit(Drum.Kick,it,QUARTER*3/4,0.95,it%QUARTER != 0) }
+                for (beat in listOf(1,3)) hit(Drum.Snare,beat*QUARTER,QUARTER/2,0.72)
+                var eighth = 0
+                while (eighth*QUARTER/2 < barTicks) {
+                    if (eighth == 7 && globalBar%4 == 2L)
+                        hit(Drum.OpenHat,eighth*QUARTER/2,QUARTER/3,0.24,true)
+                    else hit(Drum.ClosedHat,eighth*QUARTER/2,QUARTER/6,if (eighth%2 == 0) 0.38 else 0.23,eighth%2 == 1)
+                    eighth++
+                }
+                if (barTicks > QUARTER*3 && globalBar%8 == 7L) {
+                    hit(Drum.Rim,QUARTER*13/4,QUARTER/8,0.42)
+                    hit(Drum.Snare,QUARTER*15/4,QUARTER/4,0.38)
+                } else if (barTicks > QUARTER*2 && r.next() < c.drumVariation*0.3) {
+                    hit(Drum.Rim,QUARTER*9/4,QUARTER/8,0.28)
                 }
             }
             if (repeatPhrase) continue
@@ -356,11 +413,26 @@ class CompositionEngine {
                     continue
                 }
                 val strength = if (local == 0) 1.0 else if (accent) 0.85 else if (beat) 0.65 else 0.4
-                events += ScoreEvent(Voice.Melody,pitch,at+offset,(dur*c.gate).toInt().coerceAtLeast(1),
-                    0.8*(1-c.metricAccent*(1-strength)))
+                val length = (dur*c.gate).toInt().coerceAtLeast(1)
+                val velocity = 0.8*(1-c.metricAccent*(1-strength))
+                if (c.ornamentChance > 0 && length >= QUARTER/2 && r.next() < c.ornamentChance) {
+                    val grace = QUARTER/8
+                    val neighbor = pitches.filter { it < pitch }.maxOrNull() ?: pitch
+                    events += ScoreEvent(Voice.Melody,neighbor,at+offset,grace,velocity*0.65)
+                    events += ScoreEvent(Voice.Melody,pitch,at+offset+grace,length-grace,velocity)
+                } else events += ScoreEvent(Voice.Melody,pitch,at+offset,length,velocity)
                 lastMelodyIndex = events.lastIndex
                 lastMelodyEnd = at+local+note.duration
                 previous = pitch
+            }
+        }
+        if (c.fluteResponses && !repeatPhrase && c.meter.ticks >= QUARTER*2) {
+            for (bar in 1 until c.phraseBars step 2) {
+                val end = start+(bar+1L)*barTicks
+                val responseStart = end-QUARTER/2
+                if (events.none { it.voice == Voice.Melody && it.start < end && it.start+it.duration > responseStart }) {
+                    events += ScoreEvent(Voice.Melody,c.pitch(4,4).coerceIn(0,127),responseStart,QUARTER*3/8,0.36,response = true)
+                }
             }
         }
         if (repeatPhrase) {

@@ -9,6 +9,8 @@ An offline-first generative instrumental player and live music theory playground
 - Live controls, local presets, instrument previews and a melody roll.
 - Independent echo and room reverb for melody, bass and harmony, with live mix, delay time, feedback and room size controls.
 - Deep House preset with seventh chords, syncopated stabs, offbeat bass and synthesized drums. The drum groove, bass pattern and accompaniment texture are independently configurable.
+- Japanese Lo-Fi Hip-Hop preset with koto melodies, electric piano, warm bass, synthesized swung drums and occasional shakuhachi responses.
+- Ninth chords, electric piano and warm bass synthesis, independent drum ambience, and adjustable master warmth, noise and flutter.
 - Meter-aware rhythm planning with independent note and rest lengths, beat accents, density, syncopation and optional melody ties across bars within phrases. Metered bass and accompaniment modes have separate rhythm settings.
 - Android media session and foreground playback service, and iOS background audio and remote controls.
 
@@ -52,8 +54,8 @@ Local outputs are unsigned until configured with a release keystore. GitHub rele
 
 The iOS release archive is built with Xcode using the generic iOS destination. The published archive is unsigned. Configure an Apple development team and provisioning profile, then archive and export in Xcode for device or App Store distribution.
 
-Additional sampled GM patches include koto, shamisen, shakuhachi, taiko, cello,
-flute, harp and vibraphone. See [CREDITS.md](CREDITS.md) for attribution.
+Additional sampled GM patches include electric piano, koto, shamisen, shakuhachi,
+taiko, cello, flute, harp and vibraphone. See [CREDITS.md](CREDITS.md) for attribution.
 Hirajoshi, In Sen and Yo are equal-tempered scale presets. Koto Dawn and Bamboo Night
 provide starting configurations inspired by these sounds.
 

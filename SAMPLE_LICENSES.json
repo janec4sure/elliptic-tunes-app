@@ -277,5 +277,32 @@
     "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
     "sha256": "b86124e98a6f3fde2c18f2d8db4f2ca391cddb6056a8acdf257921bbd39b3c9f",
     "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "electric-piano-C3.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/electric_piano_1-mp3.js",
+    "note": "C3",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "1580c01378f35925958079a137cecfd4daab73a528bdef38ca8bfc39012a9835",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "electric-piano-C4.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/electric_piano_1-mp3.js",
+    "note": "C4",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "79e22e9026f59bf6409430daeb5803abce71fbf97e0dd26a58162714afdac14c",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "electric-piano-C5.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/electric_piano_1-mp3.js",
+    "note": "C5",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "93bbec47e953c5bf8b47c11d05884b69da3c949d946b5c899d9cb6fb2e50cce8",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
   }
 ]

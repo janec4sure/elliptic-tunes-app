@@ -47,6 +47,29 @@ object FactoryPresets {
         "Bamboo Night" to GenerationConfig(tonic = 4, scale = Scale.InSen, bpm = 64,
             fixedChord = true, progression = listOf(0), texture = Texture.Off,
             melody = Instrument(sample = "shakuhachi", envelope = InstrumentCatalog.find("shakuhachi")!!.envelope)),
+        "Japanese Lo-Fi Hip-Hop" to GenerationConfig(
+            tonic = 2, scale = Scale.NaturalMinor, bpm = 74, progression = listOf(0,5,3,4),
+            chordSize = 4, texture = Texture.Metered, bassPattern = BassPattern.ChillHop,
+            drumGroove = DrumGroove.ChillHop, drumLevel = 0.72, drumVariation = 0.45, swing = 0.18,
+            harmonyRhythm = LayerRhythm(durations = listOf(WeightedDuration(960),WeightedDuration(1920)),
+                restDurations = listOf(WeightedDuration(480),WeightedDuration(960)), restChance = 0.32,
+                density = 0.35, syncopation = 0.45),
+            durations = listOf(WeightedDuration(480),WeightedDuration(960,2.0),WeightedDuration(1920,2.0)),
+            restDurations = listOf(WeightedDuration(480),WeightedDuration(960),WeightedDuration(1920)),
+            restChance = 0.38, density = 0.38, syncopation = 0.4, gate = 0.88,
+            motifBars = 2, phraseBars = 4, periodPhrases = 2, variation = 0.22,
+            pentatonicMelody = true, ornamentChance = 0.08, fluteResponses = true,
+            lowOctave = 4, highOctave = 5, stepWeight = 0.85, maxLeap = 7,
+            melody = Instrument(sample = "koto", gain = 0.48, pan = -0.18,
+                envelope = InstrumentCatalog.find("koto")!!.envelope,
+                effects = Effects(echo = 0.18, delayMs = 304.0, feedback = 0.3, reverb = 0.26, room = 0.65)),
+            harmony = Instrument(timbre = SynthTimbre.ElectricPiano, gain = 0.38, pan = 0.18,
+                envelope = Envelope(0.008,0.7,0.32,0.3), cutoff = 5200.0,
+                effects = Effects(reverb = 0.17, room = 0.5)),
+            bass = Instrument(timbre = SynthTimbre.WarmBass, gain = 0.72, cutoff = 1100.0,
+                envelope = Envelope(0.012,0.18,0.7,0.1)),
+            drumEffects = Effects(reverb = 0.08, room = 0.3),
+            loFi = LoFiEffects(warmth = 0.18, noise = 0.025, flutter = 0.015)),
         "Playful" to GenerationConfig(tonic = 0, bpm = 125, scale = Scale.Major, progression = listOf(0,4,5,3),
             swing = 0.22, variation = 0.45, restChance = 0.08, melody = Instrument(sample = "marimba"))
     )
@@ -154,6 +177,8 @@ class PlaybackController {
                         val requested = mutable.value.config
                         renderer.volume = requested.volume
                         Voice.entries.forEach { renderer.setEffects(it,requested.instrument(it).effects) }
+                        renderer.setDrumEffects(requested.drumEffects)
+                        renderer.setLoFi(requested.loFi)
                         while (timeline.size > 1 && timeline[0].end <= renderer.frame) timeline.removeAt(0)
                         val current = timeline.firstOrNull()
                         // Apply musical edits on the next render block. Limit rebuilds while dragging
@@ -188,7 +213,10 @@ class PlaybackController {
                             renderer.enqueue(segment.events.map { e ->
                                 RenderEvent(nextFrame+((e.start-tickStart)*framesPerTick).toLong(),
                                     (e.duration*framesPerTick).toLong(), e.pitch, e.velocity,
-                                    if (e.drum != null) Instrument(Wave.Sine, gain = 0.95) else config.instrument(e.voice), e.drum, e.voice)
+                                    if (e.drum != null) Instrument(Wave.Sine, gain = 0.95)
+                                    else if (e.response) config.melody.copy(sample = "shakuhachi",
+                                        envelope = InstrumentCatalog.find("shakuhachi")!!.envelope, gain = config.melody.gain*0.7)
+                                    else config.instrument(e.voice), e.drum, e.voice)
                             })
                             timeline += Timeline(nextFrame,end,initial.bar,barFrames,config,segment,initial)
                             nextFrame = end

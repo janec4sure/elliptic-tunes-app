@@ -96,7 +96,11 @@ private class Slot {
 class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices: Int = 48) {
     private val slots = Array(voices) { Slot() }
     private val buses = Array(Voice.entries.size) { LayerEffects(rate) }
+    private val drumBus = LayerEffects(rate)
+    private val loFi = LoFiProcessor(rate)
     fun setEffects(layer: Voice, effects: Effects) { buses[layer.ordinal].settings = effects }
+    fun setDrumEffects(effects: Effects) { drumBus.settings = effects }
+    fun setLoFi(effects: LoFiEffects) { loFi.settings = effects }
     private var pending = emptyList<RenderEvent>()
     private var index = 0
     var frame = 0L
@@ -132,6 +136,7 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         pending = emptyList(); index = 0; frame = 0
         slots.forEach { it.active = false }
         buses.forEach { it.reset() }
+        drumBus.reset(); loFi.reset()
     }
     private fun envelope(s: Slot, age: Long): Double {
         val e = s.inst.envelope
@@ -193,9 +198,17 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
             }
             Drum.Hat -> exp(-t/0.045)
             Drum.ClosedHat -> exp(-t/0.014)
+            Drum.OpenHat -> exp(-t/0.12)
+            Drum.Snare -> exp(-t/0.065)
+            Drum.Rim -> exp(-t/0.018)
             Drum.Kick -> 0.0
         }
-        return bright*shape*minOf(1.0,t/0.001)
+        val body = when (drum) {
+            Drum.Snare -> sin(2*PI*185*t)*exp(-t/0.035)*0.55
+            Drum.Rim -> (sin(2*PI*820*t)+0.5*sin(2*PI*1320*t))*0.5*exp(-t/0.012)
+            else -> 0.0
+        }
+        return (bright*shape+body)*minOf(1.0,t/0.001)
     }
     fun render(out: FloatArray, frames: Int = out.size/2) {
         require(frames*2 <= out.size)
@@ -244,11 +257,24 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                     v
                 } else {
                     val p = s.phase
-                    val v = when(s.inst.wave) {
+                    val v = when(s.inst.timbre) {
+                        SynthTimbre.ElectricPiano -> {
+                            val t = s.age.toDouble()/rate
+                            val brightness = (0.25+0.75*s.velocity)*exp(-t/0.35)
+                            fun partial(n: Int) = if (s.step*n < 0.45) sin(2*PI*p*n) else 0.0
+                            (partial(1)+brightness*(0.32*partial(2)+0.19*partial(3)+0.10*partial(4)))*0.8
+                        }
+                        SynthTimbre.WarmBass -> {
+                            fun partial(n: Int) = if (s.step*n < 0.45) sin(2*PI*p*n) else 0.0
+                            val color = s.inst.harmonicContent*2
+                            (partial(1)+color*(0.22*partial(2)+0.08*partial(3)))*0.85
+                        }
+                        SynthTimbre.Basic -> when(s.inst.wave) {
                         Wave.Sine -> sin(2*PI*p)
                         Wave.Triangle -> 1.0-4.0*abs(p-0.5)
                         Wave.Saw -> 2*p-1.0-blep(p,s.step)
                         Wave.Square -> (if (p < 0.5) 1.0 else -1.0) + blep(p,s.step) - blep((p+0.5)%1.0,s.step)
+                        }
                     }
                     s.phase = (p+s.step)%1.0
                     v
@@ -257,7 +283,7 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                 s.x2 = s.x1; s.x1 = signal; s.y2 = s.y1; s.y1 = filtered
                 val v = filtered*env*fade*s.velocity*s.inst.gain*0.35
                 if (drum != null) {
-                    l += v*s.left; r += v*s.right
+                    drumBus.inputL += v*s.left; drumBus.inputR += v*s.right
                 } else {
                     val bus = buses[s.layer.ordinal]
                     bus.inputL += v*s.left; bus.inputR += v*s.right
@@ -268,10 +294,13 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                 bus.process()
                 l += bus.outputL; r += bus.outputR
             }
+            drumBus.process()
+            l += drumBus.outputL; r += drumBus.outputR
+            loFi.process(l,r)
             smoothedVolume += (volume-smoothedVolume)*0.002
             // Soft limiting retains headroom for overlapping voices.
-            out[n*2] = tanh(l*smoothedVolume).toFloat()
-            out[n*2+1] = tanh(r*smoothedVolume).toFloat()
+            out[n*2] = tanh(loFi.outputL*smoothedVolume).toFloat()
+            out[n*2+1] = tanh(loFi.outputR*smoothedVolume).toFloat()
             frame++
         }
     }

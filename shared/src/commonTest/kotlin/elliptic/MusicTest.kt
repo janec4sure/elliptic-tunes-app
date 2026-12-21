@@ -3,6 +3,16 @@ package elliptic
 import kotlin.test.*
 
 class MusicTest {
+    @Test fun settingsRemainCompatible() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val old = json.decodeFromString<SavedSettings>("""{"version":1,"current":{"bpm":91,"drumGroove":"DeepHouse"}}""")
+        assertEquals(91,old.current.bpm)
+        assertEquals(LoFiEffects(),old.current.loFi)
+        assertEquals(SynthTimbre.Basic,old.current.harmony.timbre)
+        val preset = FactoryPresets.all.getValue("Japanese Lo-Fi Hip-Hop")
+        val saved = SavedSettings(current = preset, presets = mapOf("My beat" to preset))
+        assertEquals(saved,json.decodeFromString<SavedSettings>(json.encodeToString(SavedSettings.serializer(),saved)))
+    }
     @Test fun echoAndReverbProduceBoundedTails() {
         val echo = LayerEffects(8000)
         echo.settings = Effects(echo = 1.0,delayMs = 100.0,feedback = 0.5)
@@ -83,13 +93,62 @@ class MusicTest {
         assertTrue(silent.events.none { it.drum != null })
         val renderer = PcmRenderer(44100,emptyMap())
         renderer.enqueue(Drum.entries.map { RenderEvent(it.ordinal*2048L,2048,60,0.8,Instrument(),it) })
-        val buffer = FloatArray(16384)
+        val buffer = FloatArray(Drum.entries.size*4096)
         renderer.render(buffer)
         assertTrue(buffer.all { it.isFinite() && it in -1f..1f })
         for (d in Drum.entries) {
             val start = d.ordinal*4096
             assertTrue(buffer.sliceArray(start until start+4096).any { kotlin.math.abs(it) > 0.001f })
         }
+    }
+    @Test fun japaneseChillHopHarmonyAndGroove() {
+        val preset = FactoryPresets.all.getValue("Japanese Lo-Fi Hip-Hop")
+        val engine = CompositionEngine()
+        val first = engine.generate(preset,engine.initial(preset.seed))
+        assertEquals(first,engine.generate(preset,engine.initial(preset.seed)))
+        assertEquals(listOf(50,53,57,60,64),preset.copy(chordSize = 5).chord(0,3))
+        assertEquals(listOf(50,54,57,61,64),preset.copy(chordQuality = ChordQuality.Major9).chord(0,3))
+        assertEquals(listOf(50,53,57,60,64),preset.copy(chordQuality = ChordQuality.Minor9).chord(0,3))
+        assertEquals(listOf(50,54,57,60,64),preset.copy(chordQuality = ChordQuality.Dominant9).chord(0,3))
+        val bar = first.events.filter { it.start < preset.meter.ticks }
+        assertEquals(listOf(960L,2880L),bar.filter { it.drum == Drum.Snare }.map { it.start })
+        assertTrue(bar.count { it.drum == Drum.ClosedHat } >= 7)
+        assertTrue(bar.count { it.voice == Voice.Bass } >= 2)
+        var state = first.next
+        var sawResponse = false
+        var sawRim = false
+        repeat(20) {
+            val segment = engine.generate(preset,state)
+            val end = segment.next.bar*preset.meter.ticks
+            assertTrue(segment.events.all { it.duration > 0 && it.start+it.duration <= end &&
+                it.pitch in 0..127 && it.velocity in 0.0..1.0 })
+            sawResponse = sawResponse || segment.events.any { it.response }
+            sawRim = sawRim || segment.events.any { it.drum == Drum.Rim }
+            state = segment.next
+        }
+        assertTrue(sawResponse)
+        assertTrue(sawRim)
+    }
+    @Test fun loFiAndNewTimbresRenderSafely() {
+        val processor = LoFiProcessor(8000)
+        processor.process(0.25,-0.25)
+        assertEquals(0.25,processor.outputL)
+        assertEquals(-0.25,processor.outputR)
+        processor.settings = LoFiEffects(1.0,1.0,1.0)
+        repeat(8000) {
+            processor.process(0.5,-0.5)
+            assertTrue(processor.outputL.isFinite() && processor.outputR.isFinite())
+        }
+        val renderer = PcmRenderer(44100,emptyMap())
+        renderer.setLoFi(LoFiEffects(0.2,0.02,0.05))
+        renderer.setDrumEffects(Effects(reverb = 0.2))
+        renderer.enqueue(SynthTimbre.entries.mapIndexed { index, timbre ->
+            RenderEvent(index*2048L,2048,60,0.8,Instrument(timbre = timbre))
+        })
+        val out = FloatArray(3*4096)
+        renderer.render(out)
+        assertTrue(out.all { it.isFinite() && it in -1f..1f })
+        assertTrue(out.any { kotlin.math.abs(it) > 0.01f })
     }
     @Test fun scalesAndChordsTranspose() {
         for (tonic in 0..11) for (scale in Scale.entries) {
