@@ -122,7 +122,7 @@ private final class MetalTrackView: UIView {
 final class MetalHdrDriver: NSObject, HdrOverlayDriver {
     private lazy var renderer = TrackRenderer()
     func available() -> Bool {
-        UIScreen.main.currentEDRHeadroom > 1.01 && renderer != nil
+        UIScreen.main.potentialEDRHeadroom > 1.01 && renderer != nil
     }
     func createView() -> UIView {
         guard let renderer = renderer else { return UIView() }
