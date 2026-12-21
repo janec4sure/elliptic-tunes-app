@@ -44,7 +44,7 @@ Android release-mode outputs can be built with
 
 ```sh
 ./gradlew :androidApp:assembleRelease
-./gradlew :androidApp:bundleRelease -PsplitApks=false
+./gradlew :androidApp:bundleRelease
 ```
 
 These outputs are unsigned until configured with a release keystore. GitHub preview APKs are release-mode builds signed with a debug key for sideloading. They cannot be used for Play Store distribution or upgraded to a differently signed build without uninstalling first.
@@ -56,13 +56,9 @@ flute, harp and vibraphone. See [CREDITS.md](CREDITS.md) for attribution.
 Hirajoshi, In Sen and Yo are equal-tempered scale presets. Koto Dawn and Bamboo Night
 provide starting configurations inspired by these sounds.
 
-## Small Android previews
+## Android releases
 
-Release APKs are optimized and split by ABI. Most phones use the
-`arm64-v8a` APK. The `armeabi-v7a` APK is for older 32-bit ARM devices.
-Download only the APK matching the device.
-
-Pushes to `main` publish a GitHub prerelease with both APKs and checksums.
+Pushes to `main` publish a versioned GitHub release with a universal APK and checksum. Bump the version before each release.
 Automated previews use a temporary debug signing key for each build. Uninstall
 a differently signed preview before installing another. Production releases
 require a stable private signing key and should be distributed separately.

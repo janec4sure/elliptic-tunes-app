@@ -1,4 +1,4 @@
-name: Publish Android preview
+name: Publish Android release
 on:
   push:
     branches: [main]
@@ -22,25 +22,25 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - run: ./gradlew :shared:testDebugUnitTest :androidApp:assembleRelease
-      - name: Sign small preview APKs
+      - name: Sign preview APK
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p release
           keytool -genkeypair -keystore "$RUNNER_TEMP/preview.jks" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
-          for abi in arm64-v8a armeabi-v7a; do
-            input="androidApp/build/outputs/apk/release/androidApp-$abi-release-unsigned.apk"
-            output="release/EllipticTunes-$abi-preview.apk"
-            "$signer" sign --ks "$RUNNER_TEMP/preview.jks" --ks-pass pass:android --key-pass pass:android --out "$output" "$input"
-            "$signer" verify "$output"
-          done
+          input="androidApp/build/outputs/apk/release/androidApp-release-unsigned.apk"
+          output="release/EllipticTunes-release.apk"
+          "$signer" sign --ks "$RUNNER_TEMP/preview.jks" --ks-pass pass:android --key-pass pass:android --out "$output" "$input"
+          "$signer" verify "$output"
           (cd release && sha256sum *.apk > SHA256SUMS)
-      - name: Publish prerelease
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="build-${GITHUB_SHA:0:12}"
-          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Elliptic Tunes $tag" \
-            --notes "Android release-mode previews. Choose arm64-v8a for most phones. APKs use a temporary debug key and cannot upgrade installations signed with another key. Production distribution requires your own signing key." \
+          version=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' androidApp/build.gradle.kts)
+          test -n "$version"
+          tag="v$version"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Elliptic Tunes $tag" \
+            --notes "Universal Android release APK. Signed with a temporary debug key and cannot upgrade installations signed with another key. Production distribution requires your own signing key." \
             release/*.apk release/SHA256SUMS

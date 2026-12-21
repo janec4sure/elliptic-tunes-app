@@ -10,16 +10,8 @@ android {
         applicationId = "elliptic.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.4.0"
-    }
-    splits {
-        abi {
-            isEnable = providers.gradleProperty("splitApks").map { it.toBoolean() }.getOrElse(true)
-            reset()
-            include("arm64-v8a", "armeabi-v7a")
-            isUniversalApk = false
-        }
+        versionCode = 6
+        versionName = "0.4.1"
     }
     buildTypes {
         release {
