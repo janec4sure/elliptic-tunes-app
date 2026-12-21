@@ -130,7 +130,7 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
 private fun musicBrief(config: GenerationConfig) =
     "${NOTE_NAMES[config.tonic]} · ${scaleLabel(config.scale)} · ${config.bpm} BPM"
 
-private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus, Import, Export, Edit, Delete, Active }
+private enum class Glyph { Play, Pause, Stop, Next, More, Music, Shuffle, Volume, Plus, Import, Export, Edit, Delete, Active }
 
 @Composable private fun Symbol(glyph: Glyph, tint: Color, modifier: Modifier = Modifier) {
     Canvas(modifier.size(22.dp).semantics { contentDescription = glyph.name }) {
@@ -150,6 +150,7 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
             Glyph.Play -> polygon(7f,4f,20f,12f,7f,20f)
             Glyph.Pause -> { line(8f,5f,8f,19f); line(16f,5f,16f,19f) }
             Glyph.Stop -> polygon(5f,5f,19f,5f,19f,19f,5f,19f)
+            Glyph.Next -> { polygon(4f,5f,16f,12f,4f,19f); line(19f,5f,19f,19f) }
             Glyph.More -> for (x in listOf(5f,12f,19f)) drawCircle(tint,1.7f*u,point(x,12f))
             Glyph.Music -> { line(9f,17f,9f,5f); line(9f,5f,19f,3f); line(19f,3f,19f,15f)
                 drawCircle(tint,3f*u,point(6f,18f)); drawCircle(tint,3f*u,point(16f,16f)) }
@@ -254,16 +255,16 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(if (page == 1) 4.dp else 12.dp)) {
                         if (page == 0) {
-                            Text(presetName, style = MaterialTheme.typography.headlineMedium,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(musicBrief(displayConfig),
-                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            PlayerArrangement(state, displayConfig)
-                            EvolutionIndicator(state,displayConfig) { page = 2; section = 5 }
-                            if (c.mixing.enabled) {
-                                OutlinedButton(onClick = { controller.nextComposition() },
-                                    enabled = state.status == PlayStatus.Playing) { Text("Next composition") }
+                            Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(presetName,Modifier.weight(1f),style = MaterialTheme.typography.headlineMedium,
+                                    maxLines = 1,overflow = TextOverflow.Ellipsis)
+                                Text(musicBrief(displayConfig),style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis)
                             }
+                            PlayerArrangement(state, displayConfig,controller)
+                            EvolutionIndicator(state,displayConfig) { page = 2; section = 5 }
                             TrackView(state, displayConfig)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Symbol(Glyph.Volume, MaterialTheme.colorScheme.onSurfaceVariant)
@@ -922,10 +923,9 @@ private fun sectionAbbreviation(type: SectionType) = when(type) {
     SectionType.Return -> "Rt"
 }
 
-@Composable private fun PlayerArrangement(state: PlayerState, config: GenerationConfig) {
+@Composable private fun PlayerArrangement(state: PlayerState, config: GenerationConfig, controller: PlaybackController) {
     val mix = state.mixVisual
     Column(Modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Heading("Arrangement")
         if (state.status == PlayStatus.Playing) state.mixCountdownSeconds?.let { seconds ->
             Text("Mixing in ${seconds}s",style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary)
@@ -933,17 +933,21 @@ private fun sectionAbbreviation(type: SectionType) = when(type) {
         if (mix != null) {
             Text("Mixing · ${(mix.progress*100).toInt()}%",style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary)
-            CompositionTimeline("Outgoing",mix.outgoing,mix.outgoingBar,true)
+            CompositionTimeline("Outgoing",mix.outgoing,mix.outgoingBar,true,
+                reserveButton = config.mixing.enabled)
         }
         CompositionTimeline(if (mix == null) "Composition" else "Current",config,
             if (state.status == PlayStatus.Playing || state.status == PlayStatus.Paused)
                 state.playTick/config.meter.ticks else 0.0,
-            state.status == PlayStatus.Playing || state.status == PlayStatus.Paused)
+            state.status == PlayStatus.Playing || state.status == PlayStatus.Paused,
+            reserveButton = config.mixing.enabled,
+            next = if (config.mixing.enabled) { { controller.nextComposition() } } else null,
+            nextEnabled = state.status == PlayStatus.Playing)
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable private fun CompositionTimeline(label: String, config: GenerationConfig, bar: Double, playing: Boolean) {
+@Composable private fun CompositionTimeline(label: String, config: GenerationConfig, bar: Double, playing: Boolean,
+    reserveButton: Boolean = false, next: (() -> Unit)? = null, nextEnabled: Boolean = false) {
     val a = config.arrangement
     val sections = a.timeline()
     val totalBars = (sections.sumOf { it.phrases } * config.phraseBars).coerceAtLeast(1)
@@ -952,15 +956,10 @@ private fun sectionAbbreviation(type: SectionType) = when(type) {
     var expanded by remember(label,a) { mutableStateOf(false) }
     var selected by remember(label,a) { mutableStateOf<Int?>(null) }
     Column(Modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label,style = MaterialTheme.typography.labelLarge)
-            if (a.enabled) Text("Bar ${cycleBar.toInt()+1} / $totalBars",style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (!a.enabled) {
-            Text("Free playback",style = MaterialTheme.typography.bodySmall)
-        } else {
-            Box(Modifier.fillMaxWidth().height(34.dp)) {
+        if (!a.enabled && !reserveButton) return@Column
+        Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (a.enabled) Box(Modifier.weight(1f).height(34.dp).semantics { contentDescription = "$label timeline" }) {
                 Row(Modifier.fillMaxSize(),horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     sections.forEachIndexed { index, part ->
                         BoxWithConstraints(Modifier.weight(part.phrases.toFloat()).fillMaxHeight()
@@ -969,7 +968,7 @@ private fun sectionAbbreviation(type: SectionType) = when(type) {
                                 if (expanded && selected == index) { expanded = false; selected = null }
                                 else { expanded = true; selected = index }
                             }.semantics {
-                                contentDescription = "Section ${index+1}, ${part.type.name}, ${part.phrases*config.phraseBars} bars. Show legend"
+                                contentDescription = "$label, section ${index+1}, ${part.type.name}, ${part.phrases*config.phraseBars} bars. Show legend"
                             },contentAlignment = Alignment.Center) {
                             if (maxWidth >= 26.dp) Text(sectionAbbreviation(part.type),color = Color.White,
                                 style = MaterialTheme.typography.labelSmall,maxLines = 1,softWrap = false)
@@ -981,22 +980,28 @@ private fun sectionAbbreviation(type: SectionType) = when(type) {
                     drawLine(Color.Black,Offset(x,0f),Offset(x,size.height),5f)
                     drawLine(Color.White,Offset(x,0f),Offset(x,size.height),2f)
                 }
+            } else Spacer(Modifier.weight(1f))
+            if (reserveButton) {
+                if (next != null) IconButton(onClick = next,enabled = nextEnabled) {
+                    Symbol(Glyph.Next,MaterialTheme.colorScheme.onSurfaceVariant,
+                        Modifier.semantics { contentDescription = "Next composition" })
+                } else Spacer(Modifier.size(48.dp))
             }
-            if (expanded) {
-                sections.forEachIndexed { index, part ->
-                    Row(Modifier.fillMaxWidth().clickable {
-                        if (selected == index) { expanded = false; selected = null } else selected = index
-                    }.padding(vertical = 2.dp),verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Canvas(Modifier.size(9.dp)) { drawCircle(sectionColor(part.type)) }
-                        Text("${index+1} · ${part.type.name} · ${part.phrases*config.phraseBars} bars",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (selected == index || (selected == null && current == index))
-                                MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+        }
+        if (expanded && a.enabled) {
+            sections.forEachIndexed { index, part ->
+                Row(Modifier.fillMaxWidth().clickable {
+                    if (selected == index) { expanded = false; selected = null } else selected = index
+                }.padding(vertical = 2.dp),verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Canvas(Modifier.size(9.dp)) { drawCircle(sectionColor(part.type)) }
+                    Text("${index+1} · ${part.type.name} · ${part.phrases*config.phraseBars} bars",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected == index || (selected == null && current == index))
+                            MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TextButton(onClick = { expanded = false; selected = null }) { Text("Hide legend") }
             }
+            TextButton(onClick = { expanded = false; selected = null }) { Text("Hide legend") }
         }
     }
 }
