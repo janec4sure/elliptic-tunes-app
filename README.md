@@ -48,7 +48,7 @@ Android release-mode outputs can be built with
 ./gradlew :androidApp:bundleRelease
 ```
 
-These outputs are unsigned until configured with a release keystore. GitHub preview APKs are release-mode builds signed with a debug key for sideloading. They cannot be used for Play Store distribution or upgraded to a differently signed build without uninstalling first.
+Local outputs are unsigned until configured with a release keystore. GitHub releases use the persistent Android release key stored in Actions secrets.
 
 The iOS release archive is built with Xcode using the generic iOS destination. The published archive is unsigned. Configure an Apple development team and provisioning profile, then archive and export in Xcode for device or App Store distribution.
 
@@ -59,7 +59,10 @@ provide starting configurations inspired by these sounds.
 
 ## Android releases
 
-Pushes to `main` publish a versioned GitHub release with a universal APK and checksum. Bump the version before each release.
-Automated previews use a temporary debug signing key for each build. Uninstall
-a differently signed preview before installing another. Production releases
-require a stable private signing key and should be distributed separately.
+Pushes to `main` publish a versioned GitHub release with a universal APK named
+`EllipticTunes-vVERSION.apk` and a checksum. Bump the version before each release.
+The workflow uses `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`
+with the `elliptic-release` alias. Keep a secure backup of the keystore and
+password. The local encrypted keystore is in the ignored `.signing` directory
+and its password is in macOS Keychain under `elliptic-tunes-android-signing`.
+Older APKs signed with temporary keys need one uninstall before switching.

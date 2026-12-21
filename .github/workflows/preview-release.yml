@@ -22,17 +22,27 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - run: ./gradlew :shared:testDebugUnitTest :androidApp:assembleRelease
-      - name: Sign preview APK
+      - name: Sign release APK
         shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
+          test -n "$KEYSTORE_BASE64"
+          test -n "$KEYSTORE_PASSWORD"
+          umask 077
           mkdir -p release
-          keytool -genkeypair -keystore "$RUNNER_TEMP/preview.jks" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          keystore="$RUNNER_TEMP/elliptic-release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          version=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' androidApp/build.gradle.kts)
+          test -n "$version"
           signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           input="androidApp/build/outputs/apk/release/androidApp-release-unsigned.apk"
-          output="release/EllipticTunes-release.apk"
-          "$signer" sign --ks "$RUNNER_TEMP/preview.jks" --ks-pass pass:android --key-pass pass:android --out "$output" "$input"
-          "$signer" verify "$output"
+          output="release/EllipticTunes-v$version.apk"
+          "$signer" sign --ks "$keystore" --ks-key-alias elliptic-release --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out "$output" "$input"
+          "$signer" verify --print-certs "$output"
+          rm -f "$keystore"
           (cd release && sha256sum *.apk > SHA256SUMS)
       - name: Publish release
         env:
@@ -42,5 +52,5 @@ jobs:
           test -n "$version"
           tag="v$version"
           gh release create "$tag" --target "$GITHUB_SHA" --title "Elliptic Tunes $tag" \
-            --notes "Universal Android release APK. Signed with a temporary debug key and cannot upgrade installations signed with another key. Production distribution requires your own signing key." \
+            --notes "Universal Android release APK, signed with the persistent Elliptic Tunes release key. Older builds signed with temporary keys require one uninstall before switching. Future releases can update in place." \
             release/*.apk release/SHA256SUMS
