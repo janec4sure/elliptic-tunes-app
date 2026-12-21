@@ -118,7 +118,16 @@ object FactoryPresets {
             swing = 0.22, variation = 0.45, restChance = 0.18,
             melody = Instrument(timbre = SynthTimbre.Pluck, gain = 0.48,
                 envelope = Envelope(0.005,0.18,0.25,0.18), effects = Effects(echo = 0.12, reverb = 0.15)))
-    ).mapValues { (_, config) -> config.copy(volume = 1.0) }
+     ).mapValues { (name, config) ->
+        val voiced = config.withDrumVoicing(config.drumGroove)
+        when (name) {
+            "Rock" -> voiced.copy(drumLevel = 0.9, drumTone = 0.55,
+                drumPartEffects = mapOf(Drum.Snare to Effects(reverb = 0.26, room = 0.5)))
+            "Pop" -> voiced.copy(drumPartEffects = mapOf(Drum.Snare to Effects(reverb = 0.12, room = 0.3)))
+            "R&B Soul" -> voiced.copy(drumTone = 0.36)
+            else -> voiced
+        }.copy(volume = 1.0)
+    }
 }
 class PlaybackController {
     private val visualEnabled = MutableStateFlow(false)

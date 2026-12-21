@@ -312,62 +312,78 @@ class CompositionEngine {
                     }
                 }
             }
-            if (c.drumGroove == DrumGroove.DeepHouse && c.drumLevel > 0) {
-                fun drum(kind: Drum, offset: Int, duration: Int, level: Double) {
-                    if (offset in 0 until barTicks) events += ScoreEvent(Voice.Harmony,60,at+offset,
-                        minOf(duration,barTicks-offset),level*c.drumLevel,kind)
-                }
-                var beat = 0
-                while (beat*QUARTER < barTicks) {
-                    val t = beat*QUARTER
-                    drum(Drum.Kick,t,QUARTER*3/4,1.0)
-                    if (beat%2 == 1) drum(Drum.Clap,t,QUARTER/2,0.7)
-                    val swing = (c.swing*QUARTER/2).toInt()
-                    drum(Drum.Hat,t+QUARTER/2+swing,QUARTER/3,0.48)
-                    drum(Drum.ClosedHat,t+QUARTER*3/4,QUARTER/8,if (beat%2 == 0) 0.16 else 0.25)
-                    beat++
-                }
+            // A deterministic per-hit variation keeps the pulse stable when other layers change.
+            fun humanLevel(kind: Drum, offset: Int, level: Double): Double {
+                var x = (c.seed.toLong() + globalBar*104729 + offset*31L + kind.ordinal*997L).toUInt()
+                x = (x xor (x shr 16))*0x45d9f3bu
+                x = (x xor (x shr 16))*0x45d9f3bu
+                x = x xor (x shr 16)
+                val variation = x.toDouble()/UInt.MAX_VALUE.toDouble()
+                return (level*(1.0-c.drumVariation*variation*0.24)*c.drumLevel).coerceIn(0.0,1.0)
             }
-            if (c.drumGroove == DrumGroove.ChillHop && c.drumLevel > 0) {
-                fun hit(kind: Drum, offset: Int, duration: Int, level: Double, swung: Boolean = false) {
-                    val shift = if (swung) (c.swing*QUARTER/2).toInt() else 0
-                    val t = offset+shift
-                    if (t !in 0 until barTicks) return
-                    val velocity = (level*(1.0-c.drumVariation*r.next()*0.35)*c.drumLevel).coerceIn(0.0,1.0)
-                    events += ScoreEvent(Voice.Harmony,60,at+t,minOf(duration,barTicks-t),velocity,kind)
-                }
-                val kicks = if (globalBar % 2 == 0L) listOf(0,1440,2400) else listOf(0,1920,3120)
-                kicks.forEach { hit(Drum.Kick,it,QUARTER*3/4,0.95,it%QUARTER != 0) }
-                for (beat in listOf(1,3)) hit(Drum.Snare,beat*QUARTER,QUARTER/2,0.72)
-                var eighth = 0
-                while (eighth*QUARTER/2 < barTicks) {
-                    if (eighth == 7 && globalBar%4 == 2L)
-                        hit(Drum.OpenHat,eighth*QUARTER/2,QUARTER/3,0.24,true)
-                    else hit(Drum.ClosedHat,eighth*QUARTER/2,QUARTER/6,if (eighth%2 == 0) 0.38 else 0.23,eighth%2 == 1)
-                    eighth++
-                }
-                if (barTicks > QUARTER*3 && globalBar%8 == 7L) {
-                    hit(Drum.Rim,QUARTER*13/4,QUARTER/8,0.42)
-                    hit(Drum.Snare,QUARTER*15/4,QUARTER/4,0.38)
-                } else if (barTicks > QUARTER*2 && r.next() < c.drumVariation*0.3) {
-                    hit(Drum.Rim,QUARTER*9/4,QUARTER/8,0.28)
-                }
+            fun drum(kind: Drum, offset: Int, duration: Int, level: Double) {
+                if (offset in 0 until barTicks) events += ScoreEvent(Voice.Harmony,60,at+offset,
+                    minOf(duration,barTicks-offset),humanLevel(kind,offset,level),kind)
             }
-            if (c.drumGroove in listOf(DrumGroove.Backbeat, DrumGroove.Latin) && c.drumLevel > 0) {
-                fun hit(kind: Drum, tick: Int, length: Int, level: Double) {
-                    if (tick in 0 until barTicks) events += ScoreEvent(Voice.Harmony,60,at+tick,
-                        minOf(length,barTicks-tick),level*c.drumLevel,kind)
+            if (c.drumGroove != DrumGroove.Off && c.drumLevel > 0 && barTicks != QUARTER*4) {
+                // Follow the meter's groups in odd meters, keeping every hit inside the bar.
+                var tick = 0
+                c.meter.groups.forEachIndexed { index, group ->
+                    drum(if (index%2 == 0) Drum.Kick else Drum.Rim,tick,QUARTER/2,0.8)
+                    tick += group*c.meter.unit
                 }
-                if (c.drumGroove == DrumGroove.Backbeat) {
-                    val kicks = if (globalBar%2 == 0L) listOf(0,1920) else listOf(0,1440,1920)
-                    kicks.forEach { hit(Drum.Kick,it,QUARTER*3/4,0.95) }
-                    listOf(960,2880).forEach { hit(Drum.Snare,it,QUARTER/2,0.8) }
-                    for (i in 0 until 8) hit(Drum.ClosedHat,i*QUARTER/2,QUARTER/5,if (i%2 == 0) 0.4 else 0.25)
-                } else {
-                    listOf(0,1440,2400).forEach { hit(Drum.Kick,it,QUARTER/2,0.8) }
-                    val clave = if (globalBar%2 == 0L) listOf(0,1440,2880) else listOf(960,1920)
-                    clave.forEach { hit(Drum.Rim,it,QUARTER/5,0.65) }
-                    for (i in 0 until 8) hit(Drum.ClosedHat,i*QUARTER/2,QUARTER/5,if (i%2 == 0) 0.3 else 0.18)
+                var t = 0
+                while (t < barTicks) {
+                    drum(Drum.ClosedHat,t,QUARTER/6,if (t%QUARTER == 0) 0.32 else 0.18)
+                    t += QUARTER/2
+                }
+            } else if (c.drumGroove != DrumGroove.Off && c.drumLevel > 0) {
+                when (c.drumGroove) {
+                    DrumGroove.DeepHouse -> {
+                        for (beat in 0 until 4) {
+                            val t = beat*QUARTER
+                            drum(Drum.Kick,t,QUARTER*3/4,1.0)
+                            if (beat%2 == 1) drum(Drum.Clap,t,QUARTER/2,0.78)
+                            val off = t+QUARTER/2+(c.swing*QUARTER/4).toInt()
+                            drum(Drum.OpenHat,off,QUARTER/3,0.48)
+                            if (globalBar%4 == 3L && beat == 3)
+                                drum(Drum.ClosedHat,t+QUARTER*3/4,QUARTER/8,0.2)
+                        }
+                    }
+                    DrumGroove.ChillHop -> {
+                        val kicks = if (globalBar%2 == 0L) listOf(0,1440,2400) else listOf(0,1920,3120)
+                        kicks.forEach { drum(Drum.Kick,it + if (it%QUARTER != 0) (c.swing*QUARTER/2).toInt() else 0,
+                            QUARTER*3/4,0.95) }
+                        for (beat in listOf(1,3)) drum(Drum.Snare,beat*QUARTER+(c.drumVariation*12).toInt(),QUARTER/2,0.78)
+                        for (eighth in 0 until 8) {
+                            val t = eighth*QUARTER/2 + if (eighth%2 == 1) (c.swing*QUARTER/2).toInt() else 0
+                            val open = eighth == 7 && globalBar%4 == 2L
+                            drum(if (open) Drum.OpenHat else Drum.ClosedHat,t,QUARTER/5,
+                                if (eighth%2 == 0) 0.38 else 0.22)
+                        }
+                        if (globalBar%8 == 7L) drum(Drum.Rim,QUARTER*13/4,QUARTER/8,0.4)
+                        else if (globalBar%4 == 2L) drum(Drum.Rim,QUARTER*9/4,QUARTER/8,0.25)
+                    }
+                    DrumGroove.Backbeat -> {
+                        val kicks = if (globalBar%2 == 0L) listOf(0,1920) else listOf(0,1440,1920)
+                        kicks.forEach { drum(Drum.Kick,it,QUARTER*3/4,0.95) }
+                        for (beat in listOf(1,3)) drum(Drum.Snare,beat*QUARTER,QUARTER/2,0.9)
+                        for (eighth in 0 until 8) {
+                            val open = globalBar%4 == 3L && eighth == 7
+                            drum(if (open) Drum.OpenHat else Drum.ClosedHat,eighth*QUARTER/2,QUARTER/5,
+                                if (eighth%2 == 0) 0.4 else 0.27)
+                        }
+                    }
+                    DrumGroove.Latin -> {
+                        // Alternating 3–2 son clave on rim, with a lighter syncopated bass drum.
+                        val threeSide = globalBar%2 == 0L
+                        val clave = if (threeSide) listOf(0,1440,2880) else listOf(960,1920)
+                        clave.forEach { drum(Drum.Rim,it,QUARTER/4,0.75) }
+                        listOf(0,1440,2400,3360).forEach { drum(Drum.Kick,it,QUARTER/2,0.65) }
+                        for (eighth in 0 until 8) drum(Drum.ClosedHat,eighth*QUARTER/2,QUARTER/5,
+                            if (eighth%2 == 0) 0.25 else 0.36)
+                    }
+                    DrumGroove.Off -> Unit
                 }
             }
             if (repeatPhrase) continue

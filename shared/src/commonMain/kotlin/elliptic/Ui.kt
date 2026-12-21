@@ -557,7 +557,7 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
         Toggle("Drums enabled", c.drumsEnabled) { change(c.copy(drumsEnabled = it)) }
         FieldLabel("Drum groove")
         Choices { DrumGroove.entries.forEach {
-            Choice(it.name,c.drumGroove == it) { controller.configure(c.copy(drumGroove = it)) }
+            Choice(it.name,c.drumGroove == it) { controller.configure(c.withDrumVoicing(it)) }
         } }
         if (c.drumGroove != DrumGroove.Off) {
             SliderSetting("Drum level",c.drumLevel,0f..1f) { controller.configure(c.copy(drumLevel = it)) }
@@ -576,7 +576,7 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                     }
                 }
             }
-            if (c.drumGroove == DrumGroove.ChillHop) {
+            if (c.drumGroove != DrumGroove.Off) {
                 SliderSetting("Drum variation",c.drumVariation,0f..1f) { controller.configure(c.copy(drumVariation = it)) }
             }
             SliderSetting("Drum reverb",c.drumEffects.reverb,0f..1f) {

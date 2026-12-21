@@ -77,6 +77,7 @@ private class Slot {
     var layer = Voice.Melody
     var noise = 1u
     var lastNoise = 0.0
+    var softNoise = 0.0
     var fadeRemaining = 0
     var fadeTotal = 0
     var x1 = 0.0
@@ -95,6 +96,7 @@ private class Slot {
 /** Render on a dedicated worker. All sample data is loaded before playback. */
 class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices: Int = 48) {
     private val slots = Array(voices) { Slot() }
+    private val noiseCoefficient = 1.0-exp(-2.0*PI*4200.0/rate)
     private val buses = Array(Voice.entries.size) { LayerEffects(rate) }
     private val drumBus = LayerEffects(rate)
     private val drumPartBuses = arrayOfNulls<LayerEffects>(Drum.entries.size)
@@ -177,6 +179,7 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         if (e.drum == null) setEffects(e.layer,i.effects)
         s.noise = (e.frame.toUInt() xor 0x9e3779b9u) or 1u
         s.lastNoise = 0.0
+        s.softNoise = 0.0
         val pitch = (e.pitch + i.octave*12).toDouble()
         s.step = (midiFrequency(pitch)/rate).coerceAtMost(0.45)
         s.sample = i.sample?.let { name ->
@@ -209,8 +212,10 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         x = x xor (x shl 13); x = x xor (x shr 17); x = x xor (x shl 5)
         s.noise = x
         val raw = x.toDouble()/4294967296.0*2-1
-        val bright = (raw-s.lastNoise)*0.65
-        s.lastNoise = raw
+        // Band-limit the noise before shaping it so hats and claps retain a softer top end.
+        s.softNoise += noiseCoefficient*(raw-s.softNoise)
+        val bright = (s.softNoise-s.lastNoise)*0.9
+        s.lastNoise = s.softNoise
         val shape = when (drum) {
             Drum.Clap -> {
                 val burst = if (t < 0.035) exp(-(t % 0.012)/0.004) else 0.0
@@ -224,6 +229,7 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
             Drum.Kick -> 0.0
         }
         val body = when (drum) {
+            Drum.Clap -> sin(2*PI*220*t)*exp(-t/0.022)*0.16
             Drum.Snare -> sin(2*PI*185*t)*exp(-t/0.035)*0.55
             Drum.Rim -> (sin(2*PI*820*t)+0.5*sin(2*PI*1320*t))*0.5*exp(-t/0.012)
             else -> 0.0

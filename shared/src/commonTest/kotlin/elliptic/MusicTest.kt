@@ -99,7 +99,7 @@ class MusicTest {
         val firstBar = segment.events.filter { it.start < c.meter.ticks }
         assertEquals(listOf(0L,960L,1920L,2880L),firstBar.filter { it.drum == Drum.Kick }.map { it.start })
         assertEquals(listOf(960L,2880L),firstBar.filter { it.drum == Drum.Clap }.map { it.start })
-        assertEquals(4,firstBar.count { it.drum == Drum.Hat })
+        assertEquals(4,firstBar.count { it.drum == Drum.OpenHat })
         assertEquals(4,firstBar.count { it.voice == Voice.Bass })
         assertTrue(firstBar.any { it.voice == Voice.Harmony && it.drum == null })
         val silent = engine.generate(c.copy(drumGroove = DrumGroove.Off),engine.initial(c.seed))
@@ -124,7 +124,8 @@ class MusicTest {
         assertEquals(listOf(50,53,57,60,64),preset.copy(chordQuality = ChordQuality.Minor9).chord(0,3))
         assertEquals(listOf(50,54,57,60,64),preset.copy(chordQuality = ChordQuality.Dominant9).chord(0,3))
         val bar = first.events.filter { it.start < preset.meter.ticks }
-        assertEquals(listOf(960L,2880L),bar.filter { it.drum == Drum.Snare }.map { it.start })
+        assertEquals(listOf(960L,2880L).map { it+(preset.drumVariation*12).toInt() },
+            bar.filter { it.drum == Drum.Snare }.map { it.start })
         assertTrue(bar.count { it.drum == Drum.ClosedHat } >= 7)
         assertTrue(bar.count { it.voice == Voice.Bass } >= 2)
         var state = first.next
