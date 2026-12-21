@@ -255,11 +255,7 @@ private enum class Glyph { Play, Pause, Stop, Next, More, Music, Shuffle, Volume
             Column(Modifier.fillMaxSize().safeContentPadding()) {
                 val availableUpdate = updateStatus.available
                 if (availableUpdate != null && availableUpdate != dismissedUpdate) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Update $availableUpdate available",Modifier.weight(1f),style = MaterialTheme.typography.labelLarge)
-                        TextButton(onClick = { updatesDialog = true }) { Text("Details") }
-                        TextButton(onClick = { dismissedUpdate = availableUpdate }) { Text("Dismiss") }
-                    }
+                    UpdateNotice(availableUpdate, { updatesDialog = true }, { dismissedUpdate = availableUpdate })
                 }
                 TabRow(selectedTabIndex = page) {
                     listOf("Player", "Playlist", "Playground").forEachIndexed { i, title ->
@@ -1101,6 +1097,61 @@ private fun evolutionDistance(key: EvolutionKey, base: GenerationConfig, live: G
     return (kotlin.math.abs(b-a)/scale).coerceIn(0.0,1.0)
 }
 
+@Composable private fun PixelFlipGrid(pixels: List<List<Color>>, modifier: Modifier = Modifier,
+    animateOnAppear: Boolean = false) {
+    val initial = remember {
+        if (animateOnAppear) pixels.map { column -> column.map { AppColors.evolutionOff } } else pixels
+    }
+    var oldPixels by remember { mutableStateOf(initial) }
+    var targetPixels by remember { mutableStateOf(initial) }
+    val flip = remember { Animatable(1f) }
+    LaunchedEffect(pixels) {
+        if (pixels != targetPixels) {
+            oldPixels = targetPixels
+            targetPixels = pixels
+            flip.snapTo(0f)
+            flip.animateTo(1f,tween(420))
+        }
+    }
+    Canvas(modifier) {
+        val columns = targetPixels.size
+        val rows = targetPixels.firstOrNull()?.size ?: 0
+        if (columns == 0 || rows == 0) return@Canvas
+        val gap = 2.dp.toPx()
+        val w = ((size.width-gap*(columns-1))/columns).coerceAtLeast(0f)
+        val h = ((size.height-gap*(rows-1))/rows).coerceAtLeast(0f)
+        targetPixels.forEachIndexed { x, column -> column.forEachIndexed { y, color ->
+            val old = oldPixels.getOrNull(x)?.getOrNull(y) ?: color
+            val progress = flip.value
+            val scale = if (old == color) 1f else kotlin.math.abs(2f*progress-1f)
+            val shown = if (progress < 0.5f && old != color) old else color
+            val left = x*(w+gap)
+            drawRect(shown,Offset(left+w*(1f-scale)/2,y*(h+gap)),Size(w*scale,h))
+        } }
+    }
+}
+
+@Composable private fun UpdateNotice(version: String, details: () -> Unit, dismiss: () -> Unit) {
+    val pixels = remember {
+        listOf(
+            listOf(AppColors.primary, AppColors.evolutionSmall, AppColors.evolutionMedium),
+            listOf(AppColors.harmony, AppColors.primary, AppColors.evolutionLarge),
+            listOf(AppColors.secondary, AppColors.harmony, AppColors.primary),
+            listOf(AppColors.evolutionLarge, AppColors.secondary, AppColors.harmony)
+        )
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
+        .clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.primaryContainer)
+        .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        PixelFlipGrid(pixels, Modifier.size(32.dp, 24.dp), animateOnAppear = true)
+        Text("Update $version available",Modifier.weight(1f),style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onPrimaryContainer)
+        TextButton(onClick = details) { Text("Details") }
+        TextButton(onClick = dismiss) { Text("Dismiss") }
+    }
+}
+
 @Composable private fun EvolutionIndicator(state: PlayerState, live: GenerationConfig, open: ()->Unit) {
     val settings = state.config.evolution
     val base = state.config
@@ -1125,35 +1176,11 @@ private fun evolutionDistance(key: EvolutionKey, base: GenerationConfig, live: G
             color
         }
     }
-    var oldPixels by remember { mutableStateOf(pixels) }
-    var targetPixels by remember { mutableStateOf(pixels) }
-    val flip = remember { Animatable(1f) }
-    LaunchedEffect(pixels) {
-        if (pixels != targetPixels) {
-            oldPixels = targetPixels
-            targetPixels = pixels
-            flip.snapTo(0f)
-            flip.animateTo(1f,tween(420))
-        }
-    }
     Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = open)
         .semantics { contentDescription = "Evolution status. Open Evolution controls" }
         .padding(vertical = 6.dp),verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Canvas(Modifier.width(76.dp).height(32.dp)) {
-            val gap = 2.dp.toPx()
-            val w = (size.width-gap*(pixels.size-1))/pixels.size
-            val h = (size.height-gap*2)/3
-            targetPixels.forEachIndexed { x, column -> column.forEachIndexed { y, color ->
-                val left = x*(w+gap)
-                val top = y*(h+gap)
-                val old = oldPixels[x][y]
-                val progress = flip.value
-                val scale = if (old == color) 1f else kotlin.math.abs(2f*progress-1f)
-                val shown = if (progress < 0.5f && old != color) old else color
-                drawRect(shown,Offset(left+w*(1f-scale)/2,top),Size(w*scale,h))
-            } }
-        }
+        PixelFlipGrid(pixels, Modifier.width(76.dp).height(32.dp))
         Column(Modifier.weight(1f)) {
             Text("Evolution ›",style = MaterialTheme.typography.labelLarge)
             Text(if (!settings.enabled || settings.amount <= 0) "Off" else state.scene?.name ?: "Ready",
