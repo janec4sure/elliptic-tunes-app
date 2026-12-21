@@ -198,7 +198,7 @@ object FactoryPresets {
     }.let { presets ->
         val featured = listOf("Liquid DnB","Deep House","Japanese Chill Hop")
         (featured.associateWith { presets.getValue(it) } + presets).mapValues { (name, config) ->
-            if (name == "Liquid DnB") liquidTracks(config) else config.migrateTrackMix()
+            if (name == "Liquid DnB") liquidTracks(config) else config.expandFactoryTracks(name)
         }
     }
 }

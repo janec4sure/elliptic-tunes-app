@@ -14,7 +14,7 @@ class TracksTest {
             if (name == "Liquid DnB") continue // This preset intentionally has a new arrangement.
             val base = preset.copy(tracks = null)
             val original = engine.generate(base,engine.initial(base.seed))
-            val migrated = base.copy(tracks = base.resolvedTracks())
+            val migrated = base.migrateTrackMix()
             val result = engine.generate(migrated,engine.initial(base.seed))
             val expected = original.events.filter { if (it.drum != null) base.drumsEnabled else it.voice in base.enabledLayers }
             assertEquals(expected.sortedWith(compareBy<ScoreEvent> { it.start }.thenBy { it.pitch }.thenBy { it.voice.ordinal }),

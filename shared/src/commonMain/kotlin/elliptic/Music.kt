@@ -317,7 +317,10 @@ class CompositionEngine {
                 else raw
             events[track.id] = shaped.map { it.copy(trackId = track.id, pitch = (it.pitch+track.transpose).coerceIn(0,127)) }
         }
-        val result = tracks.filter { it.participates(section,c.arrangement.enabled) }.flatMap { t ->
+        val result = tracks.filter {
+            it.participates(section,c.arrangement.enabled) &&
+                !(it.legacy && it.role == TrackRole.Drums && (!c.drumsEnabled || c.drumGroove == DrumGroove.Off))
+        }.flatMap { t ->
             // Follow one source only. Cycles cannot recurse and muted sources still supply notes.
             val source = t.follows?.let { events[it] }
             if (source != null) source.map { it.copy(trackId = t.id, voice = t.role.voice(),
