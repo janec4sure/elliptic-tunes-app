@@ -2,6 +2,10 @@
 
 An offline-first generative instrumental player and live music theory playground for Android and iOS. Built with Kotlin Multiplatform and Compose Multiplatform.
 
+## Current development phase
+
+Development and device testing currently target Android only. GitHub Actions runs Android builds and shared tests on Linux. iOS simulator tests and builds are disabled in CI until a later iOS testing phase. The iOS source and manual build instructions remain available.
+
 ## Features
 
 - Continuous seeded composition with selectable keys, scales, chord progressions, meter, rhythm, melody contours and phrase structure.
@@ -39,7 +43,7 @@ The bundled piano, marimba and bowed psaltery recordings come from the CC0 [Vers
 
 ## Verification
 
-CI runs shared tests, builds the Android app and compiles the iOS simulator app. Device testing should additionally cover audio focus, interruptions, headphone removal, lock-screen controls and extended listening.
+CI runs shared tests and builds the Android app. Android device testing should additionally cover audio focus, interruptions, headphone removal, lock-screen controls and extended listening. iOS verification will resume in the iOS testing phase.
 
 ## Release builds
 
@@ -52,7 +56,7 @@ Android release-mode outputs can be built with
 
 Local outputs are unsigned until configured with a release keystore. GitHub releases use the persistent Android release key stored in Actions secrets.
 
-The iOS release archive is built with Xcode using the generic iOS destination. The published archive is unsigned. Configure an Apple development team and provisioning profile, then archive and export in Xcode for device or App Store distribution.
+For a future iOS release, use Xcode with the generic iOS destination. Configure an Apple development team and provisioning profile, then archive and export in Xcode for device or App Store distribution. CI currently publishes Android releases only.
 
 Additional sampled GM patches include electric piano, koto, shamisen, shakuhachi,
 taiko, cello, flute, harp and vibraphone. See [CREDITS.md](CREDITS.md) for attribution.
