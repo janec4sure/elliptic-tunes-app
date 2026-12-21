@@ -1,0 +1,25 @@
+package elliptic
+
+import java.io.File
+import kotlin.math.abs
+import kotlin.test.*
+
+class SampleBankTest {
+    @Test fun everyBundledPatchProducesSignal() {
+        val relative = "src/commonMain/composeResources/files/samples"
+        val dir = listOf(File(relative), File("shared/$relative")).first { it.isDirectory }
+        for (patch in InstrumentCatalog.patches) {
+            val samples = patch.roots.map { (label, root) ->
+                decodeWave(File(dir,"${patch.id}-$label.wav").readBytes(),root)
+            }
+            val normalized = normalizeSamples(samples)
+            assertTrue(normalized.any { sample -> sample.pcm.any { abs(it) > 0.5f } }, patch.id)
+            val renderer = PcmRenderer(44100,mapOf(patch.id to normalized))
+            renderer.enqueue(listOf(RenderEvent(0,22050,60,0.8,InstrumentCatalog.instrument(patch,Instrument()))))
+            val buffer = FloatArray(32768)
+            renderer.render(buffer)
+            assertTrue(buffer.any { abs(it) > 0.005f }, "Silent patch: ${patch.id}")
+            assertTrue(buffer.all { it.isFinite() && abs(it) <= 1f }, patch.id)
+        }
+    }
+}

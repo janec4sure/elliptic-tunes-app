@@ -10,15 +10,25 @@ typealias SampleBank = Map<String, List<Sample>>
 
 @OptIn(ExperimentalResourceApi::class)
 suspend fun loadSamples(): SampleBank {
-    val files = mapOf("piano" to listOf("C3" to 48, "C4" to 60, "C5" to 72),
-        "marimba" to listOf("F3" to 53, "C4" to 60, "B4" to 71),
-        "psaltery" to listOf("As3" to 58, "C4" to 60, "C5" to 72))
-    return files.mapValues { (name, notes) -> notes.map { (label, root) ->
-        val sample = decodeWave(Res.readBytes("files/samples/$name-$label.wav"), root)
-        if (name == "psaltery") sample.copy(loopStart = (sample.rate*0.8).toInt(), loopEnd = (sample.rate*2.2).toInt())
-        else sample
-    } }
+    return InstrumentCatalog.patches.associate { patch ->
+        val samples = patch.roots.map { (label, root) ->
+            val sample = decodeWave(Res.readBytes("files/samples/${patch.id}-$label.wav"), root)
+            if (patch.sustained && sample.pcm.size > sample.rate) {
+                sample.copy(loopStart = (sample.rate*0.35).toInt(), loopEnd = (sample.pcm.size*0.8).toInt())
+            } else sample
+        }
+        patch.id to normalizeSamples(samples)
+    }
 }
+
+/** Match patch levels while retaining the relative dynamics between its notes. */
+fun normalizeSamples(samples: List<Sample>): List<Sample> {
+    val peak = samples.maxOfOrNull { s -> s.pcm.maxOfOrNull { abs(it).toDouble() } ?: 0.0 } ?: 0.0
+    if (peak < 0.00001) return samples
+    val gain = (0.72/peak).coerceAtMost(80.0).toFloat()
+    return samples.map { s -> s.copy(pcm = FloatArray(s.pcm.size) { s.pcm[it]*gain }) }
+}
+
 fun decodeWave(bytes: ByteArray, root: Int): Sample {
     fun u(i: Int) = bytes[i].toInt() and 255
     fun short(i: Int) = u(i) or (u(i+1) shl 8)
@@ -118,7 +128,9 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         s.phase = 0.0; s.samplePos = 0.0; s.inst = i; s.velocity = e.velocity
         val pitch = (e.pitch + i.octave*12).toDouble()
         s.step = (midiFrequency(pitch)/rate).coerceAtMost(0.45)
-        s.sample = i.sample?.let { name -> samples[name]?.minByOrNull { abs(it.root-pitch) } }
+        s.sample = i.sample?.let { name ->
+            requireNotNull(samples[name]?.minByOrNull { abs(it.root-pitch) }) { "Missing sample patch: $name" }
+        }
         s.sampleStep = s.sample?.let { it.rate.toDouble()/rate * 2.0.pow((pitch-it.root)/12.0) } ?: 1.0
         s.x1 = 0.0; s.x2 = 0.0; s.y1 = 0.0; s.y2 = 0.0
         val omega = 2.0*PI*i.cutoff.coerceAtMost(rate*0.45)/rate

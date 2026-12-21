@@ -2,7 +2,6 @@ package elliptic
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -12,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
@@ -28,12 +28,20 @@ private fun degreeName(c: GenerationConfig, d: Int): String {
         third == 3 -> name.lowercase()
         else -> name }
 }
-private fun number(v: Double) = ((v*100).roundToInt()/100.0).toString()
-@Composable private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(selected = selected, onClick = onClick, label = { Text(label) })
+private fun number(v: Double): String {
+    val rounded = (v*100).roundToInt()/100.0
+    return if (rounded == rounded.toInt().toDouble()) rounded.toInt().toString() else rounded.toString()
 }
-@Composable private fun Choices(content: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
+@Composable private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(selected = selected, onClick = onClick, label = { Text(label) },
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer))
+}
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun Choices(content: @Composable () -> Unit) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
 }
 @Composable private fun SliderSetting(label: String, value: Double, range: ClosedFloatingPointRange<Float>,
                                       onChange: (Double)->Unit) {
@@ -47,7 +55,48 @@ private fun number(v: Double) = ((v*100).roundToInt()/100.0).toString()
         Text(label); Switch(value, onChange)
     }
 }
+@Composable private fun FieldLabel(text: String) {
+    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+}
+@Composable private fun AdvancedControls(label: String = "advanced controls", content: @Composable () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    HorizontalDivider()
+    TextButton(onClick = { expanded = !expanded }) {
+        Text(if (expanded) "Hide $label ▴" else "Show $label ▾")
+    }
+    if (expanded) content()
+}
 @Composable private fun Heading(text: String) { Text(text, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary) }
+
+private data class EditorSection(val title: String, val description: String, val symbol: String)
+private val editors = listOf(
+    EditorSection("Harmony", "Key, scale, chords and progressions", "♬"),
+    EditorSection("Rhythm", "Tempo, meter, note lengths and swing", "◷"),
+    EditorSection("Melody", "Contour, range, leaps and resolution", "♫"),
+    EditorSection("Structure", "Cells, motifs, phrases and seed", "▤"),
+    EditorSection("Instruments", "Sounds, layers, envelopes and filters", "≋")
+)
+
+private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"), "$1 $2")
+
+@Composable private fun SectionCard(section: EditorSection, onOpen: () -> Unit) {
+    Card(onClick = onOpen, modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer) {
+                Text(section.symbol, Modifier.padding(10.dp), style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(section.title, style = MaterialTheme.typography.titleMedium)
+                Text(section.description, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text("›", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun TunesApp() {
@@ -55,170 +104,103 @@ private fun number(v: Double) = ((v*100).roundToInt()/100.0).toString()
     val state by controller.state.collectAsState()
     val custom by controller.presets.collectAsState()
     var page by remember { mutableStateOf(0) }
+    var section by remember { mutableStateOf<Int?>(null) }
     var presetName by remember { mutableStateOf("Ambient") }
-    var section by remember { mutableStateOf(0) }
     var saveDialog by remember { mutableStateOf(false) }
     var renameDialog by remember { mutableStateOf(false) }
+    var creditsDialog by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
-    var advanced by remember { mutableStateOf(false) }
     val c = state.config
+    val displayConfig = if (state.status == PlayStatus.Stopped || state.status == PlayStatus.Error) c else state.activeConfig
+    PlatformBackHandler(page == 1) {
+        if (section != null) section = null else page = 0
+    }
     MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF9CCBFF), secondary = Color(0xFFB5C9D9))) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeContentPadding()) {
-                Text("Elliptic Tunes", Modifier.padding(16.dp), style = MaterialTheme.typography.headlineMedium)
+                Text("Elliptic Tunes", Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    style = MaterialTheme.typography.titleLarge)
                 TabRow(selectedTabIndex = page) {
-                    listOf("Ambient Player","Theory Playground").forEachIndexed { i, title ->
-                        Tab(selected = page == i, onClick = { page = i }, text = { Text(title) })
+                    listOf("Ambient Player", "Theory Playground").forEachIndexed { i, title ->
+                        Tab(selected = page == i, onClick = { page = i; section = null }, text = { Text(title) })
                     }
                 }
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Heading(if (page == 0) "Now playing" else "Live controls")
-                    Text("${NOTE_NAMES[state.activeConfig.tonic]} · ${state.activeConfig.scale.name} · " +
-                        "${degreeName(state.activeConfig,state.degree)} · bar ${state.bar+1}",
-                        style = MaterialTheme.typography.titleMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { if (state.status == PlayStatus.Playing) controller.pause() else controller.play() },
-                            enabled = state.status != PlayStatus.Loading) {
-                            Text(when(state.status) { PlayStatus.Playing -> "Pause"; PlayStatus.Paused -> "Resume"; PlayStatus.Loading -> "Loading…"; else -> "Play" })
-                        }
-                        OutlinedButton(onClick = { controller.stop() }) { Text("Stop") }
+                val selected = section
+                if (page == 1 && selected != null) {
+                    TextButton(onClick = { section = null }, modifier = Modifier.padding(start = 8.dp)) {
+                        Text("‹  All playground controls")
                     }
-                    state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    SliderSetting("Master volume", c.volume, 0f..1f) { controller.configure(c.copy(volume = it)) }
-                    Heading("Presets")
-                    Choices {
-                        (FactoryPresets.all.keys + custom.keys).forEach { p ->
-                            Choice(p, presetName == p) { presetName = p; controller.preset(p) }
-                        }
-                    }
-                    if (state.status != PlayStatus.Stopped && c.copy(volume = state.activeConfig.volume) != state.activeConfig)
-                        Text("Changes are queued for the next generated phrase.", color = MaterialTheme.colorScheme.secondary)
-                    if (page == 0) {
-                        Text("Continuous instrumental playback. Open the playground to shape the music live.")
-                        Button(onClick = { page = 1 }) { Text("Open playground") }
-                    } else {
-                        Choices {
-                            listOf("Harmony","Rhythm","Melody","Structure","Instruments").forEachIndexed { i, s ->
-                                Choice(s,section == i) { section = i }
+                }
+                key(page, selected) {
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (page == 0) {
+                            Heading("Ambient Player")
+                            Text("Continuous instrumental music", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Heading("Presets")
+                            Choices {
+                                (FactoryPresets.all.keys + custom.keys).forEach { p ->
+                                    Choice(p, presetName == p) { presetName = p; controller.preset(p) }
+                                }
                             }
-                        }
-                        when(section) {
-                            0 -> {
-                                Heading("Tonality")
-                                Choices { NOTE_NAMES.forEachIndexed { i, s -> Choice(s,c.tonic == i) { controller.configure(c.copy(tonic = i)) } } }
-                                Choices { Scale.entries.forEach { Choice(it.name,c.scale == it) { controller.configure(c.copy(scale = it, progression = listOf(0))) } } }
-                                Heading("Progression")
-                                Text(c.progression.joinToString(" – ") { degreeName(c,it) })
-                                Choices {
-                                    c.scale.intervals.indices.forEach { d ->
-                                        Choice("+${degreeName(c,d)}",false) { controller.configure(c.copy(progression = c.progression + d)) }
-                                    }
-                                }
-                                OutlinedButton(onClick = { controller.configure(c.copy(progression = c.progression.dropLast(1))) }) { Text("Remove last chord") }
-                                Toggle("Fixed chord",c.fixedChord) { controller.configure(c.copy(fixedChord = it)) }
-                                Toggle("Generate progression",c.randomHarmony) { controller.configure(c.copy(randomHarmony = it)) }
-                                Toggle("Smooth voice leading",c.smoothVoicing) { controller.configure(c.copy(smoothVoicing = it)) }
-                                Choices {
-                                    listOf(3,4).forEach { Choice("$it notes",c.chordSize == it) { controller.configure(c.copy(chordSize = it)) } }
-                                }
-                                Choices { ChordQuality.entries.forEach { Choice(it.name,c.chordQuality == it) { controller.configure(c.copy(chordQuality = it)) } } }
-                                SliderSetting("Harmonic tension",c.harmonicTension,0f..1f) { controller.configure(c.copy(harmonicTension = it)) }
-                                SliderSetting("Bars per chord",c.chordBars.toDouble(),1f..8f) { controller.configure(c.copy(chordBars = it.roundToInt())) }
-                                Choices { BassPattern.entries.forEach { Choice("Bass: ${it.name}",c.bassPattern == it) { controller.configure(c.copy(bassPattern = it)) } } }
-                                Choices { ArpPattern.entries.forEach { Choice("Arp: ${it.name}",c.arpPattern == it) { controller.configure(c.copy(arpPattern = it)) } } }
-                                Choices { Texture.entries.forEach { Choice(it.name,c.texture == it) { controller.configure(c.copy(texture = it)) } } }
-                                SliderSetting("Arpeggio step (ticks)",c.arpUnit.toDouble(),240f..1920f) {
-                                    val ticks = listOf(240,320,480,640,960,1920).minBy { n -> kotlin.math.abs(n-it) }
-                                    controller.configure(c.copy(arpUnit = ticks))
-                                }
-                                SliderSetting("Bass step (ticks)",c.bassUnit.toDouble(),480f..3840f) {
-                                    val ticks = listOf(480,960,1920,3840).minBy { n -> kotlin.math.abs(n-it) }
-                                    controller.configure(c.copy(bassUnit = ticks))
-                                }
-                                if (state.chords.isNotEmpty()) Text("Current phrase  " + state.chords.joinToString(" – ") { degreeName(state.activeConfig,it) })
+                            SliderSetting("Master volume", c.volume, 0f..1f) { controller.configure(c.copy(volume = it)) }
+                            Button(onClick = { page = 1; section = null }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Open Theory Playground")
                             }
-                            1 -> {
-                                Heading("Meter and rhythm")
-                                SliderSetting("BPM",c.bpm.toDouble(),40f..240f) { controller.configure(c.copy(bpm = it.roundToInt())) }
-                                Choices { meters.forEach { m -> Choice("${m.numerator}/${m.denominator}",c.meter == m) { controller.configure(c.copy(meter = m)) } } }
-                                if (c.meter.numerator == 7 || c.meter.numerator == 5) {
-                                    Text("Beat grouping")
-                                    val n = c.meter.numerator
-                                    Choices {
-                                        for (first in 2 until n) {
-                                            val groups = listOf(first,n-first)
-                                            Choice(groups.joinToString("+"),c.meter.groups == groups) {
-                                                controller.configure(c.copy(meter = c.meter.copy(groups = groups)))
-                                            }
-                                        }
-                                        if (n == 7) Choice("2+2+3",c.meter.groups == listOf(2,2,3)) {
-                                            controller.configure(c.copy(meter = c.meter.copy(groups = listOf(2,2,3))))
-                                        }
-                                    }
-                                }
-                                Text("Note lengths")
-                                val lengths = listOf("Whole" to 3840,"Half" to 1920,"Quarter" to 960,"Eighth" to 480,"16th" to 240,
-                                    "Dotted quarter" to 1440,"Dotted eighth" to 720,"Quarter triplet" to 640,"Eighth triplet" to 320)
-                                Choices { lengths.forEach { (label,t) ->
-                                    Choice(label,c.durations.any { it.ticks == t }) {
-                                        val next = if (c.durations.any { it.ticks == t }) c.durations.filter { it.ticks != t } else c.durations + WeightedDuration(t)
-                                        if (next.isNotEmpty()) controller.configure(c.copy(durations = next))
-                                    }
-                                } }
-                                if (c.durations.size > 1) c.durations.forEachIndexed { index, d ->
-                                    SliderSetting("Length ${d.ticks} ticks weight",d.weight,0.1f..5f) { weight ->
-                                        controller.configure(c.copy(durations = c.durations.mapIndexed { n, x -> if (n == index) x.copy(weight = weight) else x }))
-                                    }
-                                }
-                                SliderSetting("Rest probability",c.restChance,0f..1f) { controller.configure(c.copy(restChance = it)) }
-                                SliderSetting("Syncopation",c.syncopation,0f..1f) { controller.configure(c.copy(syncopation = it)) }
-                                SliderSetting("Swing",c.swing,0f..0.45f) { controller.configure(c.copy(swing = it)) }
-                                SliderSetting("Gate",c.gate,0.1f..1f) { controller.configure(c.copy(gate = it)) }
-                            }
-                            2 -> {
-                                Heading("Melody")
-                                Choices { Contour.entries.forEach { Choice(it.name,c.contour == it) { controller.configure(c.copy(contour = it)) } } }
-                                SliderSetting("Lowest octave",c.lowOctave.toDouble(),1f..6f) { controller.configure(c.copy(lowOctave = it.roundToInt())) }
-                                SliderSetting("Highest octave",c.highOctave.toDouble(),1f..7f) { controller.configure(c.copy(highOctave = it.roundToInt())) }
-                                SliderSetting("Maximum leap (semitones)",c.maxLeap.toDouble(),1f..12f) { controller.configure(c.copy(maxLeap = it.roundToInt())) }
-                                SliderSetting("Step preference",c.stepWeight,0f..1f) { controller.configure(c.copy(stepWeight = it)) }
-                                SliderSetting("Chord tone preference",c.chordWeight,0f..1f) { controller.configure(c.copy(chordWeight = it)) }
-                                SliderSetting("Variation",c.variation,0f..1f) { controller.configure(c.copy(variation = it)) }
-                                SliderSetting("Resolution",c.resolution,0f..1f) { controller.configure(c.copy(resolution = it)) }
-                                Toggle("Chromatic passing tones",c.chromatic) { controller.configure(c.copy(chromatic = it)) }
-                            }
-                            3 -> {
-                                Heading("Structure")
-                                SliderSetting("Motif bars",c.motifBars.toDouble(),1f..8f) { controller.configure(c.copy(motifBars = it.roundToInt())) }
-                                SliderSetting("Phrase bars",c.phraseBars.toDouble(),1f..8f) { controller.configure(c.copy(phraseBars = it.roundToInt())) }
-                                SliderSetting("Phrases per period",c.periodPhrases.toDouble(),1f..4f) { controller.configure(c.copy(periodPhrases = it.roundToInt())) }
-                                SliderSetting("Cell length (quarter notes)",c.cellBeats.toDouble(),1f..4f) { controller.configure(c.copy(cellBeats = it.roundToInt())) }
-                                Choices { PhraseRelation.entries.forEach { Choice(it.name,c.relation == it) { controller.configure(c.copy(relation = it)) } } }
-                                Choices { Development.entries.forEach { Choice(it.name,c.development == it) { controller.configure(c.copy(development = it)) } } }
-                                Text("Seed ${c.seed}")
-                                OutlinedButton(onClick = { controller.regenerate() }) { Text("New seed") }
-                            }
-                            4 -> InstrumentEditor(c) { controller.configure(it) }
-                        }
-                        if (state.preview.isNotEmpty()) {
-                            Heading("Melody preview")
-                            PianoRoll(state.preview)
-                        }
-                        Toggle("Show preset tools",advanced) { advanced = it }
-                        if (advanced) {
-                            Button(onClick = { name = ""; saveDialog = true }) { Text("Save custom preset") }
+                            Heading("Preset library")
+                            OutlinedButton(onClick = { name = ""; saveDialog = true }) { Text("Save current as preset") }
                             OutlinedButton(onClick = { controller.preset(presetName) }) { Text("Reset to selected preset") }
+                            TextButton(onClick = { creditsDialog = true }) { Text("Sound credits") }
                             if (presetName in custom) {
                                 OutlinedButton(onClick = { name = presetName; renameDialog = true }) { Text("Rename selected preset") }
                                 OutlinedButton(onClick = { controller.deletePreset(presetName); presetName = "Ambient" }) { Text("Delete selected preset") }
                             }
+                        } else if (selected == null) {
+                            Heading("Theory Playground")
+                            Text("Choose a section to edit the music while it plays.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            editors.forEachIndexed { index, item -> SectionCard(item) { section = index } }
+                        } else {
+                            Heading(editors[selected].title)
+                            Text(editors[selected].description, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            PlaygroundEditor(selected, c, state, controller)
+                            if (selected == 2 && state.preview.isNotEmpty()) {
+                                Heading("Melody preview")
+                                PianoRoll(state.preview)
+                            }
+                        }
+                        if (state.status != PlayStatus.Stopped && c.copy(volume = state.activeConfig.volume, bpm = state.activeConfig.bpm) != state.activeConfig) {
+                            Text("Music changes apply at the next generated phrase.", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.secondary)
                         }
                     }
                 }
+                HorizontalDivider()
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(when(state.status) {
+                            PlayStatus.Playing -> "Playing"
+                            PlayStatus.Paused -> "Paused"
+                            PlayStatus.Loading -> "Loading"
+                            else -> "Ready to play"
+                        }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text("${NOTE_NAMES[displayConfig.tonic]} · ${scaleLabel(displayConfig.scale)} · bar ${state.bar+1}",
+                            style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                    }
+                    Button(onClick = { if (state.status == PlayStatus.Playing) controller.pause() else controller.play() },
+                        enabled = state.status != PlayStatus.Loading) {
+                        Text(when(state.status) { PlayStatus.Playing -> "Pause"; PlayStatus.Paused -> "Resume"; PlayStatus.Loading -> "Loading"; else -> "Play" })
+                    }
+                    if (state.status == PlayStatus.Playing || state.status == PlayStatus.Paused) {
+                        TextButton(onClick = { controller.stop() }) { Text("Stop") }
+                    }
+                }
+                state.error?.let { Text(it, Modifier.padding(8.dp), color = MaterialTheme.colorScheme.error) }
             }
         }
-        if (renameDialog) AlertDialog(onDismissRequest = { renameDialog = false }, title = { Text("Rename preset") },
+                if (renameDialog) AlertDialog(onDismissRequest = { renameDialog = false }, title = { Text("Rename preset") },
             text = { TextField(name,{ name = it },label = { Text("New name") }) },
             confirmButton = { TextButton(onClick = {
                 val n = name.trim()
@@ -227,11 +209,147 @@ private fun number(v: Double) = ((v*100).roundToInt()/100.0).toString()
                 }
             }) { Text("Rename") } },
             dismissButton = { TextButton(onClick = { renameDialog = false }) { Text("Cancel") } })
+        if (creditsDialog) {
+            val links = LocalUriHandler.current
+            AlertDialog(onDismissRequest = { creditsDialog = false }, title = { Text("Sound credits") },
+                text = {
+                    Column {
+                        Text("Piano, marimba and bowed psaltery · Versilian Community Sample Library, CC0.")
+                        TextButton(onClick = { links.openUri("https://versilian-studios.com/vcsl/") }) { Text("Versilian Studios") }
+                        Text("Additional GM sounds · FluidR3 GM by Frank Wen and contributors, via MIDI.js Soundfonts. Samples were trimmed and converted to mono.")
+                        TextButton(onClick = { links.openUri("https://github.com/gleitz/midi-js-soundfonts") }) { Text("MIDI.js Soundfonts") }
+                        TextButton(onClick = { links.openUri("https://creativecommons.org/licenses/by/3.0/") }) { Text("CC BY 3.0 license") }
+                    }
+                }, confirmButton = { TextButton(onClick = { creditsDialog = false }) { Text("Close") } })
+        }
         if (saveDialog) AlertDialog(onDismissRequest = { saveDialog = false }, title = { Text("Save preset") },
             text = { TextField(name,{ name = it },label = { Text("Preset name") }) },
             confirmButton = { TextButton(onClick = { if (name.isNotBlank()) { controller.savePreset(name); presetName = name.trim(); saveDialog = false } }) { Text("Save") } },
             dismissButton = { TextButton(onClick = { saveDialog = false }) { Text("Cancel") } })
+
     }
+}
+
+@Composable private fun PlaygroundEditor(section: Int, c: GenerationConfig, state: PlayerState, controller: PlaybackController) {
+            when(section) {
+                0 -> {
+                    FieldLabel("Tonic")
+                    Choices { NOTE_NAMES.forEachIndexed { i, s -> Choice(s,c.tonic == i) { controller.configure(c.copy(tonic = i)) } } }
+                    FieldLabel("Scale")
+                    Choices { Scale.entries.forEach { Choice(scaleLabel(it),c.scale == it) { controller.configure(c.copy(scale = it, progression = c.progression.filter { d -> d in it.intervals.indices }.ifEmpty { listOf(0) })) } } }
+                    Heading("Progression")
+                    Text(c.progression.joinToString(" – ") { degreeName(c,it) })
+                    Choices {
+                        c.scale.intervals.indices.forEach { d ->
+                            Choice("+${degreeName(c,d)}",false) { controller.configure(c.copy(progression = c.progression + d)) }
+                        }
+                    }
+                    OutlinedButton(onClick = { controller.configure(c.copy(progression = c.progression.dropLast(1))) }) { Text("Remove last chord") }
+                    FieldLabel("Progression mode")
+                    Choices {
+                        Choice("Custom", !c.fixedChord && !c.randomHarmony) { controller.configure(c.copy(fixedChord = false,randomHarmony = false)) }
+                        Choice("Fixed chord", c.fixedChord) { controller.configure(c.copy(fixedChord = true,randomHarmony = false)) }
+                        Choice("Generated", c.randomHarmony && !c.fixedChord) { controller.configure(c.copy(fixedChord = false,randomHarmony = true)) }
+                    }
+                    FieldLabel("Accompaniment")
+                    Choices { Texture.entries.forEach { Choice(it.name,c.texture == it) { controller.configure(c.copy(texture = it)) } } }
+                    if (c.randomHarmony && !c.fixedChord) {
+                        SliderSetting("Harmonic tension",c.harmonicTension,0f..1f) { controller.configure(c.copy(harmonicTension = it)) }
+                        Text("Higher values favor non-tonic chords in generated progressions.",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    FieldLabel("Chord size")
+                        Choices {
+                            listOf(3,4).forEach { Choice("$it notes",c.chordSize == it) { controller.configure(c.copy(chordSize = it)) } }
+                    }
+                    FieldLabel("Chord quality")
+                    Choices { ChordQuality.entries.forEach { Choice(it.name,c.chordQuality == it) { controller.configure(c.copy(chordQuality = it)) } } }
+                    SliderSetting("Harmonic tension",c.harmonicTension,0f..1f) { controller.configure(c.copy(harmonicTension = it)) }
+                    AdvancedControls("voicing and accompaniment controls") {
+                        Toggle("Smooth voice leading",c.smoothVoicing) { controller.configure(c.copy(smoothVoicing = it)) }
+                    SliderSetting("Bars per chord",c.chordBars.toDouble(),1f..8f) { controller.configure(c.copy(chordBars = it.roundToInt())) }
+                    Choices { BassPattern.entries.forEach { Choice("Bass: ${it.name}",c.bassPattern == it) { controller.configure(c.copy(bassPattern = it)) } } }
+                    Choices { ArpPattern.entries.forEach { Choice("Arp: ${it.name}",c.arpPattern == it) { controller.configure(c.copy(arpPattern = it)) } } }
+                    SliderSetting("Arpeggio step (ticks)",c.arpUnit.toDouble(),240f..1920f) {
+                        val ticks = listOf(240,320,480,640,960,1920).minBy { n -> kotlin.math.abs(n-it) }
+                        controller.configure(c.copy(arpUnit = ticks))
+                    }
+                    SliderSetting("Bass step (ticks)",c.bassUnit.toDouble(),480f..3840f) {
+                        val ticks = listOf(480,960,1920,3840).minBy { n -> kotlin.math.abs(n-it) }
+                        controller.configure(c.copy(bassUnit = ticks))
+                    }
+                    }
+                    if (state.chords.isNotEmpty()) Text("Current phrase  " + state.chords.joinToString(" – ") { degreeName(state.activeConfig,it) })
+                }
+                1 -> {
+                    SliderSetting("Tempo (BPM)",c.bpm.toDouble(),40f..240f) { controller.configure(c.copy(bpm = it.roundToInt())) }
+                    FieldLabel("Time signature")
+                    Choices { meters.forEach { m -> Choice("${m.numerator}/${m.denominator}",c.meter == m) { controller.configure(c.copy(meter = m)) } } }
+                    if (c.meter.numerator == 7 || c.meter.numerator == 5) {
+                        Text("Beat grouping")
+                        val n = c.meter.numerator
+                        Choices {
+                            for (first in 2 until n) {
+                                val groups = listOf(first,n-first)
+                                Choice(groups.joinToString("+"),c.meter.groups == groups) {
+                                    controller.configure(c.copy(meter = c.meter.copy(groups = groups)))
+                                }
+                            }
+                            if (n == 7) Choice("2+2+3",c.meter.groups == listOf(2,2,3)) {
+                                controller.configure(c.copy(meter = c.meter.copy(groups = listOf(2,2,3))))
+                            }
+                        }
+                    }
+                    FieldLabel("Note lengths · select one or more")
+                    val lengths = listOf("Whole" to 3840,"Half" to 1920,"Quarter" to 960,"Eighth" to 480,"16th" to 240,
+                        "Dotted quarter" to 1440,"Dotted eighth" to 720,"Quarter triplet" to 640,"Eighth triplet" to 320)
+                    Choices { lengths.forEach { (label,t) ->
+                        Choice(label,c.durations.any { it.ticks == t }) {
+                            val next = if (c.durations.any { it.ticks == t }) c.durations.filter { it.ticks != t } else c.durations + WeightedDuration(t)
+                            if (next.isNotEmpty()) controller.configure(c.copy(durations = next))
+                        }
+                    } }
+                    AdvancedControls("rhythm shaping") {
+                        if (c.durations.size > 1) c.durations.forEachIndexed { index, d ->
+                            SliderSetting("Length ${d.ticks} ticks weight",d.weight,0.1f..5f) { weight ->
+                                controller.configure(c.copy(durations = c.durations.mapIndexed { n, x -> if (n == index) x.copy(weight = weight) else x }))
+                            }
+                    }
+                    SliderSetting("Rest probability",c.restChance,0f..1f) { controller.configure(c.copy(restChance = it)) }
+                    SliderSetting("Syncopation",c.syncopation,0f..1f) { controller.configure(c.copy(syncopation = it)) }
+                    SliderSetting("Swing",c.swing,0f..0.45f) { controller.configure(c.copy(swing = it)) }
+                    SliderSetting("Articulation",c.gate,0.1f..1f) { controller.configure(c.copy(gate = it)) }
+                    }
+                }
+                2 -> {
+                    FieldLabel("Melodic contour")
+                    Choices { Contour.entries.forEach { Choice(it.name,c.contour == it) { controller.configure(c.copy(contour = it)) } } }
+                    SliderSetting("Lowest octave",c.lowOctave.toDouble(),1f..6f) { controller.configure(c.copy(lowOctave = it.roundToInt())) }
+                    SliderSetting("Highest octave",c.highOctave.toDouble(),1f..7f) { controller.configure(c.copy(highOctave = it.roundToInt())) }
+                    SliderSetting("Phrase resolution",c.resolution,0f..1f) { controller.configure(c.copy(resolution = it)) }
+                    Text("Higher values favor the tonic near phrase endings.", style = MaterialTheme.typography.bodySmall)
+                    AdvancedControls("melody shaping") {
+                        SliderSetting("Maximum leap (semitones)",c.maxLeap.toDouble(),1f..12f) { controller.configure(c.copy(maxLeap = it.roundToInt())) }
+                        SliderSetting("Step preference",c.stepWeight,0f..1f) { controller.configure(c.copy(stepWeight = it)) }
+                        SliderSetting("Chord tone preference",c.chordWeight,0f..1f) { controller.configure(c.copy(chordWeight = it)) }
+                        SliderSetting("Variation",c.variation,0f..1f) { controller.configure(c.copy(variation = it)) }
+                        Toggle("Chromatic passing tones",c.chromatic) { controller.configure(c.copy(chromatic = it)) }
+                    }
+                }
+                3 -> {
+                    SliderSetting("Motif bars",c.motifBars.toDouble(),1f..8f) { controller.configure(c.copy(motifBars = it.roundToInt())) }
+                    SliderSetting("Phrase bars",c.phraseBars.toDouble(),1f..8f) { controller.configure(c.copy(phraseBars = it.roundToInt())) }
+                    SliderSetting("Phrases per period",c.periodPhrases.toDouble(),1f..4f) { controller.configure(c.copy(periodPhrases = it.roundToInt())) }
+                    SliderSetting("Cell length (quarter notes)",c.cellBeats.toDouble(),1f..4f) { controller.configure(c.copy(cellBeats = it.roundToInt())) }
+                    FieldLabel("Phrase relationship")
+                    Choices { PhraseRelation.entries.forEach { Choice(it.name,c.relation == it) { controller.configure(c.copy(relation = it)) } } }
+                    FieldLabel("Motif development")
+                    Choices { Development.entries.forEach { Choice(it.name,c.development == it) { controller.configure(c.copy(development = it)) } } }
+                    Text("Seed ${c.seed}")
+                    OutlinedButton(onClick = { controller.regenerate() }) { Text("New seed") }
+                }
+                4 -> InstrumentEditor(c) { controller.configure(it) }
+            }
 }
 
 @Composable private fun InstrumentEditor(c: GenerationConfig, change: (GenerationConfig)->Unit) {
@@ -242,24 +360,45 @@ private fun number(v: Double) = ((v*100).roundToInt()/100.0).toString()
         Voice.Bass -> c.copy(bass = v)
         Voice.Harmony -> c.copy(harmony = v)
     })
-    Heading("Instruments")
     val controller = Tunes.controller
     val player by controller.state.collectAsState()
-    OutlinedButton(onClick = { controller.preview(i) }, enabled = player.status in listOf(PlayStatus.Stopped,PlayStatus.Playing,PlayStatus.Error)) { Text("Preview C4") }
+    FieldLabel("Musical layer")
     Choices { Voice.entries.forEach { Choice(it.name,voice == it) { voice = it } } }
+    FieldLabel("Synth waveform")
     Choices {
         Wave.entries.forEach { Choice(it.name,i.sample == null && i.wave == it) { update(i.copy(wave = it,sample = null)) } }
-        listOf("piano","marimba","psaltery").forEach { Choice(it,i.sample == it) { update(i.copy(sample = it)) } }
+    }
+    FieldLabel("Sampled instrument")
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { menu = true }) {
+            Text((InstrumentCatalog.find(i.sample)?.label ?: "Choose a sampled instrument") + "  ▾")
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            InstrumentCatalog.patches.forEach { patch ->
+                DropdownMenuItem(text = {
+                    Text(patch.label + (patch.program?.let { " · GM " + (it+1) } ?: ""))
+                }, onClick = {
+                    update(InstrumentCatalog.instrument(patch,i))
+                    menu = false
+                })
+            }
+        }
+    }
+    OutlinedButton(onClick = { controller.preview(i) }, enabled = player.status in listOf(PlayStatus.Stopped,PlayStatus.Playing,PlayStatus.Error)) {
+        Text("Preview sound · C4")
     }
     SliderSetting("Gain",i.gain,0f..1f) { update(i.copy(gain = it)) }
-    SliderSetting("Pan",i.pan,-1f..1f) { update(i.copy(pan = it)) }
-    SliderSetting("Octave shift",i.octave.toDouble(),-2f..2f) { update(i.copy(octave = it.roundToInt())) }
-    SliderSetting("Low-pass Hz",i.cutoff,40f..20000f) { update(i.copy(cutoff = it)) }
-    SliderSetting("Filter resonance",i.resonance,0.5f..8f) { update(i.copy(resonance = it)) }
-    SliderSetting("Attack seconds",i.envelope.attack,0.001f..5f) { update(i.copy(envelope = i.envelope.copy(attack = it))) }
-    SliderSetting("Decay seconds",i.envelope.decay,0.001f..5f) { update(i.copy(envelope = i.envelope.copy(decay = it))) }
-    SliderSetting("Sustain",i.envelope.sustain,0f..1f) { update(i.copy(envelope = i.envelope.copy(sustain = it))) }
-    SliderSetting("Release seconds",i.envelope.release,0.005f..5f) { update(i.copy(envelope = i.envelope.copy(release = it))) }
+    AdvancedControls("sound shaping") {
+        SliderSetting("Pan",i.pan,-1f..1f) { update(i.copy(pan = it)) }
+        SliderSetting("Octave shift",i.octave.toDouble(),-2f..2f) { update(i.copy(octave = it.roundToInt())) }
+        SliderSetting("Low-pass Hz",i.cutoff,40f..20000f) { update(i.copy(cutoff = it)) }
+        SliderSetting("Filter resonance",i.resonance,0.5f..8f) { update(i.copy(resonance = it)) }
+        SliderSetting("Attack seconds",i.envelope.attack,0.001f..5f) { update(i.copy(envelope = i.envelope.copy(attack = it))) }
+        SliderSetting("Decay seconds",i.envelope.decay,0.001f..5f) { update(i.copy(envelope = i.envelope.copy(decay = it))) }
+        SliderSetting("Sustain",i.envelope.sustain,0f..1f) { update(i.copy(envelope = i.envelope.copy(sustain = it))) }
+        SliderSetting("Release seconds",i.envelope.release,0.005f..5f) { update(i.copy(envelope = i.envelope.copy(release = it))) }
+    }
 }
 @Composable private fun PianoRoll(events: List<ScoreEvent>) {
     val notes = events.filter { it.voice == Voice.Melody }

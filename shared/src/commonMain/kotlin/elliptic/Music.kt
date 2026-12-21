@@ -13,7 +13,8 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
     Dorian(listOf(0,2,3,5,7,9,10)), Phrygian(listOf(0,1,3,5,7,8,10)),
     Lydian(listOf(0,2,4,6,7,9,11)), Mixolydian(listOf(0,2,4,5,7,9,10)),
     Locrian(listOf(0,1,3,5,6,8,10)), MajorPentatonic(listOf(0,2,4,7,9)),
-    MinorPentatonic(listOf(0,3,5,7,10)), Blues(listOf(0,3,5,6,7,10))
+    MinorPentatonic(listOf(0,3,5,7,10)), Blues(listOf(0,3,5,6,7,10)),
+    Hirajoshi(listOf(0,2,3,7,8)), InSen(listOf(0,1,5,7,10)), Yo(listOf(0,2,5,7,9))
 }
 
 @Serializable enum class Contour { Free, Ascending, Descending, Arch, Valley }
@@ -68,7 +69,7 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
     fun validated(): GenerationConfig {
         val m = meter.takeIf { it.numerator in 1..12 && it.denominator in listOf(2,4,8,16) } ?: Meter()
         val safeMeter = if (m.groups.isNotEmpty() && m.groups.all { it > 0 } && m.groups.sum() == m.numerator) m else m.copy(groups = List(m.numerator) { 1 })
-        fun inst(i: Instrument) = i.copy(gain = i.gain.coerceIn(0.0,1.0), pan = i.pan.coerceIn(-1.0,1.0),
+        fun inst(i: Instrument) = i.copy(sample = i.sample?.takeIf { InstrumentCatalog.find(it) != null }, gain = i.gain.coerceIn(0.0,1.0), pan = i.pan.coerceIn(-1.0,1.0),
             octave = i.octave.coerceIn(-2,2), cutoff = i.cutoff.coerceIn(40.0,20000.0), resonance = i.resonance.coerceIn(0.5,8.0),
             envelope = i.envelope.let { Envelope(it.attack.coerceIn(0.001,5.0), it.decay.coerceIn(0.001,5.0), it.sustain.coerceIn(0.0,1.0), it.release.coerceIn(0.005,5.0)) })
         val lo = lowOctave.coerceIn(1,6)

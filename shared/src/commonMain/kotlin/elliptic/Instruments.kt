@@ -1,0 +1,24 @@
+package elliptic
+
+/** GM program numbers are zero-based internally. */
+data class SamplePatch(val id: String, val label: String, val program: Int?, val roots: Map<String,Int>,
+    val sustained: Boolean = false, val envelope: Envelope = Envelope(0.004,0.12,1.0,0.18))
+
+object InstrumentCatalog {
+    private val cRoots = mapOf("C3" to 48,"C4" to 60,"C5" to 72)
+    val patches = listOf(
+        SamplePatch("piano","Piano",0,cRoots),
+        SamplePatch("marimba","Marimba",12,mapOf("F3" to 53,"C4" to 60,"B4" to 71)),
+        SamplePatch("psaltery","Bowed psaltery",null,mapOf("As3" to 58,"C4" to 60,"C5" to 72),true,Envelope()),
+        SamplePatch("koto","Koto",107,cRoots),
+        SamplePatch("shamisen","Shamisen",106,cRoots),
+        SamplePatch("shakuhachi","Shakuhachi",77,cRoots,true,Envelope(0.04,0.12,0.9,0.2)),
+        SamplePatch("taiko","Taiko drum",116,cRoots),
+        SamplePatch("flute","Flute",73,cRoots,true,Envelope(0.04,0.12,0.9,0.2)),
+        SamplePatch("cello","Cello",42,cRoots,true,Envelope(0.06,0.15,0.9,0.25)),
+        SamplePatch("harp","Orchestral harp",46,cRoots),
+        SamplePatch("vibraphone","Vibraphone",11,cRoots)
+    )
+    fun find(id: String?) = patches.firstOrNull { it.id == id }
+    fun instrument(patch: SamplePatch, previous: Instrument) = previous.copy(sample = patch.id, envelope = patch.envelope)
+}

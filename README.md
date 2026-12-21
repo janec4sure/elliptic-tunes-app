@@ -41,9 +41,26 @@ CI runs shared tests, builds the Android app and compiles the iOS simulator app.
 Android release-mode outputs can be built with
 
 ```sh
-./gradlew :androidApp:assembleRelease :androidApp:bundleRelease
+./gradlew :androidApp:assembleRelease
+./gradlew :androidApp:bundleRelease -PsplitApks=false
 ```
 
 These outputs are unsigned until configured with a release keystore. GitHub preview APKs are release-mode builds signed with a debug key for sideloading. They cannot be used for Play Store distribution or upgraded to a differently signed build without uninstalling first.
 
 The iOS release archive is built with Xcode using the generic iOS destination. The published archive is unsigned. Configure an Apple development team and provisioning profile, then archive and export in Xcode for device or App Store distribution.
+
+Additional sampled GM patches include koto, shamisen, shakuhachi, taiko, cello,
+flute, harp and vibraphone. See [CREDITS.md](CREDITS.md) for attribution.
+Hirajoshi, In Sen and Yo are equal-tempered scale presets. Koto Dawn and Bamboo Night
+provide starting configurations inspired by these sounds.
+
+## Small Android previews
+
+Release APKs are optimized and split by ABI. Most phones use the
+`arm64-v8a` APK. The `armeabi-v7a` APK is for older 32-bit ARM devices.
+Download only the APK matching the device.
+
+Pushes to `main` publish a GitHub prerelease with both APKs and checksums.
+Automated previews use a temporary debug signing key for each build. Uninstall
+a differently signed preview before installing another. Production releases
+require a stable private signing key and should be distributed separately.

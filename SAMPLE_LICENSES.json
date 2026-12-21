@@ -61,5 +61,221 @@
     "license": "CC0-1.0",
     "sha256": "e28bd69156b7e6f4984ee83f45724df2dcc2a5cce218be66d4dc6fabab329b0a",
     "modifications": "Converted to mono 22050 Hz PCM16, decimated by 2, truncated to 3 seconds."
+  },
+  {
+    "file": "koto-C3.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/koto-mp3.js",
+    "note": "C3",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "08fd6b482ad98fc5c65885966404eac385aebf46e8a3e0936e8f568d0f94722a",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "koto-C4.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/koto-mp3.js",
+    "note": "C4",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "a00be214ae090afb8119e93c7a84ccd934cbe83ba7705ab4c150745aa0bca417",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "koto-C5.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/koto-mp3.js",
+    "note": "C5",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "eb3057ff35a92840864f3399777c576701c5cfc749d9493b9b2ccce3f7ec0343",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "shamisen-C3.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/shamisen-mp3.js",
+    "note": "C3",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "80b5feb90f52ff732c8e5355df4b3aa58b7a6fb4f62355997053906a4151e21d",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "shamisen-C4.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/shamisen-mp3.js",
+    "note": "C4",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "4475fe5f6c8ceeba808a6953764e79363374aaa702f1d98ecd9118c73d956cf5",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "shamisen-C5.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/shamisen-mp3.js",
+    "note": "C5",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "fce3b433e1a1fe5dc50c935fee3d7fd85ec04d5228ca1ff59bd40299fa9c2210",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "shakuhachi-C3.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/shakuhachi-mp3.js",
+    "note": "C3",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "13cc0a1ae4089ac0a79ad6220b86736e0b0ac72ab0c47378c32070c9105dfb8b",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "shakuhachi-C4.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/shakuhachi-mp3.js",
+    "note": "C4",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "76216267cfe274109a19458da7e8e8b937a27b22ccc98983712219b978d1c1c1",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "shakuhachi-C5.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/shakuhachi-mp3.js",
+    "note": "C5",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "75de2119d33582261f6ca5140f5a2c46d652ecc55397725da50ebd7db623ea73",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "taiko-C3.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/taiko_drum-mp3.js",
+    "note": "C3",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "104ea1f758f531598c92e33354910cee406810e97ed1210b6f64633ae19c9509",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "taiko-C4.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/taiko_drum-mp3.js",
+    "note": "C4",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "f69ea10b67de407d6bc5affe960183c660b1b59b36e9238debba2b7357bb9af8",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "taiko-C5.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/taiko_drum-mp3.js",
+    "note": "C5",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "db062b13bf7ccf34344e9bc11159af69de88cfaec61f56074b4becf669417c1f",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "cello-C3.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/cello-mp3.js",
+    "note": "C3",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "187b9457912722c547fa27daab9b4702054ef24b6e16ae4ce4f124fcfff1bc50",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "cello-C4.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/cello-mp3.js",
+    "note": "C4",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "ab57fb40b0b3e3299db4c307acc2bb2c4bae5cbeb58e23d1b0593f23c833fffe",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "cello-C5.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/cello-mp3.js",
+    "note": "C5",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "893798d9ec888706c0d7f52c5a25cd0e43edcab0127ca0457154327872e05d7b",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "flute-C3.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/flute-mp3.js",
+    "note": "C3",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "8970e0b335212fd7e80f1a9a4ce2a2036059ae3ee170c61bce229230ec04ef4b",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "flute-C4.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/flute-mp3.js",
+    "note": "C4",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "3c1f39d86f953bb730b1790dd7f49c843803fdb86f059abebb9f5bebfcbf1f8e",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "flute-C5.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/flute-mp3.js",
+    "note": "C5",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "cb49bdba0db3688b08b76787b8a672ab7134b0f74d02cc59a0b65357429a86f3",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "harp-C3.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/orchestral_harp-mp3.js",
+    "note": "C3",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "a2dedef7cb99fcdc8323a0c6a7da616ceb3afe186da75f6e4c234383d8d9d22a",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "harp-C4.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/orchestral_harp-mp3.js",
+    "note": "C4",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "0eba7a68e370181df1241863439e531ef9c20ec80731f275aa18dd582ec645f4",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "harp-C5.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/orchestral_harp-mp3.js",
+    "note": "C5",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "0bf0d1b04aedafb6553dde0c02463e3e19dfb423bd816b8d85d726da82c04969",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "vibraphone-C3.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/vibraphone-mp3.js",
+    "note": "C3",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "2e0914b1ba654fa707a1d054eb4784a460ba7ff9afcfde7f93c1311e6c46497b",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "vibraphone-C4.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/vibraphone-mp3.js",
+    "note": "C4",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "98283156b254e0df478423a375536e6eb174f59555648d59b7daed4c9a0b4c8d",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "vibraphone-C5.wav",
+    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/vibraphone-mp3.js",
+    "note": "C5",
+    "license": "CC-BY-3.0",
+    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
+    "sha256": "b86124e98a6f3fde2c18f2d8db4f2ca391cddb6056a8acdf257921bbd39b3c9f",
+    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
   }
 ]

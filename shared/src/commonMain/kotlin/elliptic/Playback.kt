@@ -32,6 +32,13 @@ object FactoryPresets {
             restChance = 0.25, melody = Instrument(Wave.Sine), progression = listOf(0,5,3,4)),
         "Cinematic" to GenerationConfig(tonic = 0, bpm = 96, scale = Scale.HarmonicMinor,
             chordSize = 4, progression = listOf(0,3,5,4), contour = Contour.Arch, chordBars = 2),
+        "Koto Dawn" to GenerationConfig(tonic = 2, scale = Scale.Hirajoshi, bpm = 72,
+            fixedChord = true, progression = listOf(0), texture = Texture.Blocks,
+            melody = Instrument(sample = "koto", envelope = InstrumentCatalog.find("koto")!!.envelope),
+            harmony = Instrument(sample = "harp", gain = 0.25, envelope = InstrumentCatalog.find("harp")!!.envelope)),
+        "Bamboo Night" to GenerationConfig(tonic = 4, scale = Scale.InSen, bpm = 64,
+            fixedChord = true, progression = listOf(0), texture = Texture.Off,
+            melody = Instrument(sample = "shakuhachi", envelope = InstrumentCatalog.find("shakuhachi")!!.envelope)),
         "Playful" to GenerationConfig(tonic = 0, bpm = 125, scale = Scale.Major, progression = listOf(0,4,5,3),
             swing = 0.22, variation = 0.45, restChance = 0.08, melody = Instrument(sample = "marimba"))
     )
