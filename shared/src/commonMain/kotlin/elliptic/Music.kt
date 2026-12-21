@@ -26,7 +26,7 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
 }
 @Serializable enum class Texture { Blocks, Arpeggio, Off, Stabs, Metered }
 @Serializable enum class BassPattern { Root, RootFifth, Walking, House, Metered, ChillHop }
-@Serializable enum class DrumGroove { Off, DeepHouse, ChillHop }
+@Serializable enum class DrumGroove { Off, DeepHouse, ChillHop, Backbeat, Latin }
 enum class Drum { Kick, Clap, Hat, ClosedHat, Snare, Rim, OpenHat }
 @Serializable enum class ArpPattern { Up, Down, UpDown }
 @Serializable enum class PhraseRelation { Repeat, Vary, Contrast }
@@ -346,6 +346,23 @@ class CompositionEngine {
                     hit(Drum.Snare,QUARTER*15/4,QUARTER/4,0.38)
                 } else if (barTicks > QUARTER*2 && r.next() < c.drumVariation*0.3) {
                     hit(Drum.Rim,QUARTER*9/4,QUARTER/8,0.28)
+                }
+            }
+            if (c.drumGroove in listOf(DrumGroove.Backbeat, DrumGroove.Latin) && c.drumLevel > 0) {
+                fun hit(kind: Drum, tick: Int, length: Int, level: Double) {
+                    if (tick in 0 until barTicks) events += ScoreEvent(Voice.Harmony,60,at+tick,
+                        minOf(length,barTicks-tick),level*c.drumLevel,kind)
+                }
+                if (c.drumGroove == DrumGroove.Backbeat) {
+                    val kicks = if (globalBar%2 == 0L) listOf(0,1920) else listOf(0,1440,1920)
+                    kicks.forEach { hit(Drum.Kick,it,QUARTER*3/4,0.95) }
+                    listOf(960,2880).forEach { hit(Drum.Snare,it,QUARTER/2,0.8) }
+                    for (i in 0 until 8) hit(Drum.ClosedHat,i*QUARTER/2,QUARTER/5,if (i%2 == 0) 0.4 else 0.25)
+                } else {
+                    listOf(0,1440,2400).forEach { hit(Drum.Kick,it,QUARTER/2,0.8) }
+                    val clave = if (globalBar%2 == 0L) listOf(0,1440,2880) else listOf(960,1920)
+                    clave.forEach { hit(Drum.Rim,it,QUARTER/5,0.65) }
+                    for (i in 0 until 8) hit(Drum.ClosedHat,i*QUARTER/2,QUARTER/5,if (i%2 == 0) 0.3 else 0.18)
                 }
             }
             if (repeatPhrase) continue
