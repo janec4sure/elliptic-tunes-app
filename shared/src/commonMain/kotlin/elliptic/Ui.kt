@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
@@ -1112,9 +1113,13 @@ private fun evolutionDistance(key: EvolutionKey, base: GenerationConfig, live: G
     }
     var oldPixels by remember { mutableStateOf(initial) }
     var targetPixels by remember { mutableStateOf(initial) }
-    val flip = remember { Animatable(1f) }
-    LaunchedEffect(pixels) {
-        if (pixels != targetPixels) {
+    val flip = remember { Animatable(if (animateOnAppear) 0f else 1f) }
+    LaunchedEffect(pixels, animateOnAppear) {
+        if (animateOnAppear) {
+            targetPixels = pixels
+            flip.snapTo(0f)
+            flip.animateTo(5000f, tween(5000, easing = LinearEasing))
+        } else if (pixels != targetPixels) {
             oldPixels = targetPixels
             targetPixels = pixels
             flip.snapTo(0f)
@@ -1129,10 +1134,31 @@ private fun evolutionDistance(key: EvolutionKey, base: GenerationConfig, live: G
         val w = ((size.width-gap*(columns-1))/columns).coerceAtLeast(0f)
         val h = ((size.height-gap*(rows-1))/rows).coerceAtLeast(0f)
         targetPixels.forEachIndexed { x, column -> column.forEachIndexed { y, color ->
-            val old = oldPixels.getOrNull(x)?.getOrNull(y) ?: color
-            val progress = flip.value
-            val scale = if (old == color) 1f else kotlin.math.abs(2f*progress-1f)
-            val shown = if (progress < 0.5f && old != color) old else color
+            val old: Color
+            val next: Color
+            val progress: Float
+            if (animateOnAppear) {
+                // Stagger individual flips across the five-second update notice.
+                val delay = 600f * (x*rows+y) / (columns*rows-1).coerceAtLeast(1)
+                val elapsed = (flip.value-delay).coerceAtLeast(0f)
+                val step = (elapsed/400f).toInt()
+                val alternate = targetPixels[(x+1)%columns][(y+1)%rows]
+                if (step >= 11) {
+                    old = color
+                    next = color
+                    progress = 1f
+                } else {
+                    old = if (step == 0) AppColors.evolutionOff else if (step%2 == 1) color else alternate
+                    next = if (step%2 == 0) color else alternate
+                    progress = (elapsed%400f)/400f
+                }
+            } else {
+                old = oldPixels.getOrNull(x)?.getOrNull(y) ?: color
+                next = color
+                progress = flip.value
+            }
+            val scale = if (old == next) 1f else kotlin.math.abs(2f*progress-1f)
+            val shown = if (progress < 0.5f) old else next
             val left = x*(w+gap)
             drawRect(shown,Offset(left+w*(1f-scale)/2,y*(h+gap)),Size(w*scale,h))
         } }
