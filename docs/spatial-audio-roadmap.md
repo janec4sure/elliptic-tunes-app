@@ -1,6 +1,6 @@
 # Spatial audio and mix roadmap
 
-Work through these stages in order. Each stage should ship with automated tests and a headphone listening check before starting the next. This is a design roadmap; the features below are not yet implemented.
+Work through these stages in order, starting with the track foundation. Each stage should ship with automated tests and a headphone listening check before starting the next. This is a design roadmap; the features below are not yet implemented.
 
 ## Current signal path
 
@@ -11,6 +11,20 @@ Work through these stages in order. Each stage should ship with automated tests 
 - The output uses per-channel tanh saturation. There is no linked look-ahead limiter or loudness/correlation meter.
 
 These findings come from code inspection. The sound of the app has not yet been measured against a commercial reference.
+
+## 0. Dynamic track foundation
+
+The current Melody, Harmony, Bass and Drums lanes are useful musical roles. Production arrangements often need several independently controlled tracks per role, plus atmosphere and transition effects. Keep the roles as groups and allow a bounded, configurable list of tracks within them.
+
+- Give each track a stable ID, name, role, instrument, generation behavior, gain, pan, effects, evolution permissions and section participation. Support independent motifs and rhythms alongside optional doubling of another track.
+- Add Atmosphere and FX roles. Treat audio effects and shared returns as routing resources, separate from generated musical tracks.
+- Allow the arranger to activate, retain, fade and restore tracks at phrase or section boundaries. Preserve motifs on return and limit simultaneous changes. Keep sub and kick stable when appropriate.
+- Route tracks into role buses and shared effect returns. Make drum parts individually addressable while retaining the drum group.
+- Migrate existing presets into equivalent tracks with stable IDs and unchanged defaults. Preserve older saved presets and evolution permissions. Version the persisted model and test round trips.
+- Bound active tracks, voices, effect instances and transition overlap for mobile devices. Reuse resources, retire tails safely and define graceful behavior when budgets are exhausted.
+- In the Player, keep grouped lanes with expandable tracks. In Playground, allow adding, duplicating, removing and editing tracks, including section participation and evolution permissions.
+
+**Done when** existing presets sound and behave as before after migration, a DnB preset can independently introduce mid-bass and atmosphere over a continuous sub and drum groove, and tests cover deterministic generation, track removal during playback, crossfades, persistence and mobile resource limits.
 
 ## 1. Stereo foundation
 
