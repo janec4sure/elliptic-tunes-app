@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -277,12 +278,16 @@ private enum class Glyph { Play, Pause, Stop, Next, More, Music, Shuffle, Volume
                         if (page == 0) {
                             Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                BrandMark()
                                 Text(presetName,Modifier.weight(1f),style = MaterialTheme.typography.headlineMedium,
                                     maxLines = 1,overflow = TextOverflow.Ellipsis)
-                                Text(musicBrief(displayConfig),style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis)
+                                Column(Modifier.widthIn(max = 140.dp), horizontalAlignment = Alignment.End) {
+                                    Text("${NOTE_NAMES[displayConfig.tonic]} · ${scaleLabel(displayConfig.scale)}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${displayConfig.bpm} BPM", style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                             PlayerArrangement(state, displayConfig,controller)
                             EvolutionIndicator(state,displayConfig) { page = 2; section = 5 }
@@ -391,6 +396,7 @@ private enum class Glyph { Play, Pause, Stop, Next, More, Music, Shuffle, Volume
                 ).padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BrandMark()
                     Column(Modifier.weight(1f)) {
                         Text(presetName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(musicBrief(displayConfig), style = MaterialTheme.typography.labelSmall,
