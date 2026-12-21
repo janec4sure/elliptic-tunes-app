@@ -126,6 +126,9 @@ private fun scaleLabelForSynth(t: SynthTimbre) = t.name.replace(Regex("([a-z])([
 
 private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"), "$1 $2")
 
+private fun musicBrief(config: GenerationConfig) =
+    "${NOTE_NAMES[config.tonic]} · ${scaleLabel(config.scale)} · ${config.bpm} BPM"
+
 private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus, Import, Export, Edit, Delete, Active }
 
 @Composable private fun Symbol(glyph: Glyph, tint: Color, modifier: Modifier = Modifier) {
@@ -241,7 +244,7 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                         if (page == 0) {
                             Text(presetName, style = MaterialTheme.typography.headlineMedium,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${NOTE_NAMES[displayConfig.tonic]} · ${scaleLabel(displayConfig.scale)} · ${displayConfig.bpm} BPM",
+                            Text(musicBrief(displayConfig),
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             TrackView(state, displayConfig)
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -340,17 +343,15 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                     }
                 }
                 HorizontalDivider()
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                Row(Modifier.fillMaxWidth().clickable(
+                    onClickLabel = "Open player", onClick = { page = 0; section = null }
+                ).padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text(presetName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(when(state.status) {
-                            PlayStatus.Playing -> "Playing · bar ${state.bar+1}"
-                            PlayStatus.Paused -> "Paused"
-                            PlayStatus.Loading -> "Loading"
-                            else -> "Ready"
-                        }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(musicBrief(displayConfig), style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (state.status == PlayStatus.Playing || state.status == PlayStatus.Paused) {
                         ActionIcon(Glyph.Stop, "Stop") { controller.stop() }
@@ -358,7 +359,10 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                     FilledIconButton(onClick = {
                         if (state.status == PlayStatus.Playing) controller.pause() else controller.play()
                     }, enabled = state.status != PlayStatus.Loading) {
-                        Symbol(if (state.status == PlayStatus.Playing) Glyph.Pause else Glyph.Play,
+                        if (state.status == PlayStatus.Loading) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary)
+                        } else Symbol(if (state.status == PlayStatus.Playing) Glyph.Pause else Glyph.Play,
                             MaterialTheme.colorScheme.onPrimary)
                     }
                 }
