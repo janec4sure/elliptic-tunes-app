@@ -543,6 +543,8 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                     }
                 }
                 3 -> {
+                    ArrangementEditor(c.arrangement,state.bar,c.phraseBars) { controller.configure(c.copy(arrangement = it)) }
+                    AdvancedControls("phrase structure") {
                     SliderSetting("Motif bars",c.motifBars.toDouble(),1f..8f) { controller.configure(c.copy(motifBars = it.roundToInt())) }
                     SliderSetting("Phrase bars",c.phraseBars.toDouble(),1f..8f) { controller.configure(c.copy(phraseBars = it.roundToInt())) }
                     SliderSetting("Phrases per period",c.periodPhrases.toDouble(),1f..4f) { controller.configure(c.copy(periodPhrases = it.roundToInt())) }
@@ -551,6 +553,7 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                     Choices { PhraseRelation.entries.forEach { Choice(it.name,c.relation == it) { controller.configure(c.copy(relation = it)) } } }
                     FieldLabel("Motif development")
                     Choices { Development.entries.forEach { Choice(it.name,c.development == it) { controller.configure(c.copy(development = it)) } } }
+                    }
                     Text("Seed ${c.seed}")
                     OutlinedButton(onClick = { controller.regenerate() }) { Text("New seed") }
                     AdvancedControls("Bluetooth sync") {
@@ -755,5 +758,88 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
             val width = it.duration.toFloat()/(end-start)*size.width
             drawRect(Color(0xFF9CCBFF), Offset(x,(hi-it.pitch)*row), Size(width.coerceAtLeast(1f),(row-1).coerceAtLeast(1f)))
         }
+    }
+}
+
+@Composable private fun ArrangementEditor(a: ArrangementSettings, bar: Long, phraseBars: Int,
+    change: (ArrangementSettings) -> Unit) {
+    Heading("Arrangement")
+    Toggle("Arrange sections",a.enabled) { change(a.copy(enabled = it)) }
+    if (!a.enabled) return
+    FieldLabel("Style")
+    Choices { ArrangementStyle.entries.forEach { Choice(it.name,a.style == it) { change(a.copy(style = it,automatic = true)) } } }
+    SliderSetting("Energy",a.energy,0f..1f) { change(a.copy(energy = it)) }
+    FieldLabel("Direction")
+    Choices { Direction.entries.forEach { Choice(it.name,a.direction == it) { change(a.copy(direction = it)) } } }
+    Toggle("Automatic arrangement",a.automatic) {
+        change(a.copy(automatic = it, sections = a.timeline()))
+    }
+    val sections = a.timeline()
+    val position = a.position(bar,phraseBars)
+    var selected by remember { mutableStateOf(0) }
+    val selectedIndex = selected.coerceIn(0,sections.lastIndex)
+    FieldLabel("Section timeline")
+    Row(Modifier.fillMaxWidth().height(42.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        sections.forEachIndexed { index, section ->
+            val color = when(section.type) {
+                SectionType.Intro -> Color(0xff527b91)
+                SectionType.Main -> Color(0xff387e73)
+                SectionType.Build -> Color(0xffac7937)
+                SectionType.Drop -> Color(0xffa14d72)
+                SectionType.Breakdown -> Color(0xff6865a0)
+                SectionType.Return -> Color(0xff427b53)
+            }
+            Box(Modifier.weight(section.phrases.toFloat()).fillMaxHeight().background(color)
+                .clickable { selected = index }.semantics { contentDescription = section.type.name },
+                contentAlignment = Alignment.Center) {
+                Text(if (position.section == index) "▶" else "${index+1}",color = Color.White,
+                    style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+    Canvas(Modifier.fillMaxWidth().height(48.dp)) {
+        val total = sections.sumOf { it.phrases }.toFloat()
+        var x = 0f
+        val path = Path()
+        sections.forEachIndexed { index, section ->
+            val width = size.width*section.phrases/total
+            val y = size.height*(1-a.level(section,((x+width/2)/size.width.coerceAtLeast(1f)).toDouble())).toFloat()
+            if (index == 0) path.moveTo(x,y) else path.lineTo(x,y)
+            path.lineTo(x+width,y)
+            x += width
+        }
+        drawPath(path,Color(0xff719bdb),style = Stroke(2.dp.toPx()))
+    }
+    Text("Playing ${sections[position.section].type.name} · bar ${position.phrase*phraseBars+bar%phraseBars+1}",
+        style = MaterialTheme.typography.bodySmall)
+    Choices { sections.forEachIndexed { index, section ->
+        Choice("${index+1} ${section.type.name}",selected == index) { selected = index }
+    } }
+    val section = sections[selectedIndex]
+    fun update(next: List<ArrangementSection>) = change(a.copy(automatic = false,sections = next))
+    fun replace(value: ArrangementSection) = update(sections.mapIndexed { i,s -> if (i == selectedIndex) value else s })
+    FieldLabel("Section type")
+    Choices { SectionType.entries.forEach { Choice(it.name,section.type == it) { replace(section.copy(type = it)) } } }
+    SliderSetting("Length in phrases",section.phrases.toDouble(),1f..8f) { replace(section.copy(phrases = it.roundToInt())) }
+    SliderSetting("Section energy",section.energy,0f..1f) { replace(section.copy(energy = it)) }
+    Choices {
+        Voice.entries.forEach { voice -> Choice(voice.name,voice in section.layers) {
+            replace(section.copy(layers = if (voice in section.layers) section.layers-voice else section.layers+voice))
+        } }
+        Choice("Drums",section.drums) { replace(section.copy(drums = !section.drums)) }
+    }
+    Choices {
+        Choice("Move left",false) { if (selectedIndex > 0) {
+            val next = sections.toMutableList()
+            val target = selectedIndex-1
+            next.add(target,next.removeAt(selectedIndex)); update(next); selected = target
+        } }
+        Choice("Move right",false) { if (selectedIndex < sections.lastIndex) {
+            val next = sections.toMutableList()
+            val target = selectedIndex+1
+            next.add(target,next.removeAt(selectedIndex)); update(next); selected = target
+        } }
+        Choice("Add",false) { if (sections.size < 32) { update(sections+section); selected = sections.size } }
+        Choice("Remove",false) { if (sections.size > 1) { update(sections.filterIndexed { i,_ -> i != selectedIndex }); selected = maxOf(0,selected-1) } }
     }
 }

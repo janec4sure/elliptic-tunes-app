@@ -139,7 +139,12 @@ object FactoryPresets {
             "Pop" -> voiced.copy(drumPartEffects = mapOf(Drum.Snare to Effects(reverb = 0.12, room = 0.3)))
             "R&B Soul" -> voiced.copy(drumTone = 0.36)
             else -> voiced
-        }.refineFactorySound(name).copy(volume = 1.0)
+        }.refineFactorySound(name).copy(volume = 1.0, arrangement = ArrangementSettings(
+            style = when(name) {
+                "Ambient", "Reflective", "Cinematic", "Koto Dawn", "Bamboo Night" -> ArrangementStyle.Ambient
+                "Electronic Dance", "Deep House", "Latin Dance" -> ArrangementStyle.Dance
+                else -> ArrangementStyle.Groove
+            }))
     }
 }
 class PlaybackController {
@@ -276,13 +281,21 @@ class PlaybackController {
                         val musicalChange = requested.copy(volume = config.volume, loFi = config.loFi,
                             drumEffects = config.drumEffects, drumPartEffects = config.drumPartEffects,
                             drumLevels = config.drumLevels, soloDrum = config.soloDrum, drumTone = config.drumTone) != config
-                        if (current != null && musicalChange && renderer.frame-lastRebuild >= rate/20) {
+                        val arrangementChanged = requested.arrangement != config.arrangement
+                        val sectionBoundary = current != null && renderer.frame >= current.start &&
+                            current.config.arrangement.position(current.bar,current.config.phraseBars).phrase == 0
+                        if (current != null && musicalChange && (!arrangementChanged || sectionBoundary) &&
+                            renderer.frame-lastRebuild >= rate/20) {
                             val localBar = ((renderer.frame-current.start)/current.barFrames).toLong()
                                 .coerceIn(0, (current.config.phraseBars-1).toLong())
                             val bar = current.bar+localBar
                             val seedChanged = requested.seed != config.seed
                             composition = if (seedChanged) engine.initial(requested.seed).copy(bar = bar)
-                                else current.initial.copy(bar = bar, motif = emptyList(), lastPhrase = emptyList(), currentDegree = 0)
+                                else current.initial.copy(bar = bar, motif = emptyList(), lastPhrase = emptyList(), currentDegree = 0,
+                                    theme = if (requested.tonic == config.tonic && requested.scale == config.scale &&
+                                        requested.meter == config.meter && requested.phraseBars == config.phraseBars &&
+                                        requested.lowOctave == config.lowOctave && requested.highOctave == config.highOctave)
+                                        current.initial.theme else emptyList())
                             config = requested
                             renderer.replaceSchedule(rate/50)
                             timeline.clear()
@@ -312,7 +325,7 @@ class PlaybackController {
                                     if (e.drum != null) Instrument(Wave.Sine, gain = 0.95)
                                     else if (e.response) config.melody.copy(sample = "shakuhachi",
                                         envelope = InstrumentCatalog.find("shakuhachi")!!.envelope, gain = config.melody.gain*0.7)
-                                    else config.instrument(e.voice), e.drum, e.voice)
+                                    else config.instrument(e.voice).let { it.copy(cutoff = (it.cutoff*e.toneFactor).coerceAtLeast(40.0)) }, e.drum, e.voice)
                             })
                             val entry = Timeline(nextFrame,end,initial.bar,barFrames,config,segment,initial)
                             timeline += entry

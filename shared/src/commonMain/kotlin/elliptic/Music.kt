@@ -95,7 +95,8 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
     val pentatonicMelody: Boolean = false, val ornamentChance: Double = 0.0,
     val drumLevels: Map<Drum,Double> = emptyMap(), val soloDrum: Drum? = null,
     val drumTone: Double = 0.45, val drumPartEffects: Map<Drum,Effects> = emptyMap(),
-    val enabledLayers: Set<Voice> = Voice.entries.toSet(), val drumsEnabled: Boolean = true
+    val enabledLayers: Set<Voice> = Voice.entries.toSet(), val drumsEnabled: Boolean = true,
+    val arrangement: ArrangementSettings = ArrangementSettings()
 ) {
     fun validated(): GenerationConfig {
         val m = meter.takeIf { it.numerator in 1..12 && it.denominator in listOf(2,4,8,16) } ?: Meter()
@@ -106,7 +107,7 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
             effects = i.effects.validated(),
             envelope = i.envelope.let { Envelope(it.attack.coerceIn(0.001,5.0), it.decay.coerceIn(0.001,5.0), it.sustain.coerceIn(0.0,1.0), it.release.coerceIn(0.005,5.0)) })
         val lo = lowOctave.coerceIn(1,6)
-        return copy(tonic = ((tonic % 12)+12)%12, bpm = bpm.coerceIn(40,240), meter = safeMeter,
+        return copy(arrangement = arrangement.validated(), tonic = ((tonic % 12)+12)%12, bpm = bpm.coerceIn(40,240), meter = safeMeter,
             progression = progression.filter { it in scale.intervals.indices }.take(32).ifEmpty { listOf(0) },
             harmonicTension = harmonicTension.coerceIn(0.0,1.0), drumLevel = drumLevel.coerceIn(0.0,1.0),
             chordSize = chordSize.coerceIn(3,5), chordBars = chordBars.coerceIn(1,8),
@@ -152,11 +153,12 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
 fun midiFrequency(note: Double) = 440.0 * 2.0.pow((note-69.0)/12.0)
 
 data class ScoreEvent(val voice: Voice, val pitch: Int, val start: Long, val duration: Int, val velocity: Double,
-    val drum: Drum? = null, val response: Boolean = false)
+    val drum: Drum? = null, val response: Boolean = false, val toneFactor: Double = 1.0)
 data class MotifNote(val offset: Int, val duration: Int, val degree: Int, val rest: Boolean)
 data class CompositionState(val random: UInt, val bar: Long = 0, val previousPitch: Int? = null,
     val motif: List<MotifNote> = emptyList(), val previousChord: List<Int> = emptyList(),
-    val currentDegree: Int = 0, val lastPhrase: List<ScoreEvent> = emptyList())
+    val currentDegree: Int = 0, val lastPhrase: List<ScoreEvent> = emptyList(),
+    val theme: List<ThemeTone> = emptyList())
 data class Segment(val events: List<ScoreEvent>, val next: CompositionState, val chords: List<Pair<Long, Int>>)
 private class RandomBits(var state: UInt) {
     fun next(): Double {
@@ -176,6 +178,62 @@ class CompositionEngine {
     fun initial(seed: Int) = CompositionState(seed.toUInt())
 
     fun generate(config: GenerationConfig, state: CompositionState): Segment {
+        val c = config.validated()
+        val raw = generatePhrase(c, state)
+        if (!c.arrangement.enabled) return raw
+        val pos = c.arrangement.position(state.bar,c.phraseBars)
+        val section = c.arrangement.timeline()[pos.section]
+        val level = c.arrangement.level(section,pos.progress)
+        val start = state.bar*c.meter.ticks
+        val original = raw.events.filter { it.voice == Voice.Melody && it.drum == null && !it.response }
+        val theme = state.theme.ifEmpty {
+            original.map { ThemeTone(it.pitch,it.start-start,it.duration,it.velocity) }
+        }
+        val use = when(section.type) {
+            SectionType.Intro, SectionType.Build -> ThemeUse.Fragment
+            SectionType.Breakdown -> ThemeUse.Answer
+            SectionType.Return -> ThemeUse.Variation
+            else -> if (pos.phrase % 2 == 1) ThemeUse.Answer else ThemeUse.Hook
+        }
+        fun shift(p: Int, steps: Int): Int {
+            val scale = c.scale.intervals
+            val candidates = (-3..12).flatMap { oct -> scale.map { 12*oct+c.tonic+it } }.sorted()
+            val index = candidates.indices.minBy { kotlin.math.abs(candidates[it]-p) }
+            return candidates[(index+steps).coerceIn(0,candidates.lastIndex)].coerceIn(0,127)
+        }
+        val melody = when(use) {
+            ThemeUse.Hook -> theme
+            ThemeUse.Fragment -> theme.filter { it.offset < c.meter.ticks*maxOf(1,c.phraseBars/2) }
+            ThemeUse.Answer -> theme.mapIndexed { i,t ->
+                if (i >= theme.size*3/4) t.copy(pitch = shift(t.pitch, -1)) else t
+            }
+            ThemeUse.Variation -> theme.mapIndexed { i,t ->
+                if (i >= theme.size*3/4) t.copy(pitch = shift(t.pitch,1)) else t
+            }
+        }.map { ScoreEvent(Voice.Melody,it.pitch,start+it.offset,it.duration,it.velocity) }
+        val end = start+c.phraseBars.toLong()*c.meter.ticks
+        val boundary = pos.phrase == section.phrases-1
+        val fills = if (boundary && section.type == SectionType.Build && section.drums) {
+            val beat = c.meter.unit
+            (0 until 4).map { i ->
+                ScoreEvent(Voice.Harmony,60,end-beat+i*beat/4,beat/8,
+                    0.35+i*0.08,Drum.Snare)
+            }
+        } else emptyList()
+        val events = (raw.events.filter { it.voice != Voice.Melody || it.drum != null || it.response } + melody + fills)
+            .filter { if (it.drum != null) section.drums else it.voice in section.layers }
+            .filterNot { boundary && section.type == SectionType.Build && it.start >= end-c.meter.unit/2 }
+            .map { e ->
+                val progress = (e.start-start).toDouble()/(end-start).coerceAtLeast(1)
+                val rise = if (section.type == SectionType.Build)
+                    (pos.phrase+progress)/section.phrases else 0.5
+                e.copy(velocity = (e.velocity*(0.65+0.35*level)).coerceIn(0.0,1.0),
+                    toneFactor = (0.45+0.4*level+0.15*rise).coerceIn(0.3,1.0))
+            }
+        return raw.copy(events = events.sortedBy { it.start }, next = raw.next.copy(theme = theme))
+    }
+
+    private fun generatePhrase(config: GenerationConfig, state: CompositionState): Segment {
         val c = config.validated()
         val r = RandomBits(state.random)
         val barTicks = c.meter.ticks

@@ -21,7 +21,7 @@ class DrumVoicingTest {
     @Test fun houseKeepsFourOnFloorAndBackbeat() {
         val engine = CompositionEngine()
         val config = GenerationConfig(drumLevel = 1.0).withDrumVoicing(DrumGroove.DeepHouse)
-        val events = engine.generate(config, engine.initial(42)).events.filter { it.drum != null }
+        val events = engine.generate(config.copy(arrangement = ArrangementSettings(enabled = false)), engine.initial(42)).events.filter { it.drum != null }
         assertEquals(listOf(0L, 960L, 1920L, 2880L),
             events.filter { it.drum == Drum.Kick && it.start < 3840 }.map { it.start })
         assertEquals(listOf(960L, 2880L),

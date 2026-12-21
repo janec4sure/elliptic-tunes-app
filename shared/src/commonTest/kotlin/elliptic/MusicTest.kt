@@ -22,7 +22,7 @@ class MusicTest {
         assertEquals(91,old.current.bpm)
         assertEquals(LoFiEffects(),old.current.loFi)
         assertEquals(SynthTimbre.Basic,old.current.harmony.timbre)
-        val preset = FactoryPresets.all.getValue("Japanese Lo-Fi Hip-Hop")
+        val preset = FactoryPresets.all.getValue("Japanese Lo-Fi Hip-Hop").copy(arrangement = ArrangementSettings(enabled = false))
         val saved = SavedSettings(current = preset, presets = mapOf("My beat" to preset))
         assertEquals(saved,json.decodeFromString<SavedSettings>(json.encodeToString(SavedSettings.serializer(),saved)))
     }
@@ -87,7 +87,7 @@ class MusicTest {
             harmonyRhythm = LayerRhythm(restChance = 1.0), durations = listOf(WeightedDuration(1920)),
             restChance = 0.0,crossBarTies = true,tieChance = 1.0)
         val engine = CompositionEngine()
-        val segment = engine.generate(c,engine.initial(42))
+        val segment = engine.generate(c.copy(arrangement = ArrangementSettings(enabled = false)),engine.initial(42))
         assertTrue(segment.events.none { it.voice == Voice.Harmony })
         assertEquals(c.phraseBars*2,segment.events.count { it.voice == Voice.Bass })
         assertTrue(segment.events.any { it.voice == Voice.Melody && it.duration > 2*QUARTER })
@@ -95,14 +95,14 @@ class MusicTest {
     @Test fun deepHouseGrooveAndRendering() {
         val c = FactoryPresets.all.getValue("Deep House")
         val engine = CompositionEngine()
-        val segment = engine.generate(c,engine.initial(c.seed))
+        val segment = engine.generate(c.copy(arrangement = ArrangementSettings(enabled = false)),engine.initial(c.seed))
         val firstBar = segment.events.filter { it.start < c.meter.ticks }
         assertEquals(listOf(0L,960L,1920L,2880L),firstBar.filter { it.drum == Drum.Kick }.map { it.start })
         assertEquals(listOf(960L,2880L),firstBar.filter { it.drum == Drum.Clap }.map { it.start })
         assertEquals(4,firstBar.count { it.drum == Drum.OpenHat })
         assertEquals(4,firstBar.count { it.voice == Voice.Bass })
         assertTrue(firstBar.any { it.voice == Voice.Harmony && it.drum == null })
-        val silent = engine.generate(c.copy(drumGroove = DrumGroove.Off),engine.initial(c.seed))
+        val silent = engine.generate(c.copy(drumGroove = DrumGroove.Off, arrangement = ArrangementSettings(enabled = false)),engine.initial(c.seed))
         assertTrue(silent.events.none { it.drum != null })
         val renderer = PcmRenderer(44100,emptyMap())
         renderer.enqueue(Drum.entries.map { RenderEvent(it.ordinal*2048L,2048,60,0.8,Instrument(),it) })
@@ -115,7 +115,7 @@ class MusicTest {
         }
     }
     @Test fun japaneseChillHopHarmonyAndGroove() {
-        val preset = FactoryPresets.all.getValue("Japanese Lo-Fi Hip-Hop")
+        val preset = FactoryPresets.all.getValue("Japanese Lo-Fi Hip-Hop").copy(arrangement = ArrangementSettings(enabled = false))
         val engine = CompositionEngine()
         val first = engine.generate(preset,engine.initial(preset.seed))
         assertEquals(first,engine.generate(preset,engine.initial(preset.seed)))
@@ -205,7 +205,8 @@ class MusicTest {
         }
     }
     @Test fun repeatedPhrasesAndExplicitChords() {
-        val c = GenerationConfig(relation = PhraseRelation.Repeat, chordQuality = ChordQuality.Sus4)
+        val c = GenerationConfig(relation = PhraseRelation.Repeat, chordQuality = ChordQuality.Sus4,
+            arrangement = ArrangementSettings(enabled = false))
         assertEquals(listOf(48,53,55),c.copy(tonic = 0).chord(0,3))
         val engine = CompositionEngine()
         val first = engine.generate(c,engine.initial(42))

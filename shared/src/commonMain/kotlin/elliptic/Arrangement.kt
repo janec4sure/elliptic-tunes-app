@@ -1,0 +1,75 @@
+package elliptic
+
+import kotlinx.serialization.Serializable
+import kotlin.math.sin
+import kotlin.math.PI
+
+@Serializable enum class ArrangementStyle { Ambient, Groove, Dance }
+@Serializable enum class Direction { Steady, Uplifting, Descending, Waves }
+@Serializable enum class SectionType { Intro, Main, Build, Drop, Breakdown, Return }
+@Serializable enum class ThemeUse { Hook, Answer, Variation, Fragment }
+@Serializable data class ArrangementSection(
+    val type: SectionType = SectionType.Main,
+    val phrases: Int = 2,
+    val energy: Double = 0.7,
+    val layers: Set<Voice> = Voice.entries.toSet(),
+    val drums: Boolean = true
+)
+@Serializable data class ArrangementSettings(
+    val enabled: Boolean = true, val style: ArrangementStyle = ArrangementStyle.Groove,
+    val energy: Double = 0.65, val direction: Direction = Direction.Waves,
+    val automatic: Boolean = true, val sections: List<ArrangementSection> = emptyList()
+) {
+    fun validated() = copy(energy = energy.coerceIn(0.0,1.0),
+        sections = sections.take(32).map { it.copy(phrases = it.phrases.coerceIn(1,8), energy = it.energy.coerceIn(0.0,1.0)) })
+    fun timeline(): List<ArrangementSection> {
+        if (!automatic && sections.isNotEmpty()) return sections
+        fun section(t: SectionType, e: Double): ArrangementSection {
+            val layers = when(t) {
+                SectionType.Intro, SectionType.Breakdown -> setOf(Voice.Melody, Voice.Harmony)
+                SectionType.Build -> setOf(Voice.Melody, Voice.Harmony)
+                else -> Voice.entries.toSet()
+            }
+            return ArrangementSection(t,2,e,layers,style != ArrangementStyle.Ambient &&
+                t in setOf(SectionType.Main,SectionType.Drop,SectionType.Return,SectionType.Build))
+        }
+        if (style == ArrangementStyle.Ambient) {
+            return listOf(section(SectionType.Intro,0.35), section(SectionType.Main,0.65),
+                section(SectionType.Breakdown,0.3), section(SectionType.Main,0.7),
+                section(SectionType.Return,0.85), section(SectionType.Breakdown,0.4),
+                section(SectionType.Main,0.6), section(SectionType.Return,0.35)).map {
+                it.copy(layers = if (it.type == SectionType.Main || it.type == SectionType.Return)
+                    Voice.entries.toSet() else it.layers, drums = false)
+            }
+        }
+        return listOf(section(SectionType.Intro,0.25), section(SectionType.Main,0.65),
+            section(SectionType.Breakdown,0.2), section(SectionType.Build,0.7),
+            section(if (style == ArrangementStyle.Dance) SectionType.Drop else SectionType.Main,0.95),
+            section(SectionType.Main,0.75), section(SectionType.Breakdown,0.25),
+            section(SectionType.Return,0.85))
+    }
+    fun level(section: ArrangementSection, progress: Double): Double {
+        val shape = when(direction) {
+            Direction.Steady -> 0.65
+            Direction.Uplifting -> 0.25+0.75*progress
+            Direction.Descending -> 1.0-0.75*progress
+            Direction.Waves -> 0.65+0.35*sin(progress*PI*4)
+        }
+        return ((0.3+0.7*energy)*section.energy*(0.5+0.5*shape)).coerceIn(0.0,1.0)
+    }
+}
+
+data class ThemeTone(val pitch: Int, val offset: Long, val duration: Int, val velocity: Double)
+data class ArrangementPosition(val section: Int, val phrase: Int, val cycle: Long, val progress: Double)
+fun ArrangementSettings.position(bar: Long, phraseBars: Int): ArrangementPosition {
+    val sections = timeline()
+    val total = sections.sumOf { it.phrases }.toLong().coerceAtLeast(1)
+    val phrase = bar / phraseBars
+    var local = phrase % total
+    for ((index,s) in sections.withIndex()) {
+        if (local < s.phrases) return ArrangementPosition(index,local.toInt(),phrase/total,
+            phrase.toDouble().rem(total.toDouble())/total)
+        local -= s.phrases
+    }
+    return ArrangementPosition(0,0,0,0.0)
+}
