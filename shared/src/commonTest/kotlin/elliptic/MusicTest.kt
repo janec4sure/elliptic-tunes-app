@@ -3,6 +3,19 @@ package elliptic
 import kotlin.test.*
 
 class MusicTest {
+    @Test fun percussionEffectsStayOnTheirSelectedSound() {
+        fun render(drum: Drum): FloatArray {
+            val renderer = PcmRenderer(8000,emptyMap())
+            renderer.setDrumParts(emptyMap(),null,0.45,mapOf(
+                Drum.Clap to Effects(echo = 1.0,delayMs = 100.0,feedback = 0.0)))
+            renderer.enqueue(listOf(RenderEvent(0,200,60,0.8,Instrument(),drum)))
+            return FloatArray(4000).also { renderer.render(it) }
+        }
+        val clap = render(Drum.Clap)
+        val kick = render(Drum.Kick)
+        assertTrue(clap.sliceArray(1600 until 1900).any { kotlin.math.abs(it) > 0.001f })
+        assertTrue(kick.sliceArray(1600 until 1900).all { kotlin.math.abs(it) < 0.0001f })
+    }
     @Test fun settingsRemainCompatible() {
         val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true }
         val old = json.decodeFromString<SavedSettings>("""{"version":1,"current":{"bpm":91,"drumGroove":"DeepHouse"}}""")

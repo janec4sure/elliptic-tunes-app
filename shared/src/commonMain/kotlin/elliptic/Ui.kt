@@ -444,50 +444,64 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
     })
     val controller = Tunes.controller
     val player by controller.state.collectAsState()
-    FieldLabel("Drum groove")
-    Choices { DrumGroove.entries.forEach {
-        Choice(it.name,c.drumGroove == it) { controller.configure(c.copy(drumGroove = it)) }
-    } }
-    if (c.drumGroove != DrumGroove.Off) {
-        SliderSetting("Drum level",c.drumLevel,0f..1f) { controller.configure(c.copy(drumLevel = it)) }
-        SliderSetting("Percussion brightness",c.drumTone,0f..1f) { controller.configure(c.copy(drumTone = it)) }
-        FieldLabel("Solo percussion")
-        Choices {
-            Choice("All",c.soloDrum == null) { controller.configure(c.copy(soloDrum = null)) }
-            Drum.entries.forEach { d ->
-                Choice(d.name,c.soloDrum == d) { controller.configure(c.copy(soloDrum = d)) }
-            }
-        }
-        AdvancedControls("individual drum levels") {
-            Drum.entries.forEach { d ->
-                SliderSetting(d.name,c.drumLevels[d] ?: 1.0,0f..1f) {
-                    controller.configure(c.copy(drumLevels = c.drumLevels + (d to it)))
+    var drumsSelected by remember { mutableStateOf(false) }
+    var drumPart by remember { mutableStateOf(Drum.Clap) }
+    Heading("Layer mixer")
+    Choices {
+        Voice.entries.forEach { Choice(it.name,!drumsSelected && voice == it) { voice = it; drumsSelected = false } }
+        Choice("Drums",drumsSelected) { drumsSelected = true }
+    }
+    if (drumsSelected) {
+        FieldLabel("Drum groove")
+        Choices { DrumGroove.entries.forEach {
+            Choice(it.name,c.drumGroove == it) { controller.configure(c.copy(drumGroove = it)) }
+        } }
+        if (c.drumGroove != DrumGroove.Off) {
+            SliderSetting("Drum level",c.drumLevel,0f..1f) { controller.configure(c.copy(drumLevel = it)) }
+            SliderSetting("Percussion brightness",c.drumTone,0f..1f) { controller.configure(c.copy(drumTone = it)) }
+            FieldLabel("Solo percussion")
+            Choices {
+                Choice("All",c.soloDrum == null) { controller.configure(c.copy(soloDrum = null)) }
+                Drum.entries.forEach { d ->
+                    Choice(d.name,c.soloDrum == d) { controller.configure(c.copy(soloDrum = d)) }
                 }
             }
-        }
-        if (c.drumGroove == DrumGroove.ChillHop) {
-            SliderSetting("Drum variation",c.drumVariation,0f..1f) { controller.configure(c.copy(drumVariation = it)) }
-        }
-        SliderSetting("Drum reverb",c.drumEffects.reverb,0f..1f) {
-            controller.configure(c.copy(drumEffects = c.drumEffects.copy(reverb = it)))
-        }
-        SliderSetting("Drum echo",c.drumEffects.echo,0f..1f) {
-            controller.configure(c.copy(drumEffects = c.drumEffects.copy(echo = it)))
-        }
-        if (c.drumEffects.echo > 0) {
-            SliderSetting("Drum echo time (ms)",c.drumEffects.delayMs,40f..1500f) {
-                controller.configure(c.copy(drumEffects = c.drumEffects.copy(delayMs = it)))
+            AdvancedControls("individual drum levels") {
+                Drum.entries.forEach { d ->
+                    SliderSetting(d.name,c.drumLevels[d] ?: 1.0,0f..1f) {
+                        controller.configure(c.copy(drumLevels = c.drumLevels + (d to it)))
+                    }
+                }
             }
-            SliderSetting("Drum echo feedback",c.drumEffects.feedback,0f..0.85f) {
-                controller.configure(c.copy(drumEffects = c.drumEffects.copy(feedback = it)))
+            if (c.drumGroove == DrumGroove.ChillHop) {
+                SliderSetting("Drum variation",c.drumVariation,0f..1f) { controller.configure(c.copy(drumVariation = it)) }
+            }
+            SliderSetting("Drum reverb",c.drumEffects.reverb,0f..1f) {
+                controller.configure(c.copy(drumEffects = c.drumEffects.copy(reverb = it)))
+            }
+            SliderSetting("Drum echo",c.drumEffects.echo,0f..1f) {
+                controller.configure(c.copy(drumEffects = c.drumEffects.copy(echo = it)))
+            }
+            if (c.drumEffects.echo > 0) {
+                SliderSetting("Drum echo time (ms)",c.drumEffects.delayMs,40f..1500f) {
+                    controller.configure(c.copy(drumEffects = c.drumEffects.copy(delayMs = it)))
+                }
+                SliderSetting("Drum echo feedback",c.drumEffects.feedback,0f..0.85f) {
+                    controller.configure(c.copy(drumEffects = c.drumEffects.copy(feedback = it)))
+                }
+            }
+            if (c.drumEffects.reverb > 0) SliderSetting("Drum room size",c.drumEffects.room,0f..1f) {
+                controller.configure(c.copy(drumEffects = c.drumEffects.copy(room = it)))
             }
         }
-        if (c.drumEffects.reverb > 0) SliderSetting("Drum room size",c.drumEffects.room,0f..1f) {
-            controller.configure(c.copy(drumEffects = c.drumEffects.copy(room = it)))
-        }
+        Heading("Percussion effects")
+        Text("Choose a sound to edit its effects before the drum mix bus.")
+        Choices { Drum.entries.forEach { d -> Choice(d.name,drumPart == d) { drumPart = d } } }
+        val fx = c.drumPartEffects[drumPart] ?: Effects()
+        fun updatePart(value: Effects) = change(c.copy(drumPartEffects = c.drumPartEffects + (drumPart to value)))
+        EffectsEditor(fx, ::updatePart)
+        return
     }
-    FieldLabel("Musical layer")
-    Choices { Voice.entries.forEach { Choice(it.name,voice == it) { voice = it } } }
     Heading("Synthesizer")
     FieldLabel("Sound engine")
     Choices { SynthTimbre.entries.forEach { Choice(scaleLabelForSynth(it),i.sample == null && i.timbre == it) {
@@ -550,6 +564,16 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
         SliderSetting("Release seconds",i.envelope.release,0.005f..5f) { update(i.copy(envelope = i.envelope.copy(release = it))) }
     }
 }
+@Composable private fun EffectsEditor(fx: Effects, change: (Effects) -> Unit) {
+    SliderSetting("Echo mix",fx.echo,0f..1f) { change(fx.copy(echo = it)) }
+    if (fx.echo > 0) {
+        SliderSetting("Echo time (ms)",fx.delayMs,40f..1500f) { change(fx.copy(delayMs = it)) }
+        SliderSetting("Echo feedback",fx.feedback,0f..0.85f) { change(fx.copy(feedback = it)) }
+    }
+    SliderSetting("Reverb mix",fx.reverb,0f..1f) { change(fx.copy(reverb = it)) }
+    if (fx.reverb > 0) SliderSetting("Room size",fx.room,0f..1f) { change(fx.copy(room = it)) }
+}
+
 @Composable private fun TrackView(state: PlayerState, config: GenerationConfig) {
     val lanes = listOf("Melody", "Bass", "Harmony", "Drums")
     val colors = listOf(Color(0xFF9CCBFF), Color(0xFF72D6B0), Color(0xFFC6A5F5), Color(0xFFFFB86C))

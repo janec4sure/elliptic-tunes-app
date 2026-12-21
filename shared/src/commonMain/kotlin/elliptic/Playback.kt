@@ -228,13 +228,15 @@ class PlaybackController {
                         renderer.volume = requested.volume
                         Voice.entries.forEach { renderer.setEffects(it,requested.instrument(it).effects) }
                         renderer.setDrumEffects(requested.drumEffects)
-                        renderer.setDrumParts(requested.drumLevels,requested.soloDrum,requested.drumTone)
+                        renderer.setDrumParts(requested.drumLevels,requested.soloDrum,requested.drumTone,requested.drumPartEffects)
                         renderer.setLoFi(requested.loFi)
                         while (timeline.size > 1 && timeline[0].end <= renderer.frame) timeline.removeAt(0)
                         val current = timeline.firstOrNull()
                         // Apply musical edits on the next render block. Limit rebuilds while dragging
                         // sliders to keep audio rendering responsive. Volume is smoothed separately.
-                        val musicalChange = requested.copy(volume = config.volume) != config
+                        val musicalChange = requested.copy(volume = config.volume, loFi = config.loFi,
+                            drumEffects = config.drumEffects, drumPartEffects = config.drumPartEffects,
+                            drumLevels = config.drumLevels, soloDrum = config.soloDrum, drumTone = config.drumTone) != config
                         if (current != null && musicalChange && renderer.frame-lastRebuild >= rate/20) {
                             val localBar = ((renderer.frame-current.start)/current.barFrames).toLong()
                                 .coerceIn(0, (current.config.phraseBars-1).toLong())
@@ -248,7 +250,7 @@ class PlaybackController {
                             nextFrame = renderer.frame
                             lastRebuild = renderer.frame
                         } else if (!musicalChange) {
-                            config = config.copy(volume = requested.volume)
+                            config = requested
                         }
                         previews.tryReceive().getOrNull()?.let { instrument ->
                             renderer.enqueue(listOf(RenderEvent(renderer.frame+512,rate.toLong(),60,0.8,instrument)))
