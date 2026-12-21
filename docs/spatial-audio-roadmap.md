@@ -114,7 +114,28 @@ within their limits. Zero or disabled effects require permission to activate.
 
 Automated checks cover delay routing, room timing and mono width, deterministic
 chorus, preset round trips and factory permissions. Android and iOS simulator
-builds and tests cover the shared implementation. The user reported successful listening verification. Physical device CPU and
+builds and tests cover the shared implementation. The user reported successful
+listening verification. Physical device CPU and
 memory profiling remains a follow-up. Delay time changes now crossfade fixed
 read positions to avoid pitch sweeps. Spatial edits release their temporary
 playback override when the next newly planned scene begins.
+
+## Deferred physical device profiling
+
+Parked at the user's request. Revisit during Stage 3 performance work or
+before declaring mobile performance measured.
+
+- On Android, connect a physical phone with USB debugging and use Android
+  Studio's release based profileable build and CPU system trace. Use a debug
+  build for Java/Kotlin allocations or a heap dump. Capture process memory
+  with `adb shell dumpsys meminfo elliptic.android`.
+- On iPhone, select the device in Xcode and use Product → Profile. Record
+  Time Profiler and Allocations, with Leaks or Energy Log as needed.
+- Record about five minutes each of Liquid DnB, Deep House with wide effects,
+  maximum Evolution, repeated preset changes and background playback.
+- Note CPU spikes, steady memory and growth, audio dropouts, battery and heat.
+  Save traces with device model, OS, app version and scenario. Check audible
+  glitches against the trace timestamps.
+
+References: [Android profiling](https://developer.android.com/studio/profile/index.html)
+and [Apple profiling](https://developer.apple.com/documentation/xcode/improving-your-app-s-performance).
