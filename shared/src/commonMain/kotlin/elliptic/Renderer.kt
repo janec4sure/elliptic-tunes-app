@@ -5,7 +5,9 @@ import kotlin.math.*
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 
 data class Sample(val root: Int, val rate: Int, val pcm: FloatArray,
-    val loopStart: Int = 0, val loopEnd: Int = 0)
+    val loopStart: Int = 0, val loopEnd: Int = 0, val right: FloatArray? = null) {
+    init { require(right == null || right.size == pcm.size) }
+}
 typealias SampleBank = Map<String, List<Sample>>
 
 @OptIn(ExperimentalResourceApi::class)
@@ -23,10 +25,12 @@ suspend fun loadSamples(): SampleBank {
 
 /** Match patch levels while retaining the relative dynamics between its notes. */
 fun normalizeSamples(samples: List<Sample>): List<Sample> {
-    val peak = samples.maxOfOrNull { s -> s.pcm.maxOfOrNull { abs(it).toDouble() } ?: 0.0 } ?: 0.0
+    val peak = samples.maxOfOrNull { s -> maxOf(s.pcm.maxOfOrNull { abs(it).toDouble() } ?: 0.0,
+        s.right?.maxOfOrNull { abs(it).toDouble() } ?: 0.0) } ?: 0.0
     if (peak < 0.00001) return samples
     val gain = (0.72/peak).coerceAtMost(80.0).toFloat()
-    return samples.map { s -> s.copy(pcm = FloatArray(s.pcm.size) { s.pcm[it]*gain }) }
+    return samples.map { s -> s.copy(pcm = FloatArray(s.pcm.size) { s.pcm[it]*gain },
+        right = s.right?.let { channel -> FloatArray(channel.size) { channel[it]*gain } }) }
 }
 
 fun decodeWave(bytes: ByteArray, root: Int): Sample {
@@ -45,14 +49,12 @@ fun decodeWave(bytes: ByteArray, root: Int): Sample {
             "fmt " -> { require(size >= 16 && short(pos+8) == 1 && short(pos+22) == 16)
                 channels = short(pos+10); rate = int(pos+12) }
             "data" -> {
-                require(channels > 0 && rate > 0)
-                val pcm = FloatArray(size/(2*channels)) { n ->
-                    val at = pos+8+n*channels*2
-                    var sum = 0.0
-                    for (ch in 0 until channels) sum += short(at+ch*2).toShort().toInt()/32768.0
-                    (sum/channels).toFloat()
+                require(channels in 1..2 && rate > 0 && size % (2*channels) == 0)
+                val frames = size/(2*channels)
+                fun channel(ch: Int) = FloatArray(frames) { n ->
+                    short(pos+8+(n*channels+ch)*2).toShort().toInt()/32768f
                 }
-                return Sample(root,rate,pcm)
+                return Sample(root,rate,channel(0),right = if (channels == 2) channel(1) else null)
             }
         }
         pos += 8 + size + (size and 1)
@@ -67,6 +69,8 @@ private class Slot {
     var age = 0L
     var length = 0L
     var phase = 0.0
+    var cyclesL = 0.0
+    var cyclesR = 0.0
     var step = 0.0
     var samplePos = 0.0
     var sampleStep = 0.0
@@ -82,6 +86,14 @@ private class Slot {
     var fadeRemaining = 0
     var fadeTotal = 0
     var fadeInFrames = 0
+    var xr1 = 0.0
+    var xr2 = 0.0
+    var yr1 = 0.0
+    var yr2 = 0.0
+    var width = 1.0
+    var targetWidth = 1.0
+    var spread = 0.0
+    var targetSpread = 0.0
     var x1 = 0.0
     var x2 = 0.0
     var y1 = 0.0
@@ -205,13 +217,40 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
             } else if (s.drum == null) {
                 val i = track?.instrument ?: scene.config.instrument(s.layer)
                 s.targetLevel = i.gain
-                s.targetLeft = sqrt((1-i.pan)/2); s.targetRight = sqrt((1+i.pan)/2)
+                val stereo = s.sample?.right != null
+                val spatial = spatialInstrument(s.trackId,s.layer) ?: i
+                s.targetLeft = if (stereo) sqrt(1-spatial.pan.coerceAtLeast(0.0)) else sqrt((1-spatial.pan)/2)
+                s.targetRight = if (stereo) sqrt(1+spatial.pan.coerceAtMost(0.0)) else sqrt((1+spatial.pan)/2)
+                s.targetWidth = spatial.stereoWidth; s.targetSpread = spatial.synthSpread
                 val omega = 2*PI*i.cutoff.coerceAtMost(rate*0.45)/rate
                 val cosine = cos(omega); val alpha = sin(omega)/(2*i.resonance); val norm = 1/(1+alpha)
                 s.tb0 = (1-cosine)*0.5*norm; s.tb1 = (1-cosine)*norm; s.tb2 = s.tb0
                 s.ta1 = -2*cosine*norm; s.ta2 = (1-alpha)*norm
                 s.ramp = (rate*0.08).toInt().coerceAtLeast(1)
             }
+        }
+    }
+    private var spatialConfig: GenerationConfig? = null
+    private fun spatialInstrument(id: String?, layer: Voice): Instrument? {
+        val c = spatialConfig ?: return null
+        return if (id != null) c.tracks?.firstOrNull { it.id == id }?.instrument else c.instrument(layer)
+    }
+
+    /** Change width and spread in place while preserving voice and effect state. */
+    fun updateSpatial(config: GenerationConfig?) {
+        spatialConfig = config
+        if (config == null) return
+        for (s in slots) if (s.active && (s.drum == null || s.trackId != null)) {
+            val i = spatialInstrument(s.trackId,s.layer) ?: continue
+            s.targetWidth = i.stereoWidth; s.targetSpread = i.synthSpread
+            if (s.ramp == 0) {
+                s.targetLevel = s.level
+                s.tb0 = s.b0; s.tb1 = s.b1; s.tb2 = s.b2; s.ta1 = s.a1; s.ta2 = s.a2
+            }
+            val stereo = s.sample?.right != null
+            s.targetLeft = if (stereo) sqrt(1-i.pan.coerceAtLeast(0.0)) else sqrt((1-i.pan)/2)
+            s.targetRight = if (stereo) sqrt(1+i.pan.coerceAtMost(0.0)) else sqrt((1+i.pan)/2)
+            s.ramp = (rate*0.08).toInt().coerceAtLeast(1)
         }
     }
     private var pending = emptyList<RenderEvent>()
@@ -251,6 +290,7 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
     /** Drop future notes and briefly fade sounding voices without resetting the audio clock. */
     fun replaceSchedule(fadeFrames: Int) {
         scheduledFadeFrame = null
+        spatialConfig = null
         scenes = emptyList()
         pending = emptyList()
         index = 0
@@ -288,7 +328,8 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         val i = e.instrument
         s.active = true; s.age = 0; s.length = e.length.coerceAtLeast(1)
         s.fadeRemaining = 0; s.fadeTotal = 0; s.fadeInFrames = e.fadeInFrames
-        s.phase = 0.0; s.samplePos = 0.0; s.inst = i; s.velocity = e.velocity
+        s.phase = 0.0; s.cyclesL = 0.0; s.cyclesR = 0.0
+        s.samplePos = 0.0; s.inst = i; s.velocity = e.velocity
         s.level = i.gain; s.ramp = 0
         s.drum = e.drum
         s.layer = e.layer
@@ -304,13 +345,21 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         }
         s.sampleStep = s.sample?.let { it.rate.toDouble()/rate * 2.0.pow((pitch-it.root)/12.0) } ?: 1.0
         s.x1 = 0.0; s.x2 = 0.0; s.y1 = 0.0; s.y2 = 0.0
+        s.xr1 = 0.0; s.xr2 = 0.0; s.yr1 = 0.0; s.yr2 = 0.0
+        val spatial = spatialInstrument(e.trackId,e.layer) ?: i
+        s.width = spatial.stereoWidth; s.targetWidth = spatial.stereoWidth
+        s.spread = spatial.synthSpread; s.targetSpread = spatial.synthSpread
         val omega = 2.0*PI*i.cutoff.coerceAtMost(rate*0.45)/rate
         val cosine = cos(omega)
         val alpha = sin(omega)/(2.0*i.resonance)
         val norm = 1.0/(1.0+alpha)
         s.b0 = (1.0-cosine)*0.5*norm; s.b1 = (1.0-cosine)*norm; s.b2 = s.b0
         s.a1 = -2.0*cosine*norm; s.a2 = (1.0-alpha)*norm
-        s.left = sqrt((1.0-i.pan)/2.0); s.right = sqrt((1.0+i.pan)/2.0)
+        if (s.sample?.right != null) {
+            s.left = sqrt(1-spatial.pan.coerceAtLeast(0.0)); s.right = sqrt(1+spatial.pan.coerceAtMost(0.0))
+        } else {
+            s.left = sqrt((1.0-spatial.pan)/2.0); s.right = sqrt((1.0+spatial.pan)/2.0)
+        }
     }
     private fun blep(t: Double, dt: Double): Double = when {
         t < dt -> { val x=t/dt; x+x-x*x-1.0 }
@@ -353,6 +402,80 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         }
         return (bright*shape+body)*minOf(1.0,t/0.001)
     }
+    private fun synthSignal(s: Slot, cycles: Double? = null, step: Double = s.step): Double {
+        val p = cycles?.rem(1.0) ?: s.phase
+        return when(s.inst.timbre) {
+            SynthTimbre.ElectricPiano -> {
+                val t = s.age.toDouble()/rate
+                val brightness = (0.25+0.75*s.velocity)*exp(-t/0.35)
+                fun partial(n: Int) = if (step*n < 0.45) sin(2*PI*p*n) else 0.0
+                (partial(1)+brightness*(0.32*partial(2)+0.19*partial(3)+0.10*partial(4)))*0.8
+            }
+            SynthTimbre.DrawbarOrgan -> {
+                fun partial(n: Int) = if (step*n < 0.45) sin(2*PI*p*n) else 0.0
+                val color = s.inst.harmonicContent
+                (partial(1)+0.32*partial(2)+0.22*partial(3)+
+                    color*(0.22*partial(4)+0.12*partial(6)))*0.62
+            }
+            SynthTimbre.MutedGuitar -> {
+                val t = s.age.toDouble()/rate
+                fun partial(n: Int) = if (step*n < 0.45) sin(2*PI*p*n) else 0.0
+                val pick = exp(-t/(0.025+0.09*s.inst.harmonicContent))
+                (partial(1)+0.48*partial(2)*exp(-t/0.13)+
+                    pick*(0.35*partial(3)+0.22*partial(4)+0.12*partial(5)))*0.75
+            }
+            SynthTimbre.WarmBass -> {
+                fun partial(n: Int) = if (step*n < 0.45) sin(2*PI*p*n) else 0.0
+                val color = s.inst.harmonicContent*2
+                (partial(1)+color*(0.22*partial(2)+0.08*partial(3)))*0.85
+            }
+            SynthTimbre.Supersaw, SynthTimbre.CloudPad -> {
+                val spread = 0.001+0.009*s.inst.harmonicContent
+                fun saw(ratio: Double): Double {
+                    val dt = (step*ratio).coerceAtMost(0.45)
+                    val phase = if (cycles == null) (s.age*dt)%1.0 else (cycles*ratio)%1.0
+                    return 2*phase-1.0-blep(phase,dt)
+                }
+                if (s.inst.timbre == SynthTimbre.Supersaw)
+                    (saw(1.0)+saw(1.0-spread)+saw(1.0+spread))/3
+                else {
+                    val t = s.age.toDouble()/rate
+                    val a = 2*PI*(cycles ?: (s.age*step))
+                    (sin(a)+0.5*sin(a*(1-spread))+0.5*sin(a*(1+spread)))*
+                        (0.8+0.2*sin(2*PI*0.4*t))*0.5
+                }
+            }
+            SynthTimbre.Pluck -> {
+                val t = s.age.toDouble()/rate
+                val brightness = (0.2+0.8*s.inst.harmonicContent)*exp(-t/0.12)
+                sin(2*PI*p)+if (step*2 < 0.45) brightness*0.5*sin(4*PI*p) else 0.0
+            }
+            SynthTimbre.Basic -> when(s.inst.wave) {
+            Wave.Sine -> sin(2*PI*p)
+            Wave.Triangle -> 1.0-4.0*abs(p-0.5)
+            Wave.Saw -> 2*p-1.0-blep(p,step)
+            Wave.Square -> (if (p < 0.5) 1.0 else -1.0) + blep(p,step) - blep((p+0.5)%1.0,step)
+            }
+        }
+    }
+
+
+    private fun sampleAt(channel: FloatArray, pos: Double, sample: Sample, looping: Boolean, cross: Int): Double {
+        val p = pos.toInt().coerceIn(0,channel.lastIndex-1)
+        val f = pos-p
+        var v = channel[p]*(1.0-f)+channel[p+1]*f
+        if (looping && pos >= sample.loopEnd-cross) {
+            val mix = ((pos-(sample.loopEnd-cross))/cross).coerceIn(0.0,1.0)
+            val other = (sample.loopStart+pos-(sample.loopEnd-cross)).coerceIn(0.0,(channel.size-2).toDouble())
+            val q = other.toInt()
+            val g = other-q
+            v = v*(1.0-mix)+(channel[q]*(1.0-g)+channel[q+1]*g)*mix
+        } else if (!looping) {
+            v *= ((channel.size-1-pos)/(sample.rate*0.015)).coerceIn(0.0,1.0)
+        }
+        return v
+    }
+
     fun render(out: FloatArray, frames: Int = out.size/2) {
         require(frames*2 <= out.size)
         for (n in 0 until frames) {
@@ -374,6 +497,7 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                 if (s.ramp > 0) {
                     val n = s.ramp.toDouble()
                     s.level += (s.targetLevel-s.level)/n
+                    s.width += (s.targetWidth-s.width)/n; s.spread += (s.targetSpread-s.spread)/n
                     s.left += (s.targetLeft-s.left)/n; s.right += (s.targetRight-s.right)/n
                     s.b0 += (s.tb0-s.b0)/n; s.b1 += (s.tb1-s.b1)/n; s.b2 += (s.tb2-s.b2)/n
                     s.a1 += (s.ta1-s.a1)/n; s.a2 += (s.ta2-s.a2)/n
@@ -394,9 +518,14 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                     if (s.fadeRemaining <= 0) { s.active = false; continue }
                     (s.fadeRemaining--).toDouble()/s.fadeTotal
                 } else 1.0
-                val signal = if (drum != null) {
-                    drumSignal(s,drum)
+                var signalL: Double
+                var signalR: Double
+                var stereo = false
+                if (drum != null) {
+                    signalL = drumSignal(s,drum)
+                    signalR = signalL
                 } else if (sample != null) {
+                    if (sample.pcm.size < 2) { s.active = false; continue }
                     val looping = sample.loopEnd > sample.loopStart && sample.loopEnd < sample.pcm.size
                     val cross = minOf((sample.rate*0.04).toInt().coerceAtLeast(1),
                         ((sample.loopEnd-sample.loopStart)/2).coerceAtLeast(1))
@@ -404,100 +533,65 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                         val span = sample.loopEnd-sample.loopStart-cross
                         if (span > 0) s.samplePos = sample.loopStart+cross+(s.samplePos-sample.loopEnd)%span
                     }
-                    val p = s.samplePos.toInt()
-                    if (p+1 >= sample.pcm.size) { s.active = false; continue }
-                    val f = s.samplePos-p
-                    var v = sample.pcm[p]*(1.0-f)+sample.pcm[p+1]*f
-                    if (looping && p >= sample.loopEnd-cross) {
-                        val mix = ((s.samplePos-(sample.loopEnd-cross))/cross).coerceIn(0.0,1.0)
-                        val other = (sample.loopStart+s.samplePos-(sample.loopEnd-cross)).toInt().coerceIn(0,sample.pcm.lastIndex)
-                        v = v*(1.0-mix)+sample.pcm[other]*mix
-                    } else if (!looping) {
-                        v *= ((sample.pcm.size-1-s.samplePos)/(sample.rate*0.015)).coerceIn(0.0,1.0)
-                    }
+                    if (s.samplePos.toInt()+1 >= sample.pcm.size) { s.active = false; continue }
+                    val left = sampleAt(sample.pcm,s.samplePos,sample,looping,cross)
+                    val right = sample.right
+                    if (right != null) {
+                        val r = sampleAt(right,s.samplePos,sample,looping,cross)
+                        val mid = (left+r)*0.5
+                        val side = (left-r)*0.5*s.width
+                        signalL = mid+side; signalR = mid-side; stereo = true
+                    } else { signalL = left; signalR = left }
                     s.samplePos += s.sampleStep
+                } else {
+                    val center = synthSignal(s)
+                    val lowGuard = ((s.step*rate-80.0)/170.0).coerceIn(0.0,1.0)
+                    val amount = s.spread*lowGuard
+                    val detune = 0.008*amount
+                    val stepL = (s.step*(1-detune)).coerceAtMost(0.45)
+                    val stepR = (s.step*(1+detune)).coerceAtMost(0.45)
+                    if (amount > 0.00001) {
+                        val blend = 0.45*amount
+                        signalL = center*(1-blend)+synthSignal(s,s.cyclesL,stepL)*blend
+                        signalR = center*(1-blend)+synthSignal(s,s.cyclesR,stepR)*blend
+                        stereo = true
+                    } else { signalL = center; signalR = center }
+                    s.cyclesL += stepL; s.cyclesR += stepR
+                    s.phase = (s.phase+s.step)%1.0
+                }
+                val filtered = s.b0*signalL+s.b1*s.x1+s.b2*s.x2-s.a1*s.y1-s.a2*s.y2
+                s.x2 = s.x1; s.x1 = signalL; s.y2 = s.y1; s.y1 = filtered
+                val filteredR = if (stereo) {
+                    val v = s.b0*signalR+s.b1*s.xr1+s.b2*s.xr2-s.a1*s.yr1-s.a2*s.yr2
+                    s.xr2 = s.xr1; s.xr1 = signalR; s.yr2 = s.yr1; s.yr1 = v
                     v
                 } else {
-                    val p = s.phase
-                    val v = when(s.inst.timbre) {
-                        SynthTimbre.ElectricPiano -> {
-                            val t = s.age.toDouble()/rate
-                            val brightness = (0.25+0.75*s.velocity)*exp(-t/0.35)
-                            fun partial(n: Int) = if (s.step*n < 0.45) sin(2*PI*p*n) else 0.0
-                            (partial(1)+brightness*(0.32*partial(2)+0.19*partial(3)+0.10*partial(4)))*0.8
-                        }
-                        SynthTimbre.DrawbarOrgan -> {
-                            fun partial(n: Int) = if (s.step*n < 0.45) sin(2*PI*p*n) else 0.0
-                            val color = s.inst.harmonicContent
-                            (partial(1)+0.32*partial(2)+0.22*partial(3)+
-                                color*(0.22*partial(4)+0.12*partial(6)))*0.62
-                        }
-                        SynthTimbre.MutedGuitar -> {
-                            val t = s.age.toDouble()/rate
-                            fun partial(n: Int) = if (s.step*n < 0.45) sin(2*PI*p*n) else 0.0
-                            val pick = exp(-t/(0.025+0.09*s.inst.harmonicContent))
-                            (partial(1)+0.48*partial(2)*exp(-t/0.13)+
-                                pick*(0.35*partial(3)+0.22*partial(4)+0.12*partial(5)))*0.75
-                        }
-                        SynthTimbre.WarmBass -> {
-                            fun partial(n: Int) = if (s.step*n < 0.45) sin(2*PI*p*n) else 0.0
-                            val color = s.inst.harmonicContent*2
-                            (partial(1)+color*(0.22*partial(2)+0.08*partial(3)))*0.85
-                        }
-                        SynthTimbre.Supersaw, SynthTimbre.CloudPad -> {
-                            val spread = 0.001+0.009*s.inst.harmonicContent
-                            fun saw(ratio: Double): Double {
-                                val dt = (s.step*ratio).coerceAtMost(0.45)
-                                val phase = (s.age*dt)%1.0
-                                return 2*phase-1.0-blep(phase,dt)
-                            }
-                            if (s.inst.timbre == SynthTimbre.Supersaw)
-                                (saw(1.0)+saw(1.0-spread)+saw(1.0+spread))/3
-                            else {
-                                val t = s.age.toDouble()/rate
-                                val a = 2*PI*s.age*s.step
-                                (sin(a)+0.5*sin(a*(1-spread))+0.5*sin(a*(1+spread)))*
-                                    (0.8+0.2*sin(2*PI*0.4*t))*0.5
-                            }
-                        }
-                        SynthTimbre.Pluck -> {
-                            val t = s.age.toDouble()/rate
-                            val brightness = (0.2+0.8*s.inst.harmonicContent)*exp(-t/0.12)
-                            sin(2*PI*p)+if (s.step*2 < 0.45) brightness*0.5*sin(4*PI*p) else 0.0
-                        }
-                        SynthTimbre.Basic -> when(s.inst.wave) {
-                        Wave.Sine -> sin(2*PI*p)
-                        Wave.Triangle -> 1.0-4.0*abs(p-0.5)
-                        Wave.Saw -> 2*p-1.0-blep(p,s.step)
-                        Wave.Square -> (if (p < 0.5) 1.0 else -1.0) + blep(p,s.step) - blep((p+0.5)%1.0,s.step)
-                        }
-                    }
-                    s.phase = (p+s.step)%1.0
-                    v
+                    s.xr1 = s.x1; s.xr2 = s.x2; s.yr1 = s.y1; s.yr2 = s.y2
+                    filtered
                 }
-                val filtered = s.b0*signal+s.b1*s.x1+s.b2*s.x2-s.a1*s.y1-s.a2*s.y2
-                s.x2 = s.x1; s.x1 = signal; s.y2 = s.y1; s.y1 = filtered
                 val attackFade = if (s.fadeInFrames > 0) (s.age.toDouble()/s.fadeInFrames).coerceIn(0.0,1.0) else 1.0
-                val v = filtered*env*fade*attackFade*s.velocity*s.level*0.35 *
-                    (if (s.drum != null) 1.0 else when(s.layer) {
+                val amplitude = env*fade*attackFade*s.velocity*s.level*0.35 *
+                    (if (drum != null) 1.0 else when(s.layer) {
                         Voice.Bass -> bassGain
                         Voice.Melody -> melodyGain
                         Voice.Harmony -> 1.0
                     })
+                val v = filtered*amplitude
+                val vr = filteredR*amplitude
                 if (drum != null) {
                     val level = if (soloDrum == null || soloDrum == drum) drumLevels[drum] ?: 1.0 else 0.0
                     val trackBus = s.trackId?.let { trackBuses[it] }
                     val part = drumPartBuses[drum.ordinal]
-                    val dl = v*s.left*level; val dr = v*s.right*level
+                    val dl = v*s.left*level; val dr = vr*s.right*level
                     if (part != null) { part.inputL += dl; part.inputR += dr }
                     if (trackBus != null) { trackBus.inputL += dl; trackBus.inputR += dr }
                     else { drumBus.inputL += dl; drumBus.inputR += dr }
                 } else {
                     val trackId = s.trackId
                     val trackBus = trackId?.let { trackBuses[it] }
-                    if (trackBus != null) { trackBus.inputL += v*s.left; trackBus.inputR += v*s.right }
-                    else if (trackId == null) { buses[s.layer.ordinal].inputL += v*s.left; buses[s.layer.ordinal].inputR += v*s.right }
-                    else { l += v*s.left; r += v*s.right }
+                    if (trackBus != null) { trackBus.inputL += v*s.left; trackBus.inputR += vr*s.right }
+                    else if (trackId == null) { buses[s.layer.ordinal].inputL += v*s.left; buses[s.layer.ordinal].inputR += vr*s.right }
+                    else { l += v*s.left; r += vr*s.right }
                 }
                 s.age++
             }

@@ -304,5 +304,50 @@
     "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
     "sha256": "93bbec47e953c5bf8b47c11d05884b69da3c949d946b5c899d9cb6fb2e50cce8",
     "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
+  },
+  {
+    "file": "stereo-piano-C3.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Kawai/Sustains/GPiano_sus_C3_v2_rr1_Player.wav",
+    "source_sha256": "fce33012fe900309abafd1a4d6d254d142b0cbf33834c7a72c2fd1ada4e746e1",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL",
+    "sha256": "b249d1f0a3f5945237cdba5ea138fc04c8c22f010325c1deb1952c05a163fbf7",
+    "modifications": "Resampled to stereo 22050 Hz PCM16 and trimmed to 4 seconds."
+  },
+  {
+    "file": "stereo-piano-C4.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Kawai/Sustains/GPiano_sus_C4_v2_rr1_Player.wav",
+    "source_sha256": "69845de40a38ed6501746520f9f385ae56200a4372faed48178e64a32a75e58c",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL",
+    "sha256": "75c26e2ce4a1bf015970d28cb3ea4c9b010a1a7a9d87708f8474809e824f5d66",
+    "modifications": "Resampled to stereo 22050 Hz PCM16 and trimmed to 4 seconds."
+  },
+  {
+    "file": "stereo-piano-C5.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Kawai/Sustains/GPiano_sus_C5_v2_rr1_Player.wav",
+    "source_sha256": "f56e64651eed9bdc88abb53eff3beb9a6e89d787f29fef7758f04b6da09397c9",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL",
+    "sha256": "bd52d041924aa7fd845c8f2067f3b136f5470f5f45adebbff14babd65bb4d6dc",
+    "modifications": "Resampled to stereo 22050 Hz PCM16 and trimmed to 4 seconds."
+  },
+  {
+    "file": "stereo-vibraphone-C3.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Vibraphone/Soft%20Mallets/Vibes_soft_C3_v2_rr1_Main.wav",
+    "source_sha256": "83950902ab4323f372bbf81b924fc05c6bd0ea42c9742db44464d562c20414bf",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL",
+    "sha256": "9cbb09d44da168a23f8ace2291a7a090968125a6ad3c5305ced247865f2f1bd9",
+    "modifications": "Resampled to stereo 22050 Hz PCM16 and trimmed to 4 seconds."
+  },
+  {
+    "file": "stereo-vibraphone-C5.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Vibraphone/Soft%20Mallets/Vibes_soft_C5_v2_rr1_Main.wav",
+    "source_sha256": "129c5661e386f3c08a4f777c108815f174d96e02f5fb4b4026a9437905327847",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL",
+    "sha256": "a1b82ba6b833d6e1143f261dee6433f32a6015b1cdcc38c9d8fadd635e3f1e0b",
+    "modifications": "Resampled to stereo 22050 Hz PCM16 and trimmed to 4 seconds."
   }
 ]

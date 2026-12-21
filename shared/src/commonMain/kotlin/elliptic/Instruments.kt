@@ -2,11 +2,14 @@ package elliptic
 
 /** GM program numbers are zero-based internally. */
 data class SamplePatch(val id: String, val label: String, val program: Int?, val roots: Map<String,Int>,
-    val sustained: Boolean = false, val envelope: Envelope = Envelope(0.004,0.12,1.0,0.18))
+    val sustained: Boolean = false, val envelope: Envelope = Envelope(0.004,0.12,1.0,0.18),
+    val stereo: Boolean = false)
 
 object InstrumentCatalog {
     private val cRoots = mapOf("C3" to 48,"C4" to 60,"C5" to 72)
     val patches = listOf(
+        SamplePatch("stereo-piano","Stereo grand piano",0,cRoots,stereo = true),
+        SamplePatch("stereo-vibraphone","Stereo vibraphone",11,mapOf("C3" to 48,"C5" to 72),stereo = true),
         SamplePatch("piano","Piano",0,cRoots),
         SamplePatch("electric-piano","Electric piano",4,cRoots),
         SamplePatch("marimba","Marimba",12,mapOf("F3" to 53,"C4" to 60,"B4" to 71)),

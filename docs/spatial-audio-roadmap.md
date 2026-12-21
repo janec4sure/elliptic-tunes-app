@@ -1,11 +1,11 @@
 # Spatial audio and mix roadmap
 
-Work through these stages in order, starting with the track foundation. Each stage should ship with automated tests and a headphone listening check before starting the next. Stage 0 implementation is recorded in [the completion plan](stage-0-completion-plan.md). The user reported device verification complete. Quantitative device profiling remains unrecorded. Later stages are planned.
+Work through these stages in order, starting with the track foundation. Each stage should ship with automated tests and a headphone listening check before starting the next. Stage 1 is implemented in v0.7.33 with selectable stereo piano and vibraphone. Broader sample replacement remains in Stage 4. Stage 0 implementation is recorded in [the completion plan](stage-0-completion-plan.md). The user reported device verification complete. Quantitative device profiling remains unrecorded. Later stages are planned.
 
 ## Current signal path
 
 - Android AudioTrack and iOS AVAudioEngine already receive stereo PCM.
-- `decodeWave` in `Renderer.kt` averages sample channels to mono. Synth voices produce a mono signal and use equal-power pan.
+- `decodeWave` in `Renderer.kt` preserves stereo channels. Stereo samples use balance and width. Synth voices support optional spread.
 - `LayerEffects` provides cross-feedback delay and stereo comb reverb with a mono reverb send. It has limited spatial controls.
 - The drum bus has tone filtering and optional per-part effects. There is no dedicated kick-to-bass ducking or drum bus compressor.
 - The output uses per-channel tanh saturation. There is no linked look-ahead limiter or loudness/correlation meter.
@@ -72,3 +72,20 @@ Introduce a Playground **Mix** section with Space, Width, Punch, Depth and Maste
 - [Sound On Sound: stereo mixing, reflections and low-end placement](https://www.soundonsound.com/techniques/improving-your-stereo-mixing)
 - [Universal Audio: stereo width and depth](https://www.uaudio.com/blogs/ua/studio-basics-mixing-stereo)
 - [DnB Academy: drum and bass mixdown](https://app.dnbacademy.net/learn/how-to-mix-drum-and-bass)
+
+## Stage 1 verification
+
+Stereo grand piano and stereo vibraphone are available in each track’s sound
+selector. In advanced sound shaping, Width folds stereo samples to mono at 0%
+and preserves the source at 100%. Pan balances stereo sources. Synth spread is
+a separate control and defaults to zero. Synth spread fades in above 80 Hz and
+reaches its configured amount at 250 Hz.
+
+Existing presets retain their original instruments and defaults. To audition,
+select Stereo grand piano or Stereo vibraphone on a track. See
+`SAMPLE_LICENSES.json` and `CREDITS.md` for source and license details.
+
+Automated checks cover stereo decoding, linked normalization, channel
+isolation, looping, balance, mono fold down, deterministic spread, live
+updates and preset defaults. Physical device listening and performance
+profiling remain to be recorded.

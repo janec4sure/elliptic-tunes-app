@@ -760,7 +760,8 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
     SliderSetting("Noise",c.loFi.noise,0f..1f) { change(c.copy(loFi = c.loFi.copy(noise = it))) }
     SliderSetting("Flutter",c.loFi.flutter,0f..1f) { change(c.copy(loFi = c.loFi.copy(flutter = it))) }
     AdvancedControls("sound shaping") {
-        SliderSetting("Pan",i.pan,-1f..1f) { update(i.copy(pan = it)) }
+      SubControls {
+        SpatialSoundControls(i,{ update(it) })
         SliderSetting("Octave shift",i.octave.toDouble(),-2f..2f) { update(i.copy(octave = it.roundToInt())) }
         SliderSetting("Low-pass Hz",i.cutoff,40f..20000f) { update(i.copy(cutoff = it)) }
         SliderSetting("Filter resonance",i.resonance,0.5f..8f) { update(i.copy(resonance = it)) }
@@ -768,8 +769,20 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
         SliderSetting("Decay seconds",i.envelope.decay,0.001f..5f) { update(i.copy(envelope = i.envelope.copy(decay = it))) }
         SliderSetting("Sustain",i.envelope.sustain,0f..1f) { update(i.copy(envelope = i.envelope.copy(sustain = it))) }
         SliderSetting("Release seconds",i.envelope.release,0.005f..5f) { update(i.copy(envelope = i.envelope.copy(release = it))) }
+      }
     }
 }
+@Composable private fun SpatialSoundControls(i: Instrument, change: (Instrument)->Unit) {
+    SliderSetting("Pan",i.pan,-1f..1f) { change(i.copy(pan = it)) }
+    if (InstrumentCatalog.find(i.sample)?.stereo == true) {
+        SliderSetting("Width",i.stereoWidth,0f..1f) { change(i.copy(stereoWidth = it)) }
+        SubControls { Text("0% folds to mono. 100% preserves the recording.",style = MaterialTheme.typography.bodySmall) }
+    } else if (i.sample == null) {
+        SliderSetting("Synth spread",i.synthSpread,0f..1f) { change(i.copy(synthSpread = it)) }
+        SubControls { Text("Detuned voices widen the synth above the low bass range.",style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
 @Composable private fun EffectsEditor(fx: Effects, change: (Effects) -> Unit) =
     EffectsEditor(fx, change, "")
 
@@ -1548,11 +1561,13 @@ private fun evolutionLabel(key: EvolutionKey) =
         }
     } else Text("Synthesized drum kit")
     SliderSetting("Gain",t.instrument.gain,0f..1f) { update(t.copy(instrument = t.instrument.copy(gain = it))) }
-    SliderSetting("Pan",t.instrument.pan,-1f..1f) { update(t.copy(instrument = t.instrument.copy(pan = it))) }
+    if (t.role == TrackRole.Drums)
+        SliderSetting("Pan",t.instrument.pan,-1f..1f) { update(t.copy(instrument = t.instrument.copy(pan = it))) }
     SliderSetting("Low-pass cutoff",t.instrument.cutoff,40f..20000f) { update(t.copy(instrument = t.instrument.copy(cutoff = it))) }
     if (t.role != TrackRole.Drums) {
         AdvancedControls("sound shaping") {
           SubControls {
+            SpatialSoundControls(t.instrument,{ update(t.copy(instrument = it)) })
             SliderSetting("Octave",t.instrument.octave.toDouble(),-2f..2f) { update(t.copy(instrument = t.instrument.copy(octave = it.roundToInt()))) }
             SliderSetting("Harmonic content",t.instrument.harmonicContent,0f..1f) { update(t.copy(instrument = t.instrument.copy(harmonicContent = it))) }
             SliderSetting("Attack",t.instrument.envelope.attack,0.001f..2f) { update(t.copy(instrument = t.instrument.copy(envelope = t.instrument.envelope.copy(attack = it)))) }

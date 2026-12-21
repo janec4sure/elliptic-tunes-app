@@ -57,7 +57,8 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
     val envelope: Envelope = Envelope(), val gain: Double = 0.6, val pan: Double = 0.0,
     val octave: Int = 0, val cutoff: Double = 16000.0, val resonance: Double = 0.707,
     val effects: Effects = Effects(), val timbre: SynthTimbre = SynthTimbre.Basic,
-    val harmonicContent: Double = 0.5
+    val harmonicContent: Double = 0.5,
+    val stereoWidth: Double = 1.0, val synthSpread: Double = 0.0
 )
 @Serializable data class WeightedDuration(val ticks: Int, val weight: Double = 1.0)
 @Serializable data class GenerationConfig(
@@ -105,6 +106,7 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
         val safeMeter = if (m.groups.isNotEmpty() && m.groups.all { it > 0 } && m.groups.sum() == m.numerator) m else m.copy(groups = List(m.numerator) { 1 })
         fun inst(i: Instrument) = i.copy(sample = i.sample?.takeIf { InstrumentCatalog.find(it) != null }, gain = i.gain.coerceIn(0.0,1.0), pan = i.pan.coerceIn(-1.0,1.0),
             harmonicContent = i.harmonicContent.coerceIn(0.0,1.0),
+            stereoWidth = i.stereoWidth.coerceIn(0.0,1.0), synthSpread = i.synthSpread.coerceIn(0.0,1.0),
             octave = i.octave.coerceIn(-2,2), cutoff = i.cutoff.coerceIn(40.0,20000.0), resonance = i.resonance.coerceIn(0.5,8.0),
             effects = i.effects.validated(),
             envelope = i.envelope.let { Envelope(it.attack.coerceIn(0.001,5.0), it.decay.coerceIn(0.001,5.0), it.sustain.coerceIn(0.0,1.0), it.release.coerceIn(0.005,5.0)) })

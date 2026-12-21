@@ -394,7 +394,14 @@ class PlaybackController {
                         val arrangementChanged = requested.arrangement != config.arrangement
                         val sectionBoundary = current != null && renderer.frame >= current.start &&
                             current.config.arrangement.position(current.bar,current.config.phraseBars).phrase == 0
-                        if (current != null && presetChanged) {
+                        val spatialOnly = musicalChange && !presetChanged &&
+                            requested.withoutSpatialControls().audioSettings() == lastRequested.withoutSpatialControls().audioSettings()
+                        if (current != null && spatialOnly) {
+                            renderer.updateSpatial(requested)
+                            config = requested
+                            lastRequested = requested
+                        } else if (current != null && presetChanged) {
+                            renderer.updateSpatial(null)
                             // Quantize against the outgoing tempo, using its scheduled score clock.
                             val tick = current.clock.tickAt(renderer.frame.toDouble())
                             val beat = kotlin.math.floor(tick/QUARTER).toLong()+1
@@ -419,6 +426,7 @@ class PlaybackController {
                             }
                         } else if (current != null && musicalChange && (!arrangementChanged || sectionBoundary) &&
                             renderer.frame-lastRebuild >= rate/20) {
+                            renderer.updateSpatial(null)
                             val localBar = ((renderer.frame-current.start)/current.barFrames).toLong()
                                 .coerceIn(0, (current.config.phraseBars-1).toLong())
                             val bar = current.bar+localBar

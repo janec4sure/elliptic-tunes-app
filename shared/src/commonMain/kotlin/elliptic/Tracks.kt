@@ -95,7 +95,9 @@ internal fun GenerationConfig.validTracks(): List<MusicTrack>? {
             evolutionRules = validateRules(t.evolutionRules),
             follows = t.follows?.takeUnless { it == t.id || retained.none { other -> other.id == it && other.follows == null } },
             instrument = t.instrument.copy(gain = t.instrument.gain.coerceIn(0.0,1.0),
-                pan = t.instrument.pan.coerceIn(-1.0,1.0), cutoff = t.instrument.cutoff.coerceIn(40.0,20000.0),
+                pan = t.instrument.pan.coerceIn(-1.0,1.0),
+                stereoWidth = t.instrument.stereoWidth.coerceIn(0.0,1.0),
+                synthSpread = t.instrument.synthSpread.coerceIn(0.0,1.0), cutoff = t.instrument.cutoff.coerceIn(40.0,20000.0),
                 sample = t.instrument.sample?.takeIf { InstrumentCatalog.find(it) != null },
                 effects = t.instrument.effects.validated()))
     }
@@ -261,4 +263,11 @@ fun GenerationConfig.migrateTrackMix(): GenerationConfig {
         reverbSend = when(it.role) { TrackRole.Harmony -> 0.16; TrackRole.Melody -> 0.10; TrackRole.Drums -> 0.035; else -> 0.0 },
         delaySend = if (it.role == TrackRole.Melody) 0.06 else 0.0
     ) }).validated()
+}
+
+/** Spatial controls can be applied to sounding voices without rebuilding the score. */
+internal fun GenerationConfig.withoutSpatialControls(): GenerationConfig {
+    fun plain(i: Instrument) = i.copy(pan = 0.0,stereoWidth = 1.0,synthSpread = 0.0)
+    return copy(melody = plain(melody),bass = plain(bass),harmony = plain(harmony),
+        tracks = tracks?.map { it.copy(instrument = plain(it.instrument)) })
 }

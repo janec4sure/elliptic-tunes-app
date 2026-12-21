@@ -12,6 +12,12 @@ class SampleBankTest {
             val samples = patch.roots.map { (label, root) ->
                 decodeWave(File(dir,"${patch.id}-$label.wav").readBytes(),root)
             }
+            if (patch.stereo) {
+                assertTrue(samples.all { it.right != null }, "${patch.id} lost its stereo channels")
+                assertTrue(samples.any { sample ->
+                    sample.pcm.indices.any { abs(sample.pcm[it]-sample.right!![it]) > 0.001f }
+                }, "${patch.id} has identical channels")
+            }
             val normalized = normalizeSamples(samples)
             assertTrue(normalized.any { sample -> sample.pcm.any { abs(it) > 0.5f } }, patch.id)
             val renderer = PcmRenderer(44100,mapOf(patch.id to normalized))
