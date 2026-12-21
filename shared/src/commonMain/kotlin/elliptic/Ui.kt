@@ -130,7 +130,8 @@ private val editors = listOf(
     EditorSection("Melody", "Contour, range, leaps and resolution", "♫"),
     EditorSection("Structure", "Cells, motifs, phrases and seed", "▤"),
     EditorSection("Instruments", "Sounds, drums, layers and effects", "≋"),
-    EditorSection("Evolution", "Long-term sound changes and permissions", "↗")
+    EditorSection("Evolution", "Long-term sound changes and permissions", "↗"),
+    EditorSection("Tracks", "Add and arrange independent musical parts", "≡")
 )
 
 private fun scaleLabelForSynth(t: SynthTimbre) = t.name.replace(Regex("([a-z])([A-Z])"), "$1 $2")
@@ -379,7 +380,7 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                             Heading("Theory Playground")
                             Text("Configure each layer and the musical rules.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            listOf(4,0,1,2,3,5).forEach { index -> SectionCard(editors[index]) { section = index } }
+                            listOf(6,4,0,1,2,3,5).forEach { index -> SectionCard(editors[index]) { section = index } }
                         } else {
                             Heading(editors[selected].title)
                             Text(editors[selected].description, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -645,6 +646,7 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                     }
                 }
                 4 -> InstrumentEditor(c) { controller.configure(it) }
+                6 -> TrackEditor(c) { controller.configure(it) }
                 5 -> {
                     EvolutionEditor(c) { controller.configure(it) }
                     Text("Grid · brighter teal means a larger change from the preset. Pixels flip when their color changes. Blue means evolving, gray fixed, dark off.",
@@ -785,6 +787,10 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
 }
 
 @Composable private fun TrackView(state: PlayerState, config: GenerationConfig) {
+    if (config.tracks != null) {
+        DynamicTrackView(state,config)
+        return
+    }
     val lanes = listOf("Melody", "Bass", "Harmony", "Drums")
     val colors = listOf(AppColors.primary, AppColors.bass, AppColors.harmony, AppColors.drums)
     val bar = config.meter.ticks.toDouble()
@@ -1374,4 +1380,168 @@ private fun evolutionLabel(key: EvolutionKey) =
         confirmButton = { TextButton(onClick = { controller.saveVariation(name); dialog = false },
             enabled = name.isNotBlank()) { Text("Save") } },
         dismissButton = { TextButton(onClick = { dialog = false }) { Text("Cancel") } })
+}
+
+@Composable private fun DynamicTrackView(state: PlayerState, config: GenerationConfig) {
+    var expanded by remember { mutableStateOf(setOf<TrackRole>()) }
+    val tracks = config.resolvedTracks()
+    val span = config.meter.ticks*3.0
+    val start = state.playTick-span*0.25
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TrackRole.entries.forEach { role ->
+            val group = tracks.filter { it.role == role }
+            if (group.isNotEmpty()) {
+                Text("${if (role in expanded) "▾" else "▸"} ${role.name} · ${group.size}",
+                    Modifier.clickable { expanded = if (role in expanded) expanded-role else expanded+role },
+                    style = MaterialTheme.typography.labelLarge)
+                val rows = if (role in expanded) group.map { it.id to it.name } else listOf(null to role.name)
+                rows.forEach { (id,label) ->
+                    if (id != null) Text(label,style = MaterialTheme.typography.labelSmall)
+                    Canvas(Modifier.fillMaxWidth().height(44.dp).clip(MaterialTheme.shapes.small).background(AppColors.plotBackground)) {
+                        val notes = state.liveEvents.filter { e ->
+                            (id?.let { e.trackId == it } ?: group.any { it.id == e.trackId }) &&
+                                e.start+e.duration > start && e.start < start+span
+                        }
+                        notes.forEach { e ->
+                            val x = ((e.start-start)/span*size.width).toFloat()
+                            val end = ((e.start+e.duration-start)/span*size.width).toFloat()
+                            val y = ((127-e.pitch)/127f*size.height).coerceIn(0f,size.height-3f)
+                            drawRect(AppColors.primary,Offset(x.coerceAtLeast(0f),y),
+                                Size((end-x.coerceAtMost(end)).coerceAtLeast(1f),3f))
+                        }
+                        drawLine(AppColors.cursorLight,Offset(size.width*0.25f,0f),Offset(size.width*0.25f,size.height),2f)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun TrackEditor(c: GenerationConfig, change: (GenerationConfig)->Unit) {
+    val tracks = c.resolvedTracks()
+    var selected by remember { mutableStateOf<String?>(null) }
+    fun save(list: List<MusicTrack>) {
+        fun legacySound(id: String, fallback: Instrument) =
+            list.firstOrNull { it.id == id && it.legacy }?.instrument ?: fallback
+        change(c.copy(tracks = list, melody = legacySound("melody",c.melody),
+            bass = legacySound("bass",c.bass), harmony = legacySound("harmony",c.harmony)))
+    }
+    fun update(t: MusicTrack) = save(tracks.map { if (it.id == t.id) t else it })
+    val t = tracks.firstOrNull { it.id == selected }
+    if (t == null) {
+        Text("Tracks can share a role and play independently.")
+        tracks.forEach { track ->
+            OutlinedButton(onClick = { selected = track.id },modifier = Modifier.fillMaxWidth()) {
+                Text("${track.name} · ${track.role.name} · ${track.participation.name}")
+            }
+        }
+        if (tracks.size < MAX_TRACKS) {
+            FieldLabel("Add track")
+            Choices { TrackRole.entries.forEach { role ->
+                Choice(role.name,false) {
+                    val added = newTrack(role,tracks)
+                    save(tracks.map { it.copy(legacy = it.legacy) }+added); selected = added.id
+                }
+            } }
+        } else Text("Track limit reached.")
+        return
+    }
+    OutlinedButton(onClick = { selected = null }) { Text("‹ All tracks") }
+    var trackName by remember(t.id) { mutableStateOf(t.name) }
+    OutlinedTextField(value = trackName,onValueChange = {
+        trackName = it.take(48)
+        if (trackName.isNotBlank()) update(t.copy(name = trackName))
+    },label = { Text("Track name") })
+    FieldLabel("Role")
+    Choices { TrackRole.entries.forEach { Choice(it.name,t.role == it) { update(t.copy(role = it,legacy = false)) } } }
+    FieldLabel("Participation")
+    Choices { TrackParticipation.entries.forEach { Choice(it.name,t.participation == it) { update(t.copy(participation = it)) } } }
+    if (t.participation == TrackParticipation.Auto) {
+        FieldLabel("Section overrides")
+        SectionType.entries.forEach { section ->
+            Text(section.name,style = MaterialTheme.typography.labelMedium)
+            Choices {
+                Choice("Default",section !in t.sections) { update(t.copy(sections = t.sections-section)) }
+                Choice("On",t.sections[section] == true) { update(t.copy(sections = t.sections+(section to true))) }
+                Choice("Off",t.sections[section] == false) { update(t.copy(sections = t.sections+(section to false))) }
+            }
+        }
+    }
+    FieldLabel("Generate notes")
+    Choices {
+        Choice("Independent",t.follows == null) { update(t.copy(follows = null)) }
+        tracks.filter { it.id != t.id && it.follows == null }.forEach {
+            Choice("Follow ${it.name}",t.follows == it.id) { update(t.copy(follows = it.id)) }
+        }
+    }
+    if (t.follows == null) {
+        if (t.role == TrackRole.Drums) {
+            FieldLabel("Groove")
+            Choices { DrumGroove.entries.forEach { Choice(it.name,(t.drumGroove ?: c.drumGroove) == it) { update(t.copy(drumGroove = it)) } } }
+        } else {
+            if (t.role == TrackRole.Bass) {
+                FieldLabel("Bass pattern")
+                Choices { BassPattern.entries.forEach { Choice(it.name,(t.bassPattern ?: c.bassPattern) == it) { update(t.copy(bassPattern = it)) } } }
+            }
+            if (t.role == TrackRole.Harmony) {
+                FieldLabel("Texture")
+                Choices { Texture.entries.forEach { Choice(it.name,(t.texture ?: c.texture) == it) { update(t.copy(texture = it)) } } }
+            }
+            Toggle("Custom density",t.density != null) { update(t.copy(density = if (it) c.density else null)) }
+            if (t.density != null) SliderSetting("Density",t.density,0f..1f) { update(t.copy(density = it)) }
+        }
+    }
+    SliderSetting("Transpose (semitones)",t.transpose.toDouble(),-24f..24f) { update(t.copy(transpose = it.roundToInt())) }
+    if (t.role != TrackRole.Drums) {
+        FieldLabel("Sound")
+        var soundMenu by remember(t.id) { mutableStateOf(false) }
+        Box {
+            OutlinedButton(onClick = { soundMenu = true }) { Text(t.instrument.sample ?: t.instrument.timbre.name) }
+            DropdownMenu(expanded = soundMenu,onDismissRequest = { soundMenu = false }) {
+                SynthTimbre.entries.forEach { sound -> DropdownMenuItem(text = { Text(sound.name) },onClick = {
+                    update(t.copy(instrument = t.instrument.copy(sample = null,timbre = sound))); soundMenu = false
+                }) }
+                InstrumentCatalog.patches.forEach { patch -> DropdownMenuItem(text = { Text(patch.label) },onClick = {
+                    update(t.copy(instrument = InstrumentCatalog.instrument(patch,t.instrument))); soundMenu = false
+                }) }
+            }
+        }
+    } else Text("Synthesized drum kit")
+    SliderSetting("Gain",t.instrument.gain,0f..1f) { update(t.copy(instrument = t.instrument.copy(gain = it))) }
+    SliderSetting("Pan",t.instrument.pan,-1f..1f) { update(t.copy(instrument = t.instrument.copy(pan = it))) }
+    SliderSetting("Low-pass cutoff",t.instrument.cutoff,40f..20000f) { update(t.copy(instrument = t.instrument.copy(cutoff = it))) }
+    if (t.role != TrackRole.Drums) {
+        AdvancedControls("sound shaping") {
+            SliderSetting("Octave",t.instrument.octave.toDouble(),-2f..2f) { update(t.copy(instrument = t.instrument.copy(octave = it.roundToInt()))) }
+            SliderSetting("Harmonic content",t.instrument.harmonicContent,0f..1f) { update(t.copy(instrument = t.instrument.copy(harmonicContent = it))) }
+            SliderSetting("Attack",t.instrument.envelope.attack,0.001f..2f) { update(t.copy(instrument = t.instrument.copy(envelope = t.instrument.envelope.copy(attack = it)))) }
+            SliderSetting("Decay",t.instrument.envelope.decay,0.001f..2f) { update(t.copy(instrument = t.instrument.copy(envelope = t.instrument.envelope.copy(decay = it)))) }
+            SliderSetting("Sustain",t.instrument.envelope.sustain,0f..1f) { update(t.copy(instrument = t.instrument.copy(envelope = t.instrument.envelope.copy(sustain = it)))) }
+            SliderSetting("Release",t.instrument.envelope.release,0.005f..3f) { update(t.copy(instrument = t.instrument.copy(envelope = t.instrument.envelope.copy(release = it)))) }
+        }
+    }
+    EffectsEditor(t.instrument.effects,{ update(t.copy(instrument = t.instrument.copy(effects = it))) })
+    FieldLabel("Track evolution")
+    Choices { TrackEvolution.entries.forEach { Choice(it.name,t.evolution == it) { update(t.copy(evolution = it)) } } }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val index = tracks.indexOfFirst { it.id == t.id }
+        OutlinedButton(enabled = index > 0,onClick = {
+            val reordered = tracks.toMutableList()
+            reordered.removeAt(index); reordered.add(index-1,t); save(reordered)
+        }) { Text("Move up") }
+        OutlinedButton(enabled = index < tracks.lastIndex,onClick = {
+            val reordered = tracks.toMutableList()
+            reordered.removeAt(index); reordered.add(index+1,t); save(reordered)
+        }) { Text("Move down") }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (tracks.size < MAX_TRACKS) OutlinedButton(onClick = {
+            val copy = t.copy(id = newTrack(t.role,tracks).id,name = "${t.name} copy",legacy = false)
+            save(tracks+copy); selected = copy.id
+        }) { Text("Duplicate") }
+        OutlinedButton(onClick = {
+            save(tracks.filterNot { it.id == t.id }.map { if (it.follows == t.id) it.copy(follows = null) else it })
+            selected = null
+        }) { Text("Remove") }
+    }
 }

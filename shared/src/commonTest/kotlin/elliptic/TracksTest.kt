@@ -1,0 +1,81 @@
+package elliptic
+
+import kotlin.test.*
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.Json
+
+class TracksTest {
+    private val engine = CompositionEngine()
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    @Test fun legacyTracksPreserveGeneratedEvents() {
+        for ((_, base) in FactoryPresets.all) {
+            val original = engine.generate(base,engine.initial(base.seed))
+            val migrated = base.copy(tracks = base.resolvedTracks())
+            val result = engine.generate(migrated,engine.initial(base.seed))
+            val expected = original.events.filter { if (it.drum != null) base.drumsEnabled else it.voice in base.enabledLayers }
+            assertEquals(expected.sortedWith(compareBy<ScoreEvent> { it.start }.thenBy { it.pitch }.thenBy { it.voice.ordinal }),
+                result.events.map { it.copy(trackId = null) }.sortedWith(compareBy<ScoreEvent> { it.start }.thenBy { it.pitch }.thenBy { it.voice.ordinal }))
+        }
+    }
+
+    @Test fun independentTracksAndDoublingSurvivePersistence() {
+        val base = FactoryPresets.all.getValue("Liquid DnB")
+        val sub = base.resolvedTracks().first { it.role == TrackRole.Bass }
+        val double = MusicTrack("mid","Mid bass",TrackRole.Bass,Instrument(timbre = SynthTimbre.WarmBass),
+            participation = TrackParticipation.On,follows = sub.id,transpose = 12)
+        val c = base.copy(tracks = base.resolvedTracks()+double)
+        assertEquals(c,json.decodeFromString<GenerationConfig>(json.encodeToString(c)))
+        val a = engine.generate(c,engine.initial(c.seed))
+        val b = engine.generate(c,engine.initial(c.seed))
+        assertEquals(a,b)
+        val source = a.events.filter { it.trackId == sub.id }
+        val doubled = a.events.filter { it.trackId == double.id }
+        assertTrue(source.isNotEmpty())
+        assertEquals(source.map { it.start to (it.pitch+12).coerceAtMost(127) },doubled.map { it.start to it.pitch })
+        assertEquals(double.instrument,c.instrumentFor(doubled.first()))
+        val next = engine.generate(c,a.next)
+        assertEquals(a.next.bar+c.phraseBars,next.next.bar)
+    }
+
+    @Test fun participationAndEvolutionRespectOverrides() {
+        val base = FactoryPresets.all.getValue("Deep House")
+        val extra = newTrack(TrackRole.Atmosphere,base.resolvedTracks()).copy(
+            participation = TrackParticipation.Auto,sections = mapOf(SectionType.Drop to true,SectionType.Intro to false),
+            evolution = TrackEvolution.Fixed)
+        assertTrue(extra.participates(ArrangementSection(type = SectionType.Drop),true))
+        assertFalse(extra.participates(ArrangementSection(type = SectionType.Intro),true))
+        val c = base.copy(tracks = base.resolvedTracks()+extra)
+        val varied = evolveTracks(c,16,c.tracks)!!
+        assertEquals(extra,varied.last())
+        assertTrue(c.copy(tracks = varied).validated().tracks!!.size <= MAX_TRACKS)
+        val off = c.copy(tracks = listOf(extra.copy(participation = TrackParticipation.Off)))
+        assertTrue(engine.generate(off,engine.initial(off.seed)).events.isEmpty())
+    }
+
+    @Test fun maximumTrackCountIsBoundedAndGenerates() {
+        val base = FactoryPresets.all.getValue("Liquid DnB")
+        val tracks = List(MAX_TRACKS+2) { index ->
+            MusicTrack("part-$index","Part $index",TrackRole.Melody,
+                participation = TrackParticipation.On,evolution = TrackEvolution.Fixed)
+        }
+        val config = base.copy(tracks = tracks).validated()
+        assertEquals(MAX_TRACKS,config.tracks!!.size)
+        val segment = engine.generate(config,engine.initial(config.seed))
+        assertEquals(MAX_TRACKS,segment.events.mapNotNull { it.trackId }.distinct().size)
+    }
+
+    @Test fun trackRenderingAndRemovalRemainFinite() {
+        val c = GenerationConfig(tracks = listOf(MusicTrack("a","Pad",TrackRole.Harmony,
+            Instrument(timbre = SynthTimbre.CloudPad,effects = Effects(reverb = 0.2)))))
+        val r = PcmRenderer(44100,emptyMap())
+        r.scheduleScene(0,c,emptySet())
+        r.enqueue(listOf(RenderEvent(0,4096,60,0.7,c.tracks!!.first().instrument,trackId = "a")))
+        r.render(FloatArray(1024))
+        r.scheduleScene(r.frame,c.copy(tracks = emptyList()),emptySet())
+        val out = FloatArray(16384)
+        r.render(out)
+        assertTrue(out.all { it.isFinite() && it in -1f..1f })
+    }
+}

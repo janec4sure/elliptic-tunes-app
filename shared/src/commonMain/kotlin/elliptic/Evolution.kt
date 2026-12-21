@@ -251,7 +251,7 @@ class EvolutionPlanner {
                 drumsEnabled = initial.drumsEnabled && settings.rule(EvolutionKey.DrumsLayer).mode != EvolutionMode.Off,
                 texture = if (settings.rule(EvolutionKey.TextureChoice).mode == EvolutionMode.Off) Texture.Off else initial.texture,
                 drumGroove = if (settings.rule(EvolutionKey.DrumGrooveChoice).mode == EvolutionMode.Off) DrumGroove.Off else initial.drumGroove)
-            val scene = EvolutionScene(names[0],initial)
+            val scene = EvolutionScene(names[0],initial.withLegacyTrackSwitches(base))
             return scene to EvolutionMemory(scene.name,mapOf(0 to scene,-1 to scene))
         }
         if (!requested && previous != null && phrase % cadence != 0L) return previous to memory
@@ -378,7 +378,8 @@ class EvolutionPlanner {
                 .take(settings.maxGroupsPerChange).toSet()
             c = mergeGroups(previous.config,c,groups)
         }
-        val scene = EvolutionScene(names[choice],c.validated())
+        c = c.copy(tracks = evolveTracks(base,phrase,previous?.config?.tracks))
+        val scene = EvolutionScene(names[choice],c.withLegacyTrackSwitches(base).validated())
         val scenes = memory.scenes.toMutableMap()
         scenes[choice] = scene
         scenes[-1] = scene

@@ -1,0 +1,165 @@
+package elliptic
+
+import kotlinx.serialization.Serializable
+import kotlin.math.abs
+
+@Serializable enum class TrackRole { Melody, Harmony, Bass, Drums, Atmosphere, FX }
+@Serializable enum class TrackParticipation { Auto, On, Off }
+@Serializable enum class TrackEvolution { Evolving, Fixed }
+
+/** A track is a musical part. Its ID survives renaming and reordering. */
+@Serializable data class MusicTrack(
+    val id: String,
+    val name: String,
+    val role: TrackRole,
+    val instrument: Instrument = Instrument(),
+    val participation: TrackParticipation = TrackParticipation.Auto,
+    val sections: Map<SectionType, Boolean> = emptyMap(),
+    val evolution: TrackEvolution = TrackEvolution.Evolving,
+    val follows: String? = null,
+    val transpose: Int = 0,
+    val density: Double? = null,
+    val bassPattern: BassPattern? = null,
+    val texture: Texture? = null,
+    val drumGroove: DrumGroove? = null,
+    val legacy: Boolean = false
+) {
+    fun participates(section: ArrangementSection, arrangementEnabled: Boolean): Boolean = when(participation) {
+        TrackParticipation.On -> true
+        TrackParticipation.Off -> false
+        TrackParticipation.Auto -> if (!arrangementEnabled) true else sections[section.type] ?:
+            if (legacy) {
+                if (role == TrackRole.Drums) section.drums else role.voice() in section.layers
+            } else when(role) {
+                TrackRole.Atmosphere -> section.energy >= 0.25
+                TrackRole.FX -> section.type in setOf(SectionType.Build,SectionType.Drop,SectionType.Return)
+                TrackRole.Bass -> Voice.Bass in section.layers && section.energy >= 0.6
+                TrackRole.Drums -> section.drums && section.energy >= 0.5
+                else -> role.voice() in section.layers
+            }
+    }
+}
+
+fun TrackRole.voice(): Voice = when(this) {
+    TrackRole.Bass -> Voice.Bass
+    TrackRole.Harmony, TrackRole.Atmosphere -> Voice.Harmony
+    else -> Voice.Melody
+}
+
+const val MAX_TRACKS = 16
+
+/** Legacy presets stay in their original format until a user edits tracks. */
+fun GenerationConfig.resolvedTracks(): List<MusicTrack> = tracks ?: listOf(
+    MusicTrack("melody","Melody",TrackRole.Melody,melody,
+        if (Voice.Melody in enabledLayers) TrackParticipation.Auto else TrackParticipation.Off,legacy = true),
+    MusicTrack("harmony","Harmony",TrackRole.Harmony,harmony,
+        if (Voice.Harmony in enabledLayers) TrackParticipation.Auto else TrackParticipation.Off,legacy = true),
+    MusicTrack("bass","Bass",TrackRole.Bass,bass,
+        if (Voice.Bass in enabledLayers) TrackParticipation.Auto else TrackParticipation.Off,legacy = true),
+    MusicTrack("drums","Drums",TrackRole.Drums,Instrument(Wave.Sine,gain = 0.95),
+        if (drumsEnabled) TrackParticipation.Auto else TrackParticipation.Off,legacy = true)
+)
+
+fun newTrack(role: TrackRole, existing: List<MusicTrack>): MusicTrack {
+    var id: String
+    do { id = "track-" + kotlin.random.Random.nextLong().toString(16) }
+    while (existing.any { it.id == id })
+    val sound = when(role) {
+        TrackRole.Bass -> Instrument(timbre = SynthTimbre.WarmBass, gain = 0.7)
+        TrackRole.Harmony, TrackRole.Atmosphere -> Instrument(timbre = SynthTimbre.CloudPad,
+            envelope = Envelope(0.3,0.5,0.7,0.8),gain = 0.3, effects = Effects(reverb = 0.2))
+        TrackRole.Drums -> Instrument(Wave.Sine,gain = 0.65)
+        else -> Instrument(timbre = SynthTimbre.Pluck,gain = 0.3)
+    }
+    return MusicTrack(id,role.name,role,sound,drumGroove = if (role == TrackRole.Drums) DrumGroove.Backbeat else null)
+}
+
+internal fun GenerationConfig.validTracks(): List<MusicTrack>? = tracks?.distinctBy { it.id }
+    ?.filter { it.id.isNotBlank() }?.take(MAX_TRACKS)?.map { t ->
+        t.copy(name = t.name.trim().take(48).ifEmpty { t.role.name }, transpose = t.transpose.coerceIn(-24,24),
+            density = t.density?.coerceIn(0.0,1.0),
+            follows = t.follows?.takeUnless { it == t.id || tracks.none { other -> other.id == it && other.follows == null } },
+            instrument = t.instrument.copy(gain = t.instrument.gain.coerceIn(0.0,1.0),
+                pan = t.instrument.pan.coerceIn(-1.0,1.0), cutoff = t.instrument.cutoff.coerceIn(40.0,20000.0),
+                sample = t.instrument.sample?.takeIf { InstrumentCatalog.find(it) != null },
+                effects = t.instrument.effects.validated()))
+    }
+
+fun GenerationConfig.instrumentFor(event: ScoreEvent): Instrument {
+    val track = event.trackId?.let { id -> tracks?.firstOrNull { it.id == id } }
+    val sound = track?.instrument ?: instrument(event.voice)
+    return if (event.response && (track == null || track.legacy))
+        sound.copy(sample = "shakuhachi",envelope = InstrumentCatalog.find("shakuhachi")!!.envelope,gain = sound.gain*0.7)
+    else sound
+}
+
+/** Vary one eligible track at a time, retaining the others until a later scene. */
+internal fun evolveTracks(base: GenerationConfig, phrase: Long, previous: List<MusicTrack>?): List<MusicTrack>? {
+    val tracks = base.tracks ?: return null
+    val settings = base.evolution
+    if (!settings.enabled || settings.amount <= 0) return tracks
+    fun hash(salt: Int): UInt {
+        var x = base.seed.toUInt() xor (phrase.toUInt()*2654435761u) xor salt.toUInt()
+        x = (x xor (x shr 16))*0x7feb352du
+        return x xor (x shr 15)
+    }
+    val result = tracks.map { t ->
+        val old = previous?.firstOrNull { it.id == t.id }
+        if (old == null || t.evolution == TrackEvolution.Fixed || t.participation == TrackParticipation.Off)
+            t else t.copy(instrument = old.instrument)
+    }.toMutableList()
+    val eligible = result.indices.filter {
+        val t = result[it]
+        t.evolution == TrackEvolution.Evolving && t.participation != TrackParticipation.Off
+    }
+    if (eligible.isEmpty()) return result
+    val index = eligible[(hash(1).toLong()%eligible.size).toInt()]
+    val t = result[index]
+    val original = tracks[index].instrument
+    val v = t.role.voice()
+    val panKey = when(v) { Voice.Melody -> EvolutionKey.MelodyPan; Voice.Bass -> EvolutionKey.BassPan; Voice.Harmony -> EvolutionKey.HarmonyPan }
+    val gainKey = if (t.role == TrackRole.Drums) EvolutionKey.DrumLevel else when(v) {
+        Voice.Melody -> EvolutionKey.MelodyGain; Voice.Bass -> EvolutionKey.BassGain; Voice.Harmony -> EvolutionKey.HarmonyGain
+    }
+    val cutoffKey = when(v) { Voice.Melody -> EvolutionKey.MelodyCutoff; Voice.Bass -> EvolutionKey.BassCutoff; Voice.Harmony -> EvolutionKey.HarmonyCutoff }
+    val soundKey = when(v) { Voice.Melody -> EvolutionKey.MelodySound; Voice.Bass -> EvolutionKey.BassSound; Voice.Harmony -> EvolutionKey.HarmonySound }
+    fun allowed(key: EvolutionKey, inactive: Boolean = false) = settings.permits(key,inactive)
+    val d = (hash(2).toDouble()/4294967296.0*2-1)*settings.amount
+    fun bounded(key: EvolutionKey, value: Double): Double {
+        val rule = settings.rule(key)
+        return value.coerceIn(rule.low ?: key.minimum,rule.high ?: key.maximum)
+    }
+    val choices = (if (t.role == TrackRole.Drums) listOf(panKey,gainKey) else listOf(panKey,gainKey,cutoffKey,soundKey)).filter {
+        allowed(it, (it == gainKey && original.gain == 0.0) || (it == panKey && original.pan == 0.0) ||
+            (it == cutoffKey && original.cutoff == 0.0) || (it == soundKey && original.gain == 0.0))
+    }
+    if (choices.isEmpty()) return result
+    val i = t.instrument
+    val key = choices[(hash(3).toLong()%choices.size).toInt()]
+    val sound = when(key) {
+        panKey -> i.copy(pan = bounded(key,original.pan+d*0.5))
+        gainKey -> i.copy(gain = bounded(key,original.gain*(1+d*0.5)))
+        cutoffKey -> i.copy(cutoff = bounded(key,original.cutoff*(1+d*0.7)))
+        else -> {
+            val sounds = EvolutionSounds.selected(settings,v)
+            if (t.role == TrackRole.Drums || sounds.isEmpty()) i else {
+                val s = sounds[(hash(4).toLong()%sounds.size).toInt()]
+                i.copy(sample = s.sample,timbre = s.timbre,wave = s.wave,envelope = s.envelope,harmonicContent = s.harmonicContent)
+            }
+        }
+    }
+    result[index] = t.copy(instrument = sound)
+    return result
+}
+
+/** Apply legacy role switches to migrated tracks while respecting explicit track overrides. */
+internal fun GenerationConfig.withLegacyTrackSwitches(base: GenerationConfig): GenerationConfig {
+    val list = tracks ?: return this
+    return copy(tracks = list.map { t ->
+        if (!t.legacy || t.participation != TrackParticipation.Auto) t else {
+            val wasOn = if (t.role == TrackRole.Drums) base.drumsEnabled else t.role.voice() in base.enabledLayers
+            val on = if (t.role == TrackRole.Drums) drumsEnabled else t.role.voice() in enabledLayers
+            if (wasOn && !on) t.copy(participation = TrackParticipation.Off) else t
+        }
+    })
+}

@@ -233,7 +233,23 @@ class PlaybackController {
     private fun persist() = store.write(json.encodeToString(SavedSettings(current = mutable.value.config,
         presets = presetFlow.value, bluetoothDelayMs = delayFlow.value)))
     fun configure(config: GenerationConfig) {
-        val c = config.validated()
+        val old = mutable.value.config
+        var edited = config
+        if (old.tracks != null && config.tracks == old.tracks) {
+            val updated = old.tracks.map { t ->
+                if (!t.legacy) t else {
+                    val voice = t.role.voice()
+                    val sound = if (t.role != TrackRole.Drums && config.instrument(voice) != old.instrument(voice))
+                        config.instrument(voice) else t.instrument
+                    val enabled = if (t.role == TrackRole.Drums) config.drumsEnabled else voice in config.enabledLayers
+                    val wasEnabled = if (t.role == TrackRole.Drums) old.drumsEnabled else voice in old.enabledLayers
+                    t.copy(instrument = sound, participation = if (enabled != wasEnabled)
+                        if (enabled) TrackParticipation.Auto else TrackParticipation.Off else t.participation)
+                }
+            }
+            edited = config.copy(tracks = updated)
+        }
+        val c = edited.validated()
         mutable.update { it.copy(config = c) }
         persist()
     }
@@ -463,13 +479,13 @@ class PlaybackController {
                                     val segment = engine.generate(config,tail)
                                     val tickStart = tail.bar*config.meter.ticks
                                     renderer.enqueueOutgoing(segment.events.filter { e ->
-                                        if (e.drum != null) config.drumsEnabled else e.voice in config.enabledLayers
+                                        if (e.trackId != null) true else if (e.drum != null) config.drumsEnabled else e.voice in config.enabledLayers
                                     }.mapNotNull { e ->
                                         val at = tailFrame+((e.start-tickStart)*framesPerTick).toLong()
                                         if (at >= mixEnd) null else RenderEvent(at,
                                             minOf((e.duration*framesPerTick).toLong(),mixEnd-at),e.pitch,e.velocity,
-                                            if (e.drum != null) Instrument(Wave.Sine,gain = 0.95)
-                                            else config.instrument(e.voice),e.drum,e.voice)
+                                            if (e.drum != null && e.trackId == null) Instrument(Wave.Sine,gain = 0.95)
+                                            else config.instrumentFor(e),e.drum,e.voice,trackId = e.trackId)
                                     })
                                     tailFrame += (config.phraseBars*framesPerBar).toLong().coerceAtLeast(1)
                                     tail = segment.next
@@ -519,20 +535,23 @@ class PlaybackController {
                             }.toSet()
                             renderer.scheduleScene(nextFrame,effective,changedSounds)
                             renderer.enqueue(segment.events.filter { e ->
-                                if (e.drum != null) effective.drumsEnabled else e.voice in effective.enabledLayers
+                                if (e.trackId != null) true else if (e.drum != null) effective.drumsEnabled else e.voice in effective.enabledLayers
                             }.map { e ->
                                 val at = kotlin.math.round(clock.frameAt(e.start)).toLong()
                                 val stop = kotlin.math.round(clock.frameAt(e.start+e.duration)).toLong()
                                 RenderEvent(at,(stop-at).coerceAtLeast(1),e.pitch,e.velocity,
-                                    if (e.drum != null) Instrument(Wave.Sine, gain = 0.95)
-                                    else if (e.response) effective.melody.copy(sample = "shakuhachi",
+                                    if (e.drum != null && e.trackId == null) Instrument(Wave.Sine, gain = 0.95)
+                                    else if (e.response && e.trackId == null) effective.melody.copy(sample = "shakuhachi",
                                         envelope = InstrumentCatalog.find("shakuhachi")!!.envelope, gain = effective.melody.gain*0.7)
-                                    else effective.instrument(e.voice).let { it.copy(cutoff = (it.cutoff*e.toneFactor).coerceAtLeast(40.0)) },
+                                    else effective.instrumentFor(e).let { it.copy(cutoff = (it.cutoff*e.toneFactor).coerceAtLeast(40.0)) },
                                     e.drum,e.voice, if (transitionFrame == nextFrame || (e.drum == null && e.voice in changedSounds)) {
                                         val fade = if (transitionFrame == nextFrame) transitionFade else rate*80/1000
                                         val offset = at-nextFrame
                                         (fade-offset).coerceIn(0L,fade.toLong()).toInt()
-                                    } else 0)
+                                    } else if (e.trackId != null && effective.tracks?.firstOrNull { it.id == e.trackId }?.instrument?.let {
+                                        val old = previousSceneConfig.tracks?.firstOrNull { t -> t.id == e.trackId }?.instrument
+                                        old != null && soundIdentity(old) != soundIdentity(it)
+                                    } == true) rate*80/1000 else 0, e.trackId)
                             })
                             val entry = Timeline(nextFrame,end,initial.bar,clock.barFrames, effective,segment,initial,clock,sceneVisual,memory)
                             timeline += entry
@@ -569,7 +588,7 @@ class PlaybackController {
                                     val cutoff = visualTimeline.getOrNull(index+1)?.start ?: t.end
                                     val sourceClock = t.clock
                                     t.segment.events.filter { e ->
-                                        (if (e.drum != null) t.config.drumsEnabled else e.voice in t.config.enabledLayers) &&
+                                        (if (e.trackId != null) true else if (e.drum != null) t.config.drumsEnabled else e.voice in t.config.enabledLayers) &&
                                             sourceClock.frameAt(e.start) < cutoff
                                     }.map { e ->
                                         val eventFrame = sourceClock.frameAt(e.start)
