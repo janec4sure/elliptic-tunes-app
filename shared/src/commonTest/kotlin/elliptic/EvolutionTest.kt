@@ -22,6 +22,16 @@ class EvolutionTest {
         assertEquals(original,Json.encodeToString(GenerationConfig.serializer(),base))
     }
 
+    @Test fun requestedEvolutionCanAdvanceBeforeCadence() {
+        val base = GenerationConfig()
+        val planner = EvolutionPlanner()
+        val (first,memory) = planner.plan(base,0,EvolutionMemory())
+        val (held,_) = planner.plan(base,base.phraseBars.toLong(),memory)
+        val (rolled,_) = planner.plan(base,base.phraseBars.toLong(),memory,requested = true)
+        assertEquals(first,held)
+        assertNotEquals(first.name,rolled.name)
+    }
+
     @Test fun evolutionHoldsScenesAcrossPhrases() {
         val base = GenerationConfig()
         val planner = EvolutionPlanner()

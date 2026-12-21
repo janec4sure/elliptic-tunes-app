@@ -233,7 +233,7 @@ class EvolutionPlanner {
         }
         return c
     }
-    fun plan(base: GenerationConfig, bar: Long, memory: EvolutionMemory): Pair<EvolutionScene,EvolutionMemory> {
+    fun plan(base: GenerationConfig, bar: Long, memory: EvolutionMemory, requested: Boolean = false): Pair<EvolutionScene,EvolutionMemory> {
         val settings = base.evolution
         if (!settings.enabled || settings.amount <= 0) return EvolutionScene("Original",base) to memory
         val pos = base.arrangement.position(bar,base.phraseBars)
@@ -254,7 +254,7 @@ class EvolutionPlanner {
             val scene = EvolutionScene(names[0],initial)
             return scene to EvolutionMemory(scene.name,mapOf(0 to scene,-1 to scene))
         }
-        if (previous != null && phrase % cadence != 0L) return previous to memory
+        if (!requested && previous != null && phrase % cadence != 0L) return previous to memory
         val sectionStart = pos.phrase == 0
         val role = when(base.arrangement.timeline()[pos.section].type) {
             SectionType.Intro -> 0

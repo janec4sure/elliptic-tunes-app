@@ -10,6 +10,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.CornerRadius
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -136,7 +139,7 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
 private fun musicBrief(config: GenerationConfig) =
     "${NOTE_NAMES[config.tonic]} · ${scaleLabel(config.scale)} · ${config.bpm} BPM"
 
-private enum class Glyph { Play, Pause, Stop, Next, More, Music, Shuffle, Volume, Plus, Import, Export, Edit, Delete, Active }
+private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, Volume, Plus, Import, Export, Edit, Delete, Active }
 
 @Composable private fun BrandMark() {
     Canvas(Modifier.size(40.dp).clip(MaterialTheme.shapes.medium)
@@ -171,6 +174,11 @@ private enum class Glyph { Play, Pause, Stop, Next, More, Music, Shuffle, Volume
             Glyph.Play -> polygon(7f,4f,20f,12f,7f,20f)
             Glyph.Pause -> { line(8f,5f,8f,19f); line(16f,5f,16f,19f) }
             Glyph.Stop -> polygon(5f,5f,19f,5f,19f,19f,5f,19f)
+            Glyph.Dice -> {
+                drawRoundRect(tint,point(4f,4f),Size(16*u,16*u),CornerRadius(3*u),style = Stroke(2*u))
+                for ((x,y) in listOf(8f to 8f,16f to 8f,12f to 12f,8f to 16f,16f to 16f))
+                    drawCircle(tint,1.5f*u,point(x,y))
+            }
             Glyph.Next -> { polygon(4f,5f,16f,12f,4f,19f); line(19f,5f,19f,19f) }
             Glyph.More -> for (x in listOf(5f,12f,19f)) drawCircle(tint,1.7f*u,point(x,12f))
             Glyph.Music -> { line(9f,17f,9f,5f); line(9f,5f,19f,3f); line(19f,3f,19f,15f)
@@ -286,7 +294,7 @@ private enum class Glyph { Play, Pause, Stop, Next, More, Music, Shuffle, Volume
                                 }
                             }
                             PlayerArrangement(state, displayConfig,controller)
-                            EvolutionIndicator(state,displayConfig) { page = 2; section = 5 }
+                            EvolutionIndicator(state,displayConfig, { page = 2; section = 5 }, { controller.requestEvolution() })
                             TrackView(state, displayConfig)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Symbol(Glyph.Volume, MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1152,7 +1160,7 @@ private fun evolutionDistance(key: EvolutionKey, base: GenerationConfig, live: G
     }
 }
 
-@Composable private fun EvolutionIndicator(state: PlayerState, live: GenerationConfig, open: ()->Unit) {
+@Composable private fun EvolutionIndicator(state: PlayerState, live: GenerationConfig, open: ()->Unit, roll: ()->Unit) {
     val settings = state.config.evolution
     val base = state.config
     val pixels = EvolutionGroup.entries.map { group ->
@@ -1185,6 +1193,19 @@ private fun evolutionDistance(key: EvolutionKey, base: GenerationConfig, live: G
             Text("Evolution ›",style = MaterialTheme.typography.labelLarge)
             Text(if (!settings.enabled || settings.amount <= 0) "Off" else state.scene?.name ?: "Ready",
                 style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        val rotation = remember { Animatable(0f) }
+        val scope = rememberCoroutineScope()
+        val enabled = state.status == PlayStatus.Playing && settings.enabled && settings.amount > 0
+        IconButton(onClick = {
+            roll()
+            scope.launch {
+                rotation.snapTo(0f)
+                rotation.animateTo(360f,tween(400))
+            }
+        },enabled = enabled,modifier = Modifier.semantics { contentDescription = "Roll next Evolution scene" }) {
+            Symbol(Glyph.Dice,if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                Modifier.graphicsLayer { rotationZ = rotation.value })
         }
     }
 }

@@ -200,6 +200,8 @@ class PlaybackController {
     private var audition: Job? = null
     private val previews = Channel<Instrument>(Channel.CONFLATED)
     private val presetRevision = MutableStateFlow(0L)
+    private val evolutionRevision = MutableStateFlow(0L)
+    fun requestEvolution() { evolutionRevision.value += 1 }
     private val nextRevision = MutableStateFlow(0L)
     fun nextComposition() {
         mutable.update { it.copy(mixCountdownSeconds = it.nextMixDelaySeconds.coerceAtLeast(1)) }
@@ -308,13 +310,15 @@ class PlaybackController {
                 withContext(Dispatchers.Default) {
                     data class Timeline(val start: Long, val end: Long, val bar: Long,
                         val barFrames: Double, val config: GenerationConfig, val segment: Segment,
-                        val initial: CompositionState, val clock: ScoreClock, val scene: SceneVisual?)
+                        val initial: CompositionState, val clock: ScoreClock, val scene: SceneVisual?,
+                        val evolutionMemory: EvolutionMemory)
                     val renderer = SessionMixer(rate, bank)
                     val engine = CompositionEngine()
                     var config = mutable.value.config
                     var lastRequested = config
                     val evolution = EvolutionPlanner()
                     var evolutionMemory = EvolutionMemory()
+                    var appliedEvolution = evolutionRevision.value
                     var tempo = config.bpm.toDouble()
                     var previousSceneConfig = config
                     var sceneBeforeChange = config
@@ -399,12 +403,27 @@ class PlaybackController {
                         } else if (!musicalChange) {
                             lastRequested = requested
                         }
+                        if (current != null && !renderer.blending && evolutionRevision.value != appliedEvolution &&
+                            config.evolution.enabled && config.evolution.amount > 0 && current.end > renderer.frame) {
+                            // Replan the next phrase even if it was already queued.
+                            val boundary = current.end
+                            renderer.replaceScheduleAt(boundary,rate/20)
+                            timeline.removeAll { it.start >= boundary }
+                            visualTimeline.removeAll { it.start >= boundary }
+                            composition = current.segment.next
+                            evolutionMemory = current.evolutionMemory
+                            previousSceneConfig = current.config
+                            tempo = rate*60.0*current.config.meter.ticks/QUARTER/current.clock.endBarFrames
+                            nextFrame = boundary
+                        } else if (!config.evolution.enabled || config.evolution.amount <= 0) {
+                            appliedEvolution = evolutionRevision.value
+                        }
                         previews.tryReceive().getOrNull()?.let { instrument ->
                             renderer.enqueue(listOf(RenderEvent(renderer.frame+512,rate.toLong(),60,0.8,instrument)))
                         }
                         val lookahead = (rate*60.0/config.bpm * config.meter.ticks/QUARTER *
                             if (visualEnabled.value) 4 else 2).toLong()
-                        while (nextFrame <= renderer.frame+lookahead) {
+                        while (nextFrame <= renderer.frame+lookahead || evolutionRevision.value != appliedEvolution) {
                             val totalBars = config.arrangement.timeline().sumOf { it.phrases } * config.phraseBars
                             val nextRequested = nextRevision.value != appliedNext
                             val cycleEnded = config.arrangement.enabled && composition.bar >= totalBars
@@ -455,7 +474,9 @@ class PlaybackController {
                                 appliedNext = nextRevision.value
                             }
                             val initial = composition
-                            val (scene, memory) = evolution.plan(config,initial.bar,evolutionMemory)
+                            val requestedEvolution = evolutionRevision.value != appliedEvolution
+                            val (scene, memory) = evolution.plan(config,initial.bar,evolutionMemory,requestedEvolution)
+                            appliedEvolution = evolutionRevision.value
                             evolutionMemory = memory
                             val effective = scene.config
                             // Keep both decks on the same tempo throughout a blend.
@@ -497,7 +518,7 @@ class PlaybackController {
                                         (fade-offset).coerceIn(0L,fade.toLong()).toInt()
                                     } else 0)
                             })
-                            val entry = Timeline(nextFrame,end,initial.bar,clock.barFrames, effective,segment,initial,clock,sceneVisual)
+                            val entry = Timeline(nextFrame,end,initial.bar,clock.barFrames, effective,segment,initial,clock,sceneVisual,memory)
                             timeline += entry
                             visualTimeline.removeAll { it.start >= entry.start }
                             visualTimeline += entry
