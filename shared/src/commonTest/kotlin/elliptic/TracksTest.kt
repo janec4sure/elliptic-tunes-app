@@ -54,6 +54,15 @@ class TracksTest {
         assertTrue(engine.generate(off,engine.initial(off.seed)).events.isEmpty())
     }
 
+    @Test fun notesClipAtBothWindowEdges() {
+        assertEquals(0f to 0.2f,noteWindowBounds(80,40,100.0,100.0))
+        assertEquals(0.8f to 1f,noteWindowBounds(180,40,100.0,100.0))
+        assertEquals(0f to 1f,noteWindowBounds(50,200,100.0,100.0))
+        assertNull(noteWindowBounds(60,40,100.0,100.0))
+        assertNull(noteWindowBounds(200,40,100.0,100.0))
+        assertEquals(0.2f to 0.4f,noteWindowBounds(120,20,100.0,100.0))
+    }
+
     @Test fun renamingTracksDoesNotChangeAudioSettings() {
         val base = FactoryPresets.all.getValue("Liquid DnB")
         val tracks = base.resolvedTracks()

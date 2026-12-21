@@ -812,9 +812,8 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                 val y = if (lane == 3) (pitch+0.5f)*row else (rows-pitch-0.5f)*row
                 val height = maxOf(row, 2.5f/54f).coerceAtMost(1f)
                 val top = (y-height/2).coerceIn(0f,1f-height)
-                val bounds = HighlightNote(((e.start-start)/span).toFloat().coerceIn(0f,1f), top,
-                    ((e.start+e.duration-start)/span).toFloat().coerceIn(0f,1f), top+height,
-                    colors[lane].toArgb())
+                val (left,right) = noteWindowBounds(e.start,e.duration,start,span) ?: return@mapNotNull null
+                val bounds = HighlightNote(left,top,right,top+height,colors[lane].toArgb())
                 val sounding = state.status == PlayStatus.Playing &&
                     e.start <= state.playTick && state.playTick < e.start+e.duration
                 bounds to (sounding to (0.82 + 0.18*e.velocity).toFloat().coerceIn(0.82f,1f))
@@ -860,7 +859,7 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                     val color = if (sounding) lerp(colors[lane], AppColors.cursorLight, 0.22f)
                         else colors[lane].copy(alpha = opacity)
                     drawRect(color, Offset(note.left*width,note.top*size.height),
-                        Size(((note.right-note.left)*width).coerceAtLeast(1f), (note.bottom-note.top)*size.height))
+                        Size((note.right-note.left)*width, (note.bottom-note.top)*size.height))
                 }
                 drawLine(AppColors.cursorLight, Offset(width*0.25f,0f), Offset(width*0.25f,size.height), 2f)
               }
@@ -1408,11 +1407,10 @@ private fun evolutionLabel(key: EvolutionKey) =
                                 e.start+e.duration > start && e.start < start+span
                         }
                         notes.forEach { e ->
-                            val x = ((e.start-start)/span*size.width).toFloat()
-                            val end = ((e.start+e.duration-start)/span*size.width).toFloat()
+                            val (left,right) = noteWindowBounds(e.start,e.duration,start,span) ?: return@forEach
                             val y = ((127-e.pitch)/127f*size.height).coerceIn(0f,size.height-3f)
-                            drawRect(AppColors.primary,Offset(x.coerceAtLeast(0f),y),
-                                Size((end-x.coerceAtMost(end)).coerceAtLeast(1f),3f))
+                            drawRect(AppColors.primary,Offset(left*size.width,y),
+                                Size((right-left)*size.width,3f))
                         }
                         drawLine(AppColors.cursorLight,Offset(size.width*0.25f,0f),Offset(size.width*0.25f,size.height),2f)
                     }
