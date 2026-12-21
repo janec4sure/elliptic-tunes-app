@@ -65,7 +65,7 @@ data class PlayerState(val status: PlayStatus = PlayStatus.Stopped, val config: 
     val chords: List<Int> = emptyList(), val preview: List<ScoreEvent> = emptyList(), val error: String? = null,
     val playTick: Double = 0.0, val liveEvents: List<ScoreEvent> = emptyList(),
     val liveSections: List<VisibleSection> = emptyList(), val mixVisual: MixVisual? = null,
-    val scene: SceneVisual? = null, val upcomingScene: String? = null, val mixCountdownSeconds: Int? = null)
+    val scene: SceneVisual? = null, val upcomingScene: String? = null, val mixCountdownSeconds: Int? = null, val nextMixDelaySeconds: Int = 1)
 @Serializable data class SavedSettings(val version: Int = 1, val current: GenerationConfig = GenerationConfig(),
     val presets: Map<String,GenerationConfig> = emptyMap(), val bluetoothDelayMs: Int = 0)
 object FactoryPresets {
@@ -186,7 +186,10 @@ class PlaybackController {
     private val previews = Channel<Instrument>(Channel.CONFLATED)
     private val presetRevision = MutableStateFlow(0L)
     private val nextRevision = MutableStateFlow(0L)
-    fun nextComposition() { nextRevision.value += 1 }
+    fun nextComposition() {
+        mutable.update { it.copy(mixCountdownSeconds = it.nextMixDelaySeconds.coerceAtLeast(1)) }
+        nextRevision.value += 1
+    }
     private var output: PlatformOutput? = null
     private val delayFlow = MutableStateFlow(saved.bluetoothDelayMs.coerceIn(0,500))
     val bluetoothDelayMs: StateFlow<Int> = delayFlow.asStateFlow()
@@ -302,6 +305,7 @@ class PlaybackController {
                     var composition = engine.initial(config.seed)
                     var appliedPresetRevision = presetRevision.value
                     var appliedNext = nextRevision.value
+                    var manualMixStart: Long? = null
                     var mixStart = 0L
                     var mixEnd = 0L
                     var mixFromBar = 0L
@@ -396,6 +400,7 @@ class PlaybackController {
                                 val length = (blendBars*framesPerBar).toLong().coerceAtLeast(1)
                                 renderer.begin(boundary,length,config.mixing.direction)
                                 mixStart = boundary
+                                manualMixStart = if (nextRequested) boundary else null
                                 mixEnd = boundary+length
                                 mixOld = oldConfig.copy(bpm = tempo.toInt())
                                 mixFromBar = (composition.bar-blendBars).coerceAtLeast(0)
@@ -539,7 +544,8 @@ class PlaybackController {
                                 // Use the scheduled frame once a blend is queued. Before then, estimate
                                 // from the current score clock until the end of the arrangement cycle.
                                 val untilMix = if (!visible.config.mixing.enabled || mix != null) null else {
-                                    val scheduled = mixOld?.let { mixStart }?.takeIf { it > audibleFrame }
+                                    val pendingManual = nextRevision.value != appliedNext
+                                    val scheduled = if (pendingManual) nextFrame else mixOld?.let { mixStart }?.takeIf { it > audibleFrame }
                                     val a = visible.config.arrangement
                                     val target = scheduled ?: if (a.enabled) {
                                         val total = a.timeline().sumOf { it.phrases } * visible.config.phraseBars
@@ -549,10 +555,11 @@ class PlaybackController {
                                         (phraseEnd+remainingBars*clock.endBarFrames).toLong()
                                     } else null
                                     target?.let { ((it-audibleFrame).coerceAtLeast(0L)+rate-1)/rate }
-                                        ?.takeIf { it in 1..5 }?.toInt()
+                                        ?.takeIf { it in 1..5 || ((pendingManual || manualMixStart == target) && it > 0) }?.toInt()
                                 }
                                 mutable.update { it.copy(playTick = tick, liveEvents = events, liveSections = sections,
                                     mixCountdownSeconds = untilMix,
+                                    nextMixDelaySeconds = ((nextFrame-audibleFrame).coerceAtLeast(0L)+rate-1).div(rate).toInt().coerceAtLeast(1),
                                     activeConfig = visible.config, mixVisual = mix, scene = visible.scene,
                                     upcomingScene = visualTimeline.firstOrNull { it.start > audibleFrame }?.scene?.name) }
                                 lastVisualFrame = audibleFrame

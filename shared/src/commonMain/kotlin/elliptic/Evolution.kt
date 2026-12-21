@@ -205,7 +205,7 @@ data class EvolutionScene(val name: String, val config: GenerationConfig)
 data class EvolutionMemory(val previous: String = "", val scenes: Map<Int, EvolutionScene> = emptyMap())
 
 class EvolutionPlanner {
-    private val names = listOf("Establish", "Answer", "Develop", "Space", "Return")
+    private val names = listOf("1 · Establish", "2 · Answer", "3 · Develop", "4 · Space", "5 · Return")
     private fun hash(seed: Int, position: Long, salt: Int): Double {
         var x = seed.toUInt() xor (position.toUInt()*2654435761u) xor (salt.toUInt()*2246822519u)
         x = (x xor (x shr 16))*0x7feb352du
@@ -230,7 +230,7 @@ class EvolutionPlanner {
                 drumsEnabled = initial.drumsEnabled && settings.rule(EvolutionKey.DrumsLayer).mode != EvolutionMode.Off,
                 texture = if (settings.rule(EvolutionKey.TextureChoice).mode == EvolutionMode.Off) Texture.Off else initial.texture,
                 drumGroove = if (settings.rule(EvolutionKey.DrumGrooveChoice).mode == EvolutionMode.Off) DrumGroove.Off else initial.drumGroove)
-            val scene = EvolutionScene("Establish",initial)
+            val scene = EvolutionScene(names[0],initial)
             return scene to EvolutionMemory(scene.name,mapOf(0 to scene,-1 to scene))
         }
         if (previous != null && phrase % cadence != 0L) return previous to memory
