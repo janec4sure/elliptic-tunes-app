@@ -178,9 +178,11 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
     private data class SceneChange(val frame: Long, val config: GenerationConfig, val fade: Set<Voice>, val bar: Long)
     private var scenes = emptyList<SceneChange>()
     fun scheduleScene(at: Long, config: GenerationConfig, fade: Set<Voice>, bar: Long = 0) {
+        if (spatialConfig != null) spatialUntil = minOf(spatialUntil,at)
         scenes = (scenes.filter { it.frame < at } + SceneChange(at,config,fade,bar)).sortedBy { it.frame }
     }
     private fun applyScene(scene: SceneChange) {
+        if (scene.frame >= spatialUntil) { spatialConfig = null; spatialUntil = Long.MAX_VALUE }
         val spatial = spatialConfig ?: scene.config
         updateMix(spatial.copy(bpm = scene.config.bpm))
         for (role in TrackRole.entries) roleTarget[role.ordinal] = mix.roleGains[role] ?: 1.0
@@ -257,6 +259,7 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         sharedRoom.settings = mix.roomSettings.copy(echo = 0.0, reverb = 1.0)
     }
     private var spatialConfig: GenerationConfig? = null
+    private var spatialUntil = Long.MAX_VALUE
     private fun spatialInstrument(id: String?, layer: Voice): Instrument? {
         val c = spatialConfig ?: return null
         return if (id != null) c.tracks?.firstOrNull { it.id == id }?.instrument else c.instrument(layer)
@@ -265,6 +268,7 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
     /** Change width and spread in place while preserving voice and effect state. */
     fun updateSpatial(config: GenerationConfig?) {
         spatialConfig = config
+        spatialUntil = Long.MAX_VALUE
         if (config == null) return
         updateMix(config)
         for (t in config.tracks.orEmpty()) trackBuses[t.id]?.let { bus ->
@@ -322,6 +326,7 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
     fun replaceSchedule(fadeFrames: Int) {
         scheduledFadeFrame = null
         spatialConfig = null
+        spatialUntil = Long.MAX_VALUE
         scenes = emptyList()
         pending = emptyList()
         index = 0

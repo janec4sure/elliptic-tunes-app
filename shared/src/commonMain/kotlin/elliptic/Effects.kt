@@ -113,6 +113,9 @@ class LayerEffects(private val rate: Int, private val wetOnly: Boolean = false) 
     private val delayR = FloatArray(delayL.size)
     private var delayPos = 0
     private var delayFrames = rate*0.32
+    private var nextDelayFrames = delayFrames
+    private var delayFade = 0
+    private val delayFadeLength = (rate*0.04).toInt().coerceAtLeast(1)
     private val combL = listOf(0.0297,0.0371,0.0411,0.0437).map { FloatArray((rate*it).toInt().coerceAtLeast(1)) }
     private val combR = listOf(0.0309,0.0385,0.0425,0.0451).map { FloatArray((rate*it).toInt().coerceAtLeast(1)) }
     private val positionsL = IntArray(4)
@@ -141,12 +144,12 @@ class LayerEffects(private val rate: Int, private val wetOnly: Boolean = false) 
         delayL.fill(0f); delayR.fill(0f); delayPos = 0
         combL.forEach { it.fill(0f) }; combR.forEach { it.fill(0f) }
         positionsL.fill(0); positionsR.fill(0); dampL.fill(0.0); dampR.fill(0.0)
-        active = false
+        active = false; delayFade = 0
         spatialHistory?.fill(0f); historyPos = 0
     }
 
-    private fun delayed(buffer: FloatArray): Double {
-        var read = delayPos-delayFrames
+    private fun delayed(buffer: FloatArray, frames: Double): Double {
+        var read = delayPos-frames
         if (read < 0) read += buffer.size
         val a = read.toInt()
         val f = read-a
@@ -170,14 +173,31 @@ class LayerEffects(private val rate: Int, private val wetOnly: Boolean = false) 
             outputL = if (wetOnly) 0.0 else l; outputR = if (wetOnly) 0.0 else r
             return
         }
-        if (!active) { delayFrames = (rate*e.delayMs/1000).coerceIn(1.0,(delayL.size-2).toDouble()); active = true }
-        delayFrames += ((rate*e.delayMs/1000).coerceIn(1.0,(delayL.size-2).toDouble())-delayFrames)*0.001
+        val targetDelay = (rate*e.delayMs/1000).coerceIn(1.0,(delayL.size-2).toDouble())
+        if (!active) {
+            delayFrames = targetDelay; nextDelayFrames = targetDelay; active = true
+        }
+        // Crossfade fixed read positions so changing tempo does not bend existing echoes.
+        // Finish the current fade before accepting another target.
+        if (delayFade == 0 && kotlin.math.abs(targetDelay-delayFrames) >= 1.0) {
+            nextDelayFrames = targetDelay
+            delayFade = delayFadeLength
+        }
         early += (e.early-early)*smoothing
         preDelay += (e.preDelayMs-preDelay)*smoothing
         damping += (e.damping-damping)*smoothing
         width += (e.wetWidth-width)*smoothing
-        val dl = if (wetEcho > 0) delayed(delayL) else 0.0
-        val dr = if (wetEcho > 0) delayed(delayR) else 0.0
+        var dl = if (wetEcho > 0) delayed(delayL,delayFrames) else 0.0
+        var dr = if (wetEcho > 0) delayed(delayR,delayFrames) else 0.0
+        if (delayFade > 0) {
+            val blend = 1.0-delayFade.toDouble()/delayFadeLength
+            if (wetEcho > 0) {
+                dl = dl*(1.0-blend)+delayed(delayL,nextDelayFrames)*blend
+                dr = dr*(1.0-blend)+delayed(delayR,nextDelayFrames)*blend
+            }
+            delayFade--
+            if (delayFade == 0) delayFrames = nextDelayFrames
+        }
         val cross = e.delayMode == DelayMode.PingPong
         delayL[delayPos] = (l+(if (cross) dr else dl)*feedback).toFloat()
         delayR[delayPos] = (r+(if (cross) dl else dr)*feedback).toFloat()

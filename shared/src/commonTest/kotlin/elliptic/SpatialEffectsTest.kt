@@ -30,6 +30,24 @@ class SpatialEffectsTest {
         assertTrue((0 until room.size-1 step 2).all { abs(room[it]-room[it+1]) < 0.0001 })
     }
 
+    @Test fun changingDelayTimeCrossfadesFixedReadPositions() {
+        val rate = 8000
+        val fx = LayerEffects(rate,wetOnly = true)
+        fx.settings = Effects(echo = 1.0,delayMs = 100.0,feedback = 0.0,delayMode = DelayMode.Stereo)
+        val frequency = 137.0
+        fun tone(n: Int) = kotlin.math.sin(2*kotlin.math.PI*frequency*n/rate)
+        for (n in 0 until 3000) {
+            if (n == 2400) fx.settings = fx.settings.copy(delayMs = 200.0)
+            fx.inputL = tone(n)
+            fx.process()
+            if (n in 2400 until 2720) {
+                val blend = (n-2400)/320.0
+                val expected = tone(n-800)*(1-blend)+tone(n-1600)*blend
+                assertTrue(abs(fx.outputL-expected) < 0.0001,"Frame $n")
+            }
+        }
+    }
+
     @Test fun chorusAndMacrosAreDeterministic() {
         fun chorus(): List<Double> {
             val fx = ChorusProcessor(8000)

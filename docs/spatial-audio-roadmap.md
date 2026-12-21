@@ -114,5 +114,7 @@ within their limits. Zero or disabled effects require permission to activate.
 
 Automated checks cover delay routing, room timing and mono width, deterministic
 chorus, preset round trips and factory permissions. Android and iOS simulator
-builds and tests cover the shared implementation. Headphone listening and
-physical device performance checks remain for device verification.
+builds and tests cover the shared implementation. The user reported successful listening verification. Physical device CPU and
+memory profiling remains a follow-up. Delay time changes now crossfade fixed
+read positions to avoid pitch sweeps. Spatial edits release their temporary
+playback override when the next newly planned scene begins.
