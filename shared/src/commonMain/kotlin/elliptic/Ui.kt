@@ -1451,14 +1451,24 @@ private fun evolutionLabel(key: EvolutionKey) =
     Choices { TrackRole.entries.forEach { Choice(it.name,t.role == it) { update(t.copy(role = it,legacy = false)) } } }
     FieldLabel("Participation")
     Choices { TrackParticipation.entries.forEach { Choice(it.name,t.participation == it) { update(t.copy(participation = it)) } } }
-    if (t.participation == TrackParticipation.Auto) {
-        FieldLabel("Section overrides")
-        SectionType.entries.forEach { section ->
-            Text(section.name,style = MaterialTheme.typography.labelMedium)
-            Choices {
-                Choice("Default",section !in t.sections) { update(t.copy(sections = t.sections-section)) }
-                Choice("On",t.sections[section] == true) { update(t.copy(sections = t.sections+(section to true))) }
-                Choice("Off",t.sections[section] == false) { update(t.copy(sections = t.sections+(section to false))) }
+    SubControls {
+        Text(when (t.participation) {
+            TrackParticipation.Auto -> "The arrangement decides when this track plays. Set exceptions below."
+            TrackParticipation.On -> "This track plays in every section."
+            TrackParticipation.Off -> "This track is muted in every section."
+        },style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (t.participation == TrackParticipation.Auto) {
+            FieldLabel("Section overrides")
+            Text("Follow arrangement uses the section's automatic rules.",style = MaterialTheme.typography.bodySmall)
+            SubControls {
+                SectionType.entries.forEach { section ->
+                    Text(section.name,style = MaterialTheme.typography.labelMedium)
+                    Choices {
+                        Choice("Follow arrangement",section !in t.sections) { update(t.copy(sections = t.sections-section)) }
+                        Choice("Play",t.sections[section] == true) { update(t.copy(sections = t.sections+(section to true))) }
+                        Choice("Mute",t.sections[section] == false) { update(t.copy(sections = t.sections+(section to false))) }
+                    }
+                }
             }
         }
     }
@@ -1469,21 +1479,28 @@ private fun evolutionLabel(key: EvolutionKey) =
             Choice("Follow ${it.name}",t.follows == it.id) { update(t.copy(follows = it.id)) }
         }
     }
-    if (t.follows == null) {
-        if (t.role == TrackRole.Drums) {
-            FieldLabel("Groove")
-            Choices { DrumGroove.entries.forEach { Choice(it.name,(t.drumGroove ?: c.drumGroove) == it) { update(t.copy(drumGroove = it)) } } }
+    SubControls {
+        if (t.follows == null) {
+            Text("Generate a separate part using the settings below.",style = MaterialTheme.typography.bodySmall)
+            if (t.role == TrackRole.Drums) {
+                FieldLabel("Groove")
+                Choices { DrumGroove.entries.forEach { Choice(it.name,(t.drumGroove ?: c.drumGroove) == it) { update(t.copy(drumGroove = it)) } } }
+            } else {
+                if (t.role == TrackRole.Bass) {
+                    FieldLabel("Bass pattern")
+                    Choices { BassPattern.entries.forEach { Choice(it.name,(t.bassPattern ?: c.bassPattern) == it) { update(t.copy(bassPattern = it)) } } }
+                }
+                if (t.role == TrackRole.Harmony) {
+                    FieldLabel("Texture")
+                    Choices { Texture.entries.forEach { Choice(it.name,(t.texture ?: c.texture) == it) { update(t.copy(texture = it)) } } }
+                }
+                Toggle("Custom density",t.density != null) { update(t.copy(density = if (it) c.density else null)) }
+                if (t.density != null) SubControls {
+                    SliderSetting("Density",t.density,0f..1f) { update(t.copy(density = it)) }
+                }
+            }
         } else {
-            if (t.role == TrackRole.Bass) {
-                FieldLabel("Bass pattern")
-                Choices { BassPattern.entries.forEach { Choice(it.name,(t.bassPattern ?: c.bassPattern) == it) { update(t.copy(bassPattern = it)) } } }
-            }
-            if (t.role == TrackRole.Harmony) {
-                FieldLabel("Texture")
-                Choices { Texture.entries.forEach { Choice(it.name,(t.texture ?: c.texture) == it) { update(t.copy(texture = it)) } } }
-            }
-            Toggle("Custom density",t.density != null) { update(t.copy(density = if (it) c.density else null)) }
-            if (t.density != null) SliderSetting("Density",t.density,0f..1f) { update(t.copy(density = it)) }
+            Text("Uses the selected track's notes. Transpose below to change the pitch.",style = MaterialTheme.typography.bodySmall)
         }
     }
     SliderSetting("Transpose (semitones)",t.transpose.toDouble(),-24f..24f) { update(t.copy(transpose = it.roundToInt())) }
@@ -1507,12 +1524,14 @@ private fun evolutionLabel(key: EvolutionKey) =
     SliderSetting("Low-pass cutoff",t.instrument.cutoff,40f..20000f) { update(t.copy(instrument = t.instrument.copy(cutoff = it))) }
     if (t.role != TrackRole.Drums) {
         AdvancedControls("sound shaping") {
+          SubControls {
             SliderSetting("Octave",t.instrument.octave.toDouble(),-2f..2f) { update(t.copy(instrument = t.instrument.copy(octave = it.roundToInt()))) }
             SliderSetting("Harmonic content",t.instrument.harmonicContent,0f..1f) { update(t.copy(instrument = t.instrument.copy(harmonicContent = it))) }
             SliderSetting("Attack",t.instrument.envelope.attack,0.001f..2f) { update(t.copy(instrument = t.instrument.copy(envelope = t.instrument.envelope.copy(attack = it)))) }
             SliderSetting("Decay",t.instrument.envelope.decay,0.001f..2f) { update(t.copy(instrument = t.instrument.copy(envelope = t.instrument.envelope.copy(decay = it)))) }
             SliderSetting("Sustain",t.instrument.envelope.sustain,0f..1f) { update(t.copy(instrument = t.instrument.copy(envelope = t.instrument.envelope.copy(sustain = it)))) }
             SliderSetting("Release",t.instrument.envelope.release,0.005f..3f) { update(t.copy(instrument = t.instrument.copy(envelope = t.instrument.envelope.copy(release = it)))) }
+          }
         }
     }
     EffectsEditor(t.instrument.effects,{ update(t.copy(instrument = t.instrument.copy(effects = it))) })

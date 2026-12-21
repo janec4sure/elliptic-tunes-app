@@ -28,3 +28,15 @@
 - After pushing, verify the remote commit and the release workflow result.
   Confirm the release contains the versioned APK and checksum. Report any
   failures or pending publication accurately.
+
+## UI control hierarchy
+
+- Indent controls that depend on a parent setting using the existing `SubControls`
+  component and its connecting guide. Nest it again for further dependencies.
+- Show dependent controls only when their parent mode makes them relevant.
+  Keep independent controls aligned at the parent level.
+- Use explicit choice labels and a short explanation when a selection changes
+  behavior. For section participation, distinguish following the arrangement,
+  forcing playback and muting. Keep the selected state visible.
+- Apply this convention to new and revised Playground controls, including
+  advanced controls when expanded.
