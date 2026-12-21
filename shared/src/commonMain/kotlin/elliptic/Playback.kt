@@ -40,10 +40,12 @@ internal data class ScoreClock(val startFrame: Long, val startTick: Long, val ba
 }
 
 enum class PlayStatus { Stopped, Playing, Paused, Loading, Error }
+data class VisibleSection(val type: SectionType, val start: Long, val end: Long, val begins: Boolean)
 data class PlayerState(val status: PlayStatus = PlayStatus.Stopped, val config: GenerationConfig = GenerationConfig(),
     val activeConfig: GenerationConfig = GenerationConfig(), val bar: Long = 0, val degree: Int = 0,
     val chords: List<Int> = emptyList(), val preview: List<ScoreEvent> = emptyList(), val error: String? = null,
-    val playTick: Double = 0.0, val liveEvents: List<ScoreEvent> = emptyList())
+    val playTick: Double = 0.0, val liveEvents: List<ScoreEvent> = emptyList(),
+    val liveSections: List<VisibleSection> = emptyList())
 @Serializable data class SavedSettings(val version: Int = 1, val current: GenerationConfig = GenerationConfig(),
     val presets: Map<String,GenerationConfig> = emptyMap(), val bluetoothDelayMs: Int = 0)
 object FactoryPresets {
@@ -402,7 +404,19 @@ class PlaybackController {
                                             duration = (clock.tickAt(endFrame)-clock.tickAt(eventFrame)).toInt().coerceAtLeast(1))
                                     }
                                 }
-                                mutable.update { it.copy(playTick = tick, liveEvents = events, activeConfig = visible.config) }
+                                val sections = visualTimeline.mapIndexedNotNull { index, t ->
+                                    if (!t.config.arrangement.enabled) return@mapIndexedNotNull null
+                                    val a = t.config.arrangement
+                                    val pos = a.position(t.bar,t.config.phraseBars)
+                                    val cutoff = minOf(t.end,visualTimeline.getOrNull(index+1)?.start ?: t.end)
+                                    if (cutoff <= t.start) return@mapIndexedNotNull null
+                                    val from = clock.tickAt(t.start.toDouble()).toLong()
+                                    val to = clock.tickAt(cutoff.toDouble()).toLong()
+                                    VisibleSection(a.timeline()[pos.section].type,from,to,
+                                        pos.phrase == 0 && t.start < cutoff)
+                                }
+                                mutable.update { it.copy(playTick = tick, liveEvents = events, liveSections = sections,
+                                    activeConfig = visible.config) }
                                 lastVisualFrame = audibleFrame
                             }
                         } else {
@@ -439,7 +453,7 @@ class PlaybackController {
         job?.cancel()
         status(PlayStatus.Stopped)
         mutable.update { it.copy(bar = 0, degree = 0, chords = emptyList(), preview = emptyList(),
-            playTick = 0.0, liveEvents = emptyList(), activeConfig = it.config, error = null) }
+            playTick = 0.0, liveEvents = emptyList(), liveSections = emptyList(), activeConfig = it.config, error = null) }
     }
 }
 object Tunes {

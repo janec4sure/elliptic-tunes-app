@@ -246,6 +246,7 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(musicBrief(displayConfig),
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            PlayerArrangement(state, displayConfig)
                             TrackView(state, displayConfig)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Symbol(Glyph.Volume, MaterialTheme.colorScheme.onSurfaceVariant)
@@ -718,6 +719,10 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                     val x = ((n*bar-start)/span*width).toFloat()
                     drawLine(Color(0xFF364452), Offset(x,0f), Offset(x,size.height), 1f)
                 }
+                state.liveSections.filter { it.begins && it.start.toDouble() in start..(start+span) }.forEach { section ->
+                    val x = ((section.start-start)/span*width).toFloat()
+                    drawLine(sectionColor(section.type),Offset(x,0f),Offset(x,size.height),2f)
+                }
                 state.liveEvents.forEach { e ->
                     val belongs = if (lane == 3) e.drum != null else e.drum == null && e.voice.ordinal == lane
                     if (belongs && e.start+e.duration > start && e.start < start+span) {
@@ -841,5 +846,56 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
         } }
         Choice("Add",false) { if (sections.size < 32) { update(sections+section); selected = sections.size } }
         Choice("Remove",false) { if (sections.size > 1) { update(sections.filterIndexed { i,_ -> i != selectedIndex }); selected = maxOf(0,selected-1) } }
+    }
+}
+
+private fun sectionColor(type: SectionType): Color = when(type) {
+    SectionType.Intro -> Color(0xff527b91)
+    SectionType.Main -> Color(0xff387e73)
+    SectionType.Build -> Color(0xffac7937)
+    SectionType.Drop -> Color(0xffa14d72)
+    SectionType.Breakdown -> Color(0xff6865a0)
+    SectionType.Return -> Color(0xff427b53)
+}
+
+@Composable private fun PlayerArrangement(state: PlayerState, config: GenerationConfig) {
+    val a = config.arrangement
+    if (!a.enabled) return
+    val sections = a.timeline()
+    val totalBars = sections.sumOf { it.phrases } * config.phraseBars
+    val ticksPerBar = config.meter.ticks.toDouble()
+    val cycleTicks = totalBars*ticksPerBar
+    val playing = state.status == PlayStatus.Playing || state.status == PlayStatus.Paused
+    val cycleTick = if (playing) ((state.playTick % cycleTicks)+cycleTicks)%cycleTicks else 0.0
+    val current = a.position((cycleTick/ticksPerBar).toLong(),config.phraseBars).section
+    Heading("Arrangement")
+    Text("${sections[current].type.name} · bar ${(cycleTick/ticksPerBar).toInt()+1} of $totalBars",
+        style = MaterialTheme.typography.bodySmall)
+    Box(Modifier.fillMaxWidth().height(48.dp)) {
+        Row(Modifier.fillMaxWidth().fillMaxHeight(),horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            sections.forEachIndexed { index, section ->
+                Box(Modifier.weight(section.phrases.toFloat()).fillMaxHeight()
+                    .clip(MaterialTheme.shapes.small).background(sectionColor(section.type))
+                    .semantics { contentDescription = "Section ${index+1}, ${section.type.name}, ${section.phrases*config.phraseBars} bars" },
+                    contentAlignment = Alignment.Center) {
+                    Text("${index+1}",color = Color.White,style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+        Canvas(Modifier.fillMaxSize()) {
+            if (playing) {
+                val x = (cycleTick/cycleTicks*size.width).toFloat()
+                drawLine(Color.Black,Offset(x,0f),Offset(x,size.height),5f)
+                drawLine(Color.White,Offset(x,0f),Offset(x,size.height),2f)
+            }
+        }
+    }
+    Choices {
+        sections.forEachIndexed { index, section ->
+            Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Canvas(Modifier.size(8.dp)) { drawCircle(sectionColor(section.type)) }
+                Text("${index+1} ${section.type.name}",style = MaterialTheme.typography.labelSmall)
+            }
+        }
     }
 }
