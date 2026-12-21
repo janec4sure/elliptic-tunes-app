@@ -379,6 +379,7 @@ class PlaybackController {
                         val initial: CompositionState, val clock: ScoreClock, val scene: SceneVisual?,
                         val evolutionMemory: EvolutionMemory)
                     val renderer = SessionMixer(rate, bank)
+                    val meterHistory = MeterHistory(rate)
                     val engine = CompositionEngine()
                     var config = mutable.value.config
                     var lastRequested = config
@@ -682,7 +683,10 @@ class PlaybackController {
                                     target?.let { ((it-audibleFrame).coerceAtLeast(0L)+rate-1)/rate }
                                         ?.takeIf { it in 1..5 || ((pendingManual || manualMixStart == target) && it > 0) }?.toInt()
                                 }
-                                mutable.update { it.copy(meter = renderer.meter, playTick = tick, liveEvents = events, liveSections = sections,
+                                // Meter timestamps are already in output-frame space. The
+                                // musical playhead additionally compensates for lookahead.
+                                val meterFrame = (sink.playedFrames()-extraDelay).coerceIn(0L,renderer.frame)
+                                mutable.update { it.copy(meter = meterHistory.at(meterFrame), playTick = tick, liveEvents = events, liveSections = sections,
                                     mixCountdownSeconds = untilMix,
                                     nextMixDelaySeconds = ((nextFrame-audibleFrame).coerceAtLeast(0L)+rate-1).div(rate).toInt().coerceAtLeast(1),
                                     activeConfig = visible.config, mixVisual = mix, scene = visible.scene,
@@ -702,6 +706,7 @@ class PlaybackController {
                                 chords = playing.segment.chords.map { mark -> mark.second }, preview = playing.segment.events) }
                         }
                         renderer.render(buffer)
+                        meterHistory.record(renderer.frame,renderer.meter)
                         sink.write(buffer)
                     }
                 }

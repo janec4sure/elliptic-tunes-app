@@ -162,7 +162,8 @@ class DrumCompressor(private val rate: Int) {
 }
 
 data class MixMeter(val leftPeak: Double = 0.0, val rightPeak: Double = 0.0,
-    val loudness: Double? = null, val correlation: Double = 0.0)
+    val loudness: Double? = null, val correlation: Double = 0.0,
+    val leftHold: Double = 0.0, val rightHold: Double = 0.0)
 
 /** Linked lookahead limiter and a bounded, K weighted momentary loudness meter. */
 class MasterProcessor(private val rate: Int) {

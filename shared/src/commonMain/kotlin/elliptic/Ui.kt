@@ -305,10 +305,13 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                             TrackView(state, displayConfig)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Symbol(Glyph.Volume, MaterialTheme.colorScheme.onSurfaceVariant)
-                                Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                                    StereoMeter(state.meter, Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(8.dp))
-                                    Slider(value = c.volume.toFloat(), onValueChange = { controller.configure(c.copy(volume = it.toDouble())) },
-                                        colors = SliderDefaults.colors(activeTrackColor = Color.Transparent, inactiveTrackColor = Color.Transparent))
+                                Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        StereoMeter(state.meter, Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(10.dp))
+                                        Slider(value = c.volume.toFloat(), onValueChange = { controller.configure(c.copy(volume = it.toDouble())) },
+                                            colors = SliderDefaults.colors(activeTrackColor = Color.Transparent, inactiveTrackColor = Color.Transparent))
+                                    }
+                                    MeterScale(Modifier.padding(horizontal = 12.dp))
                                 }
                                 Text("${(c.volume*100).roundToInt()}%", style = MaterialTheme.typography.labelMedium)
                             }
@@ -799,13 +802,34 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
 }
 
 @Composable private fun StereoMeter(meter: MixMeter, modifier: Modifier = Modifier) {
-    val color = AppColors.bass
     Canvas(modifier) {
         fun level(peak: Double): Float = ((20*kotlin.math.log10(peak.coerceAtLeast(0.000001))+60)/60).toFloat().coerceIn(0f,1f)
         val h = size.height/2
-        drawRect(color.copy(alpha = 0.22f), size = Size(size.width,size.height))
-        drawRect(color, size = Size(size.width*level(meter.leftPeak),h-1f))
-        drawRect(color, topLeft = Offset(0f,h+1f), size = Size(size.width*level(meter.rightPeak),h-1f))
+        val gap = minOf(1.dp.toPx(),h/2)
+        val bar = (h-gap).coerceAtLeast(0f)
+        drawRect(AppColors.bass.copy(alpha = 0.18f), size = size)
+        drawRect(AppColors.bass, size = Size(size.width*level(meter.leftPeak),bar))
+        drawRect(AppColors.bass, topLeft = Offset(0f,h+gap), size = Size(size.width*level(meter.rightPeak),bar))
+        for (tick in listOf(-40,-20,0)) {
+            val x = size.width*((tick+60)/60f)
+            drawLine(AppColors.outline.copy(alpha = 0.6f),Offset(x,0f),Offset(x,size.height),1.dp.toPx())
+        }
+        fun hold(peak: Double, y: Float) {
+            if (peak <= 0.001) return
+            val x = (size.width*level(peak)).coerceIn(0f,(size.width-2.dp.toPx()).coerceAtLeast(0f))
+            drawRect(AppColors.tertiary,topLeft = Offset(x,y),size = Size(2.dp.toPx(),bar))
+        }
+        hold(meter.leftHold,0f)
+        hold(meter.rightHold,h+gap)
+    }
+}
+
+@Composable private fun MeterScale(modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        listOf("−60","−40","−20","0 dBFS").forEach {
+            Text(it,style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -830,7 +854,9 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
     val d = mix.dynamics
     fun update(next: DynamicsMix) = change(c.copy(trackMix = mix.copy(dynamics = next)))
     FieldLabel("Mix and mastering")
-    StereoMeter(state.meter, Modifier.fillMaxWidth().height(12.dp))
+    StereoMeter(state.meter, Modifier.fillMaxWidth().height(16.dp))
+    MeterScale()
+    Text("Peak markers hold for 1 second, then fall at 12 dB/s.",style = MaterialTheme.typography.bodySmall)
     fun db(peak: Double) = if (peak <= 0.000001) "−∞" else number(20*kotlin.math.log10(peak))
     Text("L ${db(state.meter.leftPeak)} · R ${db(state.meter.rightPeak)} dBFS · " +
         "${state.meter.loudness?.let { number(it) } ?: "—"} LUFS · correlation ${number(state.meter.correlation)}",

@@ -157,3 +157,11 @@ compression and preset persistence. For listening checks, compare Liquid DnB
 with ducking on and off, adjust the drum compressor, and check the stereo
 meter and master ceiling. Listen for clean kicks, stable sub bass and preserved
 stereo balance. Physical device CPU and memory profiling remains deferred.
+
+### Output-synchronized metering
+
+From v0.7.40, meter snapshots are indexed by output PCM frame and selected
+using the device presentation clock and the configured Bluetooth visual delay.
+The musical playhead separately accounts for limiter lookahead. Player and Mix
+show a −60 to 0 dBFS scale. The stereo peak markers hold for one second and
+decay at 12 dB/s.
