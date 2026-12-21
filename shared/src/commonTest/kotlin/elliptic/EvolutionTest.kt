@@ -22,6 +22,20 @@ class EvolutionTest {
         assertEquals(original,Json.encodeToString(GenerationConfig.serializer(),base))
     }
 
+    @Test fun evolutionHoldsScenesAcrossPhrases() {
+        val base = GenerationConfig()
+        val planner = EvolutionPlanner()
+        val (first,memory) = planner.plan(base,0,EvolutionMemory())
+        assertEquals(base,first.config)
+        val cadence = base.phraseBars * base.evolution.phrasesPerChange
+        for (bar in base.phraseBars until cadence step base.phraseBars) {
+            val (held,_) = planner.plan(base,bar.toLong(),memory)
+            assertEquals(first,held)
+        }
+        val (next,_) = planner.plan(base,cadence.toLong(),memory)
+        assertNotEquals(first.config,next.config)
+    }
+
     @Test fun fixedGroupsMutedLayersAndZeroEffectsStayProtected() {
         val base = GenerationConfig(bpm = 100,drumGroove = DrumGroove.Backbeat,
             enabledLayers = setOf(Voice.Melody),drumsEnabled = false,

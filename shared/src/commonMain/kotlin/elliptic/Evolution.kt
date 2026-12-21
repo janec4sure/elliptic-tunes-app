@@ -39,15 +39,17 @@ import kotlin.math.abs
 )
 @Serializable data class InstrumentSet(val name: String, val sounds: List<Instrument>)
 @Serializable data class EvolutionSettings(
-    val enabled: Boolean = true, val amount: Double = 0.25,
+    val enabled: Boolean = true, val amount: Double = 0.12,
     val fixedGroups: Set<EvolutionGroup> = emptySet(),
     val rules: Map<EvolutionKey,EvolutionRule> = emptyMap(),
     val melodySets: List<InstrumentSet> = emptyList(),
     val bassSets: List<InstrumentSet> = emptyList(),
     val harmonySets: List<InstrumentSet> = emptyList(),
-    val melodySet: String = "Curated", val bassSet: String = "Curated", val harmonySet: String = "Curated"
+    val melodySet: String = "Curated", val bassSet: String = "Curated", val harmonySet: String = "Curated",
+    val phrasesPerChange: Int = 8
 ) {
     fun validated() = copy(amount = amount.coerceIn(0.0,1.0),
+        phrasesPerChange = if (phrasesPerChange in listOf(4,8,16,32)) phrasesPerChange else 8,
         rules = rules.mapValues { (key,r) ->
             val low = r.low?.takeIf { it.isFinite() }?.coerceIn(key.minimum,key.maximum)
             val high = r.high?.takeIf { it.isFinite() }?.coerceIn(key.minimum,key.maximum)
@@ -215,6 +217,23 @@ class EvolutionPlanner {
         if (!settings.enabled || settings.amount <= 0) return EvolutionScene("Original",base) to memory
         val pos = base.arrangement.position(bar,base.phraseBars)
         val phrase = bar/base.phraseBars
+        val cadence = settings.phrasesPerChange.coerceAtLeast(1)
+        val previous = memory.scenes[-1]
+        if (previous == null && bar == 0L) {
+            var initial = base
+            for (key in EvolutionValues.switchable) if (settings.rule(key).mode == EvolutionMode.Off)
+                initial = EvolutionValues.set(initial,key,0.0)
+            val muted = setOf(EvolutionKey.MelodyLayer to Voice.Melody, EvolutionKey.BassLayer to Voice.Bass,
+                EvolutionKey.HarmonyLayer to Voice.Harmony).filter { settings.rule(it.first).mode == EvolutionMode.Off }
+                .map { it.second }.toSet()
+            initial = initial.copy(enabledLayers = initial.enabledLayers-muted,
+                drumsEnabled = initial.drumsEnabled && settings.rule(EvolutionKey.DrumsLayer).mode != EvolutionMode.Off,
+                texture = if (settings.rule(EvolutionKey.TextureChoice).mode == EvolutionMode.Off) Texture.Off else initial.texture,
+                drumGroove = if (settings.rule(EvolutionKey.DrumGrooveChoice).mode == EvolutionMode.Off) DrumGroove.Off else initial.drumGroove)
+            val scene = EvolutionScene("Establish",initial)
+            return scene to EvolutionMemory(scene.name,mapOf(0 to scene,-1 to scene))
+        }
+        if (previous != null && phrase % cadence != 0L) return previous to memory
         val sectionStart = pos.phrase == 0
         val role = when(base.arrangement.timeline()[pos.section].type) {
             SectionType.Intro -> 0

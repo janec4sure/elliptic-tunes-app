@@ -119,7 +119,8 @@ private val editors = listOf(
     EditorSection("Rhythm", "Tempo, meter, note lengths and swing", "◷"),
     EditorSection("Melody", "Contour, range, leaps and resolution", "♫"),
     EditorSection("Structure", "Cells, motifs, phrases and seed", "▤"),
-    EditorSection("Instruments", "Sounds, drums, layers and effects", "≋")
+    EditorSection("Instruments", "Sounds, drums, layers and effects", "≋"),
+    EditorSection("Evolution", "Long-term sound changes and permissions", "↗")
 )
 
 private fun scaleLabelForSynth(t: SynthTimbre) = t.name.replace(Regex("([a-z])([A-Z])"), "$1 $2")
@@ -373,7 +374,7 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                             Heading("Theory Playground")
                             Text("Configure each layer and the musical rules.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            listOf(4,0,1,2,3).forEach { index -> SectionCard(editors[index]) { section = index } }
+                            listOf(4,0,1,2,3,5).forEach { index -> SectionCard(editors[index]) { section = index } }
                         } else {
                             Heading(editors[selected].title)
                             Text(editors[selected].description, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -604,7 +605,6 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                         controller.configure(c.copy(arrangement = it,
                             phraseBars = if (it.form != MusicalForm.StyleDefault && it.automatic) 4 else c.phraseBars))
                     }
-                    EvolutionEditor(c) { controller.configure(it) }
                     Heading("Continuous mixing")
                     Toggle("Continuous mixing",c.mixing.enabled) { controller.configure(c.copy(mixing = c.mixing.copy(enabled = it))) }
                     if (c.mixing.enabled) {
@@ -639,6 +639,7 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                     }
                 }
                 4 -> InstrumentEditor(c) { controller.configure(it) }
+                5 -> EvolutionEditor(c) { controller.configure(it) }
             }
 }
 
@@ -982,18 +983,25 @@ private fun evolutionLabel(key: EvolutionKey) =
 @Composable private fun EvolutionEditor(c: GenerationConfig, change: (GenerationConfig)->Unit) {
     val e = c.evolution
     fun update(next: EvolutionSettings) = change(c.copy(evolution = next))
-    Heading("Evolution")
     Toggle("Automatic evolution",e.enabled) { update(e.copy(enabled = it)) }
-    if (!e.enabled) return
-    SliderSetting("Amount",e.amount,0f..1f) { update(e.copy(amount = it)) }
-    Text("Active settings evolve within their ranges. Muted settings stay off until you allow activation.",
-        style = MaterialTheme.typography.bodySmall)
-    AdvancedControls("evolution permissions") {
-        EvolutionGroup.entries.forEach { group ->
-            AdvancedControls(group.name) {
-                Toggle("Evolve ${group.name}",group !in e.fixedGroups) {
-                    update(e.copy(fixedGroups = if (it) e.fixedGroups-group else e.fixedGroups+group))
-                }
+    if (e.enabled) SubControls {
+        SliderSetting("Intensity",e.amount,0f..1f) { update(e.copy(amount = it)) }
+        Text("Controls the size of changes. Arrangement continues on its own schedule.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FieldLabel("Change every")
+        Choices { listOf(4,8,16,32).forEach { phrases ->
+            Choice("$phrases phrases",e.phrasesPerChange == phrases) { update(e.copy(phrasesPerChange = phrases)) }
+        } }
+        Text("About ${e.phrasesPerChange*c.phraseBars} bars between evolution changes.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AdvancedControls("evolution permissions") {
+            var group by remember { mutableStateOf(EvolutionGroup.Melody) }
+            FieldLabel("Capability group")
+            Choices { EvolutionGroup.entries.forEach { g -> Choice(g.name,group == g) { group = g } } }
+            Toggle("Evolve ${group.name}",group !in e.fixedGroups) {
+                update(e.copy(fixedGroups = if (it) e.fixedGroups-group else e.fixedGroups+group))
+            }
+            if (group !in e.fixedGroups) SubControls {
                 EvolutionKey.entries.filter { it.group == group }.forEach { key ->
                     val rule = e.rule(key)
                     fun setRule(next: EvolutionRule) = update(e.copy(rules = e.rules + (key to next)))
@@ -1005,26 +1013,39 @@ private fun evolutionLabel(key: EvolutionKey) =
                     Choices { modes.forEach { mode ->
                         Choice(mode.name,rule.mode == mode) { setRule(rule.copy(mode = mode)) }
                     } }
-                    if (rule.mode == EvolutionMode.Evolving) {
+                    if (rule.mode == EvolutionMode.Evolving) SubControls {
                         Toggle("Allow activation from zero or off",rule.allowInactive) {
                             setRule(rule.copy(allowInactive = it))
                         }
                         if (key in EvolutionValues.numeric) {
-                            val range = key.minimum.toFloat()..key.maximum.toFloat()
-                            SliderSetting("Minimum",rule.low ?: key.minimum,range) {
-                                setRule(rule.copy(low = it, high = maxOf(it,rule.high ?: key.maximum)))
+                            val custom = rule.low != null || rule.high != null
+                            Toggle("Custom range",custom) {
+                                setRule(if (it) rule.copy(low = key.minimum,high = key.maximum)
+                                    else rule.copy(low = null,high = null))
                             }
-                            SliderSetting("Maximum",rule.high ?: key.maximum,range) {
-                                setRule(rule.copy(high = it, low = minOf(it,rule.low ?: key.minimum)))
+                            if (custom) SubControls {
+                                val range = key.minimum.toFloat()..key.maximum.toFloat()
+                                SliderSetting("Minimum",rule.low ?: key.minimum,range) {
+                                    setRule(rule.copy(low = it,high = maxOf(it,rule.high ?: key.maximum)))
+                                }
+                                SliderSetting("Maximum",rule.high ?: key.maximum,range) {
+                                    setRule(rule.copy(high = it,low = minOf(it,rule.low ?: key.minimum)))
+                                }
                             }
-                            TextButton(onClick = { setRule(rule.copy(low = null, high = null)) }) { Text("Use automatic range") }
                         }
                     }
+                }
+                if (group == EvolutionGroup.Instruments) AdvancedControls("instrument variation sets") {
+                    InstrumentSetsEditor(c,::update)
                 }
             }
         }
     }
-    AdvancedControls("instrument variation sets") {
+}
+
+@Composable private fun InstrumentSetsEditor(c: GenerationConfig, update: (EvolutionSettings)->Unit) {
+    val e = c.evolution
+    Column {
         Voice.entries.forEach { voice ->
             val sets = EvolutionSounds.sets(e,voice)
             val selected = when(voice) { Voice.Melody -> e.melodySet; Voice.Bass -> e.bassSet; Voice.Harmony -> e.harmonySet }
