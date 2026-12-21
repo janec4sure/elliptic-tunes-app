@@ -1,6 +1,6 @@
 # Spatial audio and mix roadmap
 
-Work through these stages in order, starting with the track foundation. Each stage should ship with automated tests and a headphone listening check before starting the next. Stage 0 implementation is recorded in [the completion plan](stage-0-completion-plan.md). Physical-device listening and performance checks remain outstanding. Later stages are planned.
+Work through these stages in order, starting with the track foundation. Each stage should ship with automated tests and a headphone listening check before starting the next. Stage 0 implementation is recorded in [the completion plan](stage-0-completion-plan.md). The user reported device verification complete. Quantitative device profiling remains unrecorded. Later stages are planned.
 
 ## Current signal path
 

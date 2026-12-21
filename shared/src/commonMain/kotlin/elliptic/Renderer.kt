@@ -506,16 +506,17 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                 l += bus.outputL; r += bus.outputR
             }
             roleL.fill(0.0); roleR.fill(0.0)
+            for (i in roleGain.indices) roleGain[i] += (roleTarget[i]-roleGain[i])*0.0015
             for (bus in trackBuses.values) {
                 bus.process()
                 val role = bus.role.ordinal
                 roleL[role] += bus.inputL; roleR[role] += bus.inputR
-                sharedRoom.inputL += bus.inputL*bus.reverb; sharedRoom.inputR += bus.inputR*bus.reverb
-                sharedDelay.inputL += bus.inputL*bus.delay; sharedDelay.inputR += bus.inputR*bus.delay
+                val gain = roleGain[role]
+                sharedRoom.inputL += bus.inputL*bus.reverb*gain; sharedRoom.inputR += bus.inputR*bus.reverb*gain
+                sharedDelay.inputL += bus.inputL*bus.delay*gain; sharedDelay.inputR += bus.inputR*bus.delay*gain
                 bus.inputL = 0.0; bus.inputR = 0.0
             }
             for (i in roleL.indices) {
-                roleGain[i] += (roleTarget[i]-roleGain[i])*0.0015
                 roleL[i] *= roleGain[i]; roleR[i] *= roleGain[i]
                 if (i == TrackRole.Drums.ordinal) {
                     drumBus.inputL += roleL[i]; drumBus.inputR += roleR[i]

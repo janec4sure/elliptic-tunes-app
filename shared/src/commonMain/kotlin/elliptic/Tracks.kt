@@ -86,18 +86,50 @@ fun newTrack(role: TrackRole, existing: List<MusicTrack>): MusicTrack {
     return MusicTrack(id,role.name,role,sound,drumGroove = if (role == TrackRole.Drums) DrumGroove.Backbeat else null)
 }
 
-internal fun GenerationConfig.validTracks(): List<MusicTrack>? = tracks?.distinctBy { it.id }
-    ?.filter { it.id.isNotBlank() }?.take(MAX_TRACKS)?.map { t ->
+internal fun GenerationConfig.validTracks(): List<MusicTrack>? {
+    val retained = tracks?.distinctBy { it.id }?.filter { it.id.isNotBlank() }?.take(MAX_TRACKS) ?: return null
+    return retained.map { t ->
         t.copy(name = t.name.trim().take(48).ifEmpty { t.role.name }, transpose = t.transpose.coerceIn(-24,24),
             density = t.density?.coerceIn(0.0,1.0),
             reverbSend = t.reverbSend.coerceIn(0.0,1.0), delaySend = t.delaySend.coerceIn(0.0,1.0),
             evolutionRules = validateRules(t.evolutionRules),
-            follows = t.follows?.takeUnless { it == t.id || tracks.none { other -> other.id == it && other.follows == null } },
+            follows = t.follows?.takeUnless { it == t.id || retained.none { other -> other.id == it && other.follows == null } },
             instrument = t.instrument.copy(gain = t.instrument.gain.coerceIn(0.0,1.0),
                 pan = t.instrument.pan.coerceIn(-1.0,1.0), cutoff = t.instrument.cutoff.coerceIn(40.0,20000.0),
                 sample = t.instrument.sample?.takeIf { InstrumentCatalog.find(it) != null },
                 effects = t.instrument.effects.validated()))
     }
+}
+
+private fun MusicTrack.gainKey() = when(role) {
+    TrackRole.Drums -> EvolutionKey.DrumLevel
+    TrackRole.Bass -> EvolutionKey.BassGain
+    TrackRole.Harmony, TrackRole.Atmosphere -> EvolutionKey.HarmonyGain
+    else -> EvolutionKey.MelodyGain
+}
+
+internal fun trackEffectKeys(role: TrackRole): List<EvolutionKey> = when(role) {
+    TrackRole.Drums -> listOf(EvolutionKey.DrumEcho,EvolutionKey.DrumReverb,EvolutionKey.DrumDelay,EvolutionKey.DrumFeedback,EvolutionKey.DrumRoom)
+    TrackRole.Bass -> listOf(EvolutionKey.BassEcho,EvolutionKey.BassReverb,EvolutionKey.BassDelay,EvolutionKey.BassFeedback,EvolutionKey.BassRoom)
+    TrackRole.Harmony, TrackRole.Atmosphere -> listOf(EvolutionKey.HarmonyEcho,EvolutionKey.HarmonyReverb,EvolutionKey.HarmonyDelay,EvolutionKey.HarmonyFeedback,EvolutionKey.HarmonyRoom)
+    else -> listOf(EvolutionKey.MelodyEcho,EvolutionKey.MelodyReverb,EvolutionKey.MelodyDelay,EvolutionKey.MelodyFeedback,EvolutionKey.MelodyRoom)
+}
+
+/** Apply explicit capability mutes to the effective scene, leaving the preset intact. */
+internal fun GenerationConfig.applyTrackMutes(): GenerationConfig {
+    val list = tracks ?: return this
+    if (!evolution.enabled) return this
+    return copy(tracks = list.map { t ->
+        val rules = evolution.forTrack(t)
+        val keys = trackEffectKeys(t.role)
+        var fx = t.instrument.effects
+        if (rules.rule(keys[0]).mode == EvolutionMode.Off) fx = fx.copy(echo = 0.0)
+        if (rules.rule(keys[1]).mode == EvolutionMode.Off) fx = fx.copy(reverb = 0.0)
+        t.copy(instrument = t.instrument.copy(
+            gain = if (rules.rule(t.gainKey()).mode == EvolutionMode.Off) 0.0 else t.instrument.gain,
+            effects = fx))
+    })
+}
 
 fun GenerationConfig.instrumentFor(event: ScoreEvent): Instrument {
     val track = event.trackId?.let { id -> tracks?.firstOrNull { it.id == id } }
@@ -144,17 +176,57 @@ internal fun evolveTracks(base: GenerationConfig, phrase: Long, previous: List<M
         val rule = trackSettings.rule(key)
         return value.coerceIn(rule.low ?: key.minimum,rule.high ?: key.maximum)
     }
+    val effectKeys = trackEffectKeys(t.role)
+    val fx = original.effects
+    val effectValues = listOf(fx.echo,fx.reverb,fx.delayMs,fx.feedback,fx.room)
+    val effectChoices = effectKeys.filterIndexed { index, key ->
+        val inactive = when(index) {
+            0 -> fx.echo == 0.0
+            1 -> fx.reverb == 0.0
+            2,3 -> fx.echo == 0.0
+            else -> fx.reverb == 0.0
+        }
+        allowed(key,inactive || effectValues[index] == 0.0)
+    }
     val choices = (if (t.role == TrackRole.Drums) listOf(panKey,gainKey) else listOf(panKey,gainKey,cutoffKey,soundKey)).filter {
         allowed(it, (it == gainKey && original.gain == 0.0) || (it == panKey && original.pan == 0.0) ||
             (it == cutoffKey && original.cutoff == 0.0) || (it == soundKey && original.gain == 0.0))
-    }
+    } + effectChoices
     if (choices.isEmpty()) return result
     val i = t.instrument
     val key = choices[(hash(3).toLong()%choices.size).toInt()]
     val sound = when(key) {
         panKey -> i.copy(pan = bounded(key,original.pan+d*0.5))
-        gainKey -> i.copy(gain = bounded(key,original.gain*(1+d*0.5)))
+        gainKey -> {
+            val gain = if (original.gain == 0.0 && trackSettings.rule(key).allowInactive) {
+                if (hash(5)%4u == 0u) 0.0 else {
+                    val rule = trackSettings.rule(key)
+                    val low = rule.low ?: 0.0
+                    val high = maxOf(low,rule.high ?: 0.5)
+                    low+(high-low)*(hash(6).toDouble()/4294967296.0)
+                }
+            } else original.gain*(1+d*0.5)
+            i.copy(gain = bounded(key,gain))
+        }
         cutoffKey -> i.copy(cutoff = bounded(key,original.cutoff*(1+d*0.7)))
+        in effectKeys -> {
+            val field = effectKeys.indexOf(key)
+            val value = if (effectValues[field] == 0.0 && trackSettings.rule(key).allowInactive) {
+                val rule = trackSettings.rule(key)
+                val low = rule.low ?: key.minimum
+                val high = maxOf(low,rule.high ?: (key.minimum+(key.maximum-key.minimum)*0.4))
+                low+(high-low)*hash(6).toDouble()/4294967296.0
+            } else effectValues[field]+d*(key.maximum-key.minimum)*0.22
+            val x = bounded(key,value)
+            val current = i.effects
+            i.copy(effects = when(field) {
+                0 -> current.copy(echo = x)
+                1 -> current.copy(reverb = x)
+                2 -> current.copy(delayMs = x)
+                3 -> current.copy(feedback = x)
+                else -> current.copy(room = x)
+            })
+        }
         else -> {
             val sounds = EvolutionSounds.selected(settings,v)
             if (t.role == TrackRole.Drums || sounds.isEmpty()) i else {

@@ -36,9 +36,9 @@ Close the gaps in [the spatial audio roadmap](spatial-audio-roadmap.md) before s
 
 **Upgrade Liquid DnB.** Expand the existing factory preset with separate sub, mid bass, atmosphere and drum parts. Keep the sub and core break recognizable through drops and breakdowns.
 
-## Findings
+## Original findings
 
-The renderer routes track effects directly to the output. Drum grooves produce whole kits, while drum part controls operate globally. Saved settings still use version 1 with a lazy adapter for legacy tracks. Existing tests cover initial events and finite output, with device listening and long playback still outstanding.
+Before implementation, the renderer routed track effects directly to the output. Drum grooves produce whole kits, while drum part controls operate globally. Saved settings still use version 1 with a lazy adapter for legacy tracks. Existing tests cover initial events and finite output, with device listening and long playback still outstanding.
 
 ## Proposed technical design
 
@@ -98,5 +98,22 @@ the sub an octave higher.
 Android unit tests and release assembly, iOS simulator tests, and the Xcode
 simulator build passed. Automated coverage includes shared drum timing,
 permission precedence, serialization, wet returns, role fade durations and
-track removal. Extended physical-device CPU and memory measurements and
-headphone listening remain outstanding. Complete those checks before Stage 1.
+track removal. The user has since reported verifying the remaining changes on device. Quantitative
+physical-device CPU and memory measurements have not been provided.
+
+## Stage 0 audit
+
+The implementation covers dynamic roles and tracks, grouped Player lanes,
+Playground editing, shared groove drum parts, role buses and sends, role-based
+section fades, inherited evolution rules and overrides, versioned migration,
+and the expanded factory arrangements.
+
+The user reported completing the remaining device verification. Automated
+regressions cover old/new preset imports, track limits and invalid references,
+role bus send isolation, sustained-note muting, rapid track replacement,
+effect evolution and inactive-value opt-in. Android and iOS simulator tests
+and builds passed.
+
+Stage 0 is ready for Stage 1. Quantitative CPU and memory profiling on a
+physical device remains unrecorded and should be captured during subsequent
+audio performance work.

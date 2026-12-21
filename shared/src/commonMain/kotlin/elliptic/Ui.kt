@@ -1584,7 +1584,7 @@ private fun evolutionLabel(key: EvolutionKey) =
             TrackRole.Harmony,TrackRole.Atmosphere -> listOf(EvolutionKey.HarmonyGain,EvolutionKey.HarmonyPan,EvolutionKey.HarmonyCutoff,EvolutionKey.HarmonySound)
             else -> listOf(EvolutionKey.MelodyGain,EvolutionKey.MelodyPan,EvolutionKey.MelodyCutoff,EvolutionKey.MelodySound)
         }
-        keys.forEach { key ->
+        (keys + trackEffectKeys(t.role)).forEach { key ->
             val rules = if (roleDefaults) roleRules else t.evolutionRules
             val rule = rules[key]
             fun setRule(value: EvolutionRule?) {
@@ -1596,7 +1596,9 @@ private fun evolutionLabel(key: EvolutionKey) =
             Text(key.name,style = MaterialTheme.typography.labelMedium)
             Choices {
                 Choice("Inherit",rule == null) { setRule(null) }
-                EvolutionMode.entries.forEach { mode ->
+                val modes = if (key in EvolutionValues.switchable) EvolutionMode.entries
+                    else listOf(EvolutionMode.Evolving,EvolutionMode.Fixed)
+                modes.forEach { mode ->
                     Choice(mode.name,rule?.mode == mode) { setRule((rule ?: EvolutionRule()).copy(mode = mode)) }
                 }
             }
