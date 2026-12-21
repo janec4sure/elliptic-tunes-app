@@ -3,6 +3,8 @@ package elliptic.android
 import android.app.Application
 import android.os.Bundle
 import android.content.Intent
+import android.net.Uri
+import androidx.core.content.IntentCompat
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import java.io.File
@@ -39,7 +41,7 @@ class MainActivity : ComponentActivity() {
                     val file = File(dir, name.replace(Regex("[^a-zA-Z0-9 _-]"), "_")+".etpreset")
                     file.writeText(content)
                     val uri = FileProvider.getUriForFile(this@MainActivity, "${packageName}.presets", file)
-                    val intent = Intent(Intent.ACTION_SEND).setType("application/vnd.elliptictunes.preset+json")
+                    val intent = Intent(Intent.ACTION_SEND).setType(PRESET_MIME)
                         .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     startActivity(Intent.createChooser(intent, "Share preset"))
                 }.onFailure { PresetFiles.receive("") }
@@ -50,7 +52,12 @@ class MainActivity : ComponentActivity() {
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); readIncoming(intent) }
     private fun readIncoming(intent: Intent?) {
-        val uri = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data ?: return
+        val uri = when (intent?.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            else -> null
+        } ?: return
+        if (uri.scheme !in listOf("content", "file")) return
         runCatching {
             val content = contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
                 val buffer = CharArray(1_000_001)

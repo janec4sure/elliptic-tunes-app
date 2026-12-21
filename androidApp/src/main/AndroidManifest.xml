@@ -11,9 +11,14 @@
                 <data android:scheme="content" android:mimeType="application/vnd.elliptictunes.preset+json"/>
                 <data android:scheme="file" android:mimeType="application/vnd.elliptictunes.preset+json"/>
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/vnd.elliptictunes.preset+json"/>
+            </intent-filter>
         </activity>
         <service android:name="elliptic.android.PlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
-        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.presets"
+        <provider android:name="elliptic.android.PresetProvider" android:authorities="${applicationId}.presets"
             android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/preset_paths"/>
         </provider>
