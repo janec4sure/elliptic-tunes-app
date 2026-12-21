@@ -133,7 +133,7 @@ object FactoryPresets {
             "Pop" -> voiced.copy(drumPartEffects = mapOf(Drum.Snare to Effects(reverb = 0.12, room = 0.3)))
             "R&B Soul" -> voiced.copy(drumTone = 0.36)
             else -> voiced
-        }.copy(volume = 1.0)
+        }.refineFactorySound(name).copy(volume = 1.0)
     }
 }
 class PlaybackController {
