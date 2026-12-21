@@ -114,7 +114,7 @@ private class Slot {
 }
 
 /** Render on a dedicated worker. All sample data is loaded before playback. */
-class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices: Int = 48, initialFrame: Long = 0) {
+class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices: Int = 48, initialFrame: Long = 0, private val rawOutput: Boolean = false) {
     private val slots = Array(voices) { Slot() }
     private val noiseCoefficient = 1.0-exp(-2.0*PI*4200.0/rate)
     private val buses = Array(Voice.entries.size) { LayerEffects(rate).also { it.smoothChanges = true } }
@@ -124,9 +124,12 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         var inputR = 0.0
         var smoothReverb = 0.0
         var smoothDelay = 0.0
+        var eq: StereoEq? = null
+        var duckDepth: Double? = null
         var chorus: ChorusProcessor? = null
         var chorusOffAt: Long? = null
         fun process() {
+            eq?.let { it.process(inputL,inputR); inputL = it.left; inputR = it.right }
             chorus?.let {
                 it.process(inputL,inputR)
                 inputL = it.outputL; inputR = it.outputR
@@ -171,6 +174,10 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
             }
         }
     }
+    private var smoothDuckDepth = 0.0
+    private val ducker = KickDucker(rate)
+    private val drumCompressor = DrumCompressor(rate)
+    private val roleEqs = Array(TrackRole.entries.size) { StereoEq(rate) }
     private val loFi = LoFiProcessor(rate)
     fun setEffects(layer: Voice, effects: Effects) { buses[layer.ordinal].settings = effects }
     fun setDrumEffects(effects: Effects) { drumBus.settings = effects }
@@ -204,6 +211,7 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
             bus.retiredAt = null; bus.role = t.role
             val spatialTrack = spatial.tracks?.firstOrNull { it.id == t.id } ?: t
             bus.reverb = spatialTrack.reverbSend; bus.delay = spatialTrack.delaySend
+            configureTrackMix(bus,spatialTrack,spatial.trackMix.dynamics)
             updateChorus(bus,spatialTrack.instrument.chorus)
             if (bus.effects == null && (fx.echo > 0 || fx.reverb > 0) &&
                 trackBuses.values.count { it.effects != null } < MAX_TRACKS)
@@ -243,6 +251,12 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
             }
         }
     }
+    private fun configureTrackMix(bus: TrackBus, track: MusicTrack, dynamics: DynamicsMix) {
+        val eq = track.eq ?: (if (track.role == TrackRole.Drums) null else dynamics.roleEq[track.role]) ?: TrackEq()
+        if (bus.eq == null && (eq != TrackEq())) bus.eq = StereoEq(rate)
+        bus.eq?.configure(eq)
+        bus.duckDepth = track.duckDepthDb
+    }
     private fun updateChorus(bus: TrackBus, settings: ChorusSettings) {
         if (settings.mix > 0 && bus.chorus == null)
             bus.chorus = ChorusProcessor(rate)
@@ -253,6 +267,9 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
 
     private fun updateMix(config: GenerationConfig) {
         mix = config.trackMix
+        ducker.configure(mix.dynamics.duck)
+        drumCompressor.configure(mix.dynamics.drums)
+        for (role in TrackRole.entries) roleEqs[role.ordinal].configure(mix.dynamics.roleEq[role] ?: TrackEq())
         val delay = mix.delaySettings
         val ms = if (delay.syncBeats > 0) 60000.0/config.bpm*delay.syncBeats else delay.delayMs
         sharedDelay.settings = delay.copy(echo = 1.0, reverb = 0.0, delayMs = ms.coerceIn(40.0,1500.0))
@@ -273,6 +290,7 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         updateMix(config)
         for (t in config.tracks.orEmpty()) trackBuses[t.id]?.let { bus ->
             bus.reverb = t.reverbSend; bus.delay = t.delaySend
+            configureTrackMix(bus,t,config.trackMix.dynamics)
             updateChorus(bus,t.instrument.chorus)
         }
         for (s in slots) if (s.active && (s.drum == null || s.trackId != null)) {
@@ -625,6 +643,10 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                     })
                 val v = filtered*amplitude
                 val vr = filteredR*amplitude
+                if (drum == Drum.Kick && s.age == 0L && (soloDrum == null || soloDrum == Drum.Kick)) {
+                    val level = s.velocity*s.level*(drumLevels[Drum.Kick] ?: 1.0)*roleTarget[TrackRole.Drums.ordinal]
+                    if (level > 0.0001) ducker.kick((level*1.5).coerceAtMost(1.0))
+                }
                 if (drum != null) {
                     val level = if (soloDrum == null || soloDrum == drum) drumLevels[drum] ?: 1.0 else 0.0
                     val trackBus = s.trackId?.let { trackBuses[it] }
@@ -642,14 +664,30 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                 }
                 s.age++
             }
-            for (bus in buses) {
+            val duckEnvelope = ducker.next()
+            val duck = mix.dynamics.duck
+            smoothDuckDepth += ((if (duck.enabled) duck.depthDb else 0.0)-smoothDuckDepth)*0.002
+            val duckGain = if (duckEnvelope > 0.00001 && smoothDuckDepth > 0.00001)
+                10.0.pow(-smoothDuckDepth*duckEnvelope/20.0) else 1.0
+            for ((index,bus) in buses.withIndex()) {
                 bus.process()
-                l += bus.outputL; r += bus.outputR
+                val role = when (index) { Voice.Bass.ordinal -> TrackRole.Bass
+                    Voice.Harmony.ordinal -> TrackRole.Harmony else -> TrackRole.Melody }
+                val eq = roleEqs[role.ordinal]
+                if (mix.dynamics.roleEq[role] != null) eq.process(bus.outputL,bus.outputR)
+                val gain = if (index == Voice.Bass.ordinal) duckGain else 1.0
+                l += (if (mix.dynamics.roleEq[role] != null) eq.left else bus.outputL)*gain
+                r += (if (mix.dynamics.roleEq[role] != null) eq.right else bus.outputR)*gain
             }
             roleL.fill(0.0); roleR.fill(0.0)
             for (i in roleGain.indices) roleGain[i] += (roleTarget[i]-roleGain[i])*0.0015
             for (bus in trackBuses.values) {
                 bus.process()
+                if (bus.role == TrackRole.Bass) {
+                    val gain = if (duck.enabled && bus.duckDepth != null)
+                        10.0.pow(-bus.duckDepth!!*duckEnvelope/20.0) else duckGain
+                    bus.inputL *= gain; bus.inputR *= gain
+                }
                 bus.smoothReverb += (bus.reverb-bus.smoothReverb)*0.0015
                 bus.smoothDelay += (bus.delay-bus.smoothDelay)*0.0015
                 val role = bus.role.ordinal
@@ -699,12 +737,17 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
             drumLowR += (drumBus.inputR-drumLowR)*drumFilter
             drumBus.inputL = drumLowL; drumBus.inputR = drumLowR
             drumBus.process()
-            l += drumBus.outputL; r += drumBus.outputR
+            val drumEq = roleEqs[TrackRole.Drums.ordinal]
+            val hasDrumEq = mix.dynamics.roleEq[TrackRole.Drums] != null
+            if (hasDrumEq) drumEq.process(drumBus.outputL,drumBus.outputR)
+            drumCompressor.process(if (hasDrumEq) drumEq.left else drumBus.outputL,
+                if (hasDrumEq) drumEq.right else drumBus.outputR)
+            l += drumCompressor.left; r += drumCompressor.right
             loFi.process(l,r)
             smoothedVolume += (volume-smoothedVolume)*0.002
             // Soft limiting retains headroom for overlapping voices.
-            out[n*2] = tanh(loFi.outputL*smoothedVolume).toFloat()
-            out[n*2+1] = tanh(loFi.outputR*smoothedVolume).toFloat()
+            out[n*2] = (if (rawOutput) loFi.outputL*smoothedVolume else tanh(loFi.outputL*smoothedVolume)).toFloat()
+            out[n*2+1] = (if (rawOutput) loFi.outputR*smoothedVolume else tanh(loFi.outputR*smoothedVolume)).toFloat()
             frame++
         }
     }

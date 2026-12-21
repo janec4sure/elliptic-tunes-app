@@ -63,7 +63,7 @@ data class MixVisual(val outgoing: GenerationConfig, val outgoingBar: Double, va
 data class PlayerState(val status: PlayStatus = PlayStatus.Stopped, val config: GenerationConfig = GenerationConfig(),
     val activeConfig: GenerationConfig = GenerationConfig(), val bar: Long = 0, val degree: Int = 0,
     val chords: List<Int> = emptyList(), val preview: List<ScoreEvent> = emptyList(), val error: String? = null,
-    val playTick: Double = 0.0, val liveEvents: List<ScoreEvent> = emptyList(),
+    val meter: MixMeter = MixMeter(), val playTick: Double = 0.0, val liveEvents: List<ScoreEvent> = emptyList(),
     val liveSections: List<VisibleSection> = emptyList(), val mixVisual: MixVisual? = null,
     val scene: SceneVisual? = null, val upcomingScene: String? = null, val mixCountdownSeconds: Int? = null, val nextMixDelaySeconds: Int = 1)
 @Serializable data class SavedSettings(val version: Int = 2, val current: GenerationConfig = GenerationConfig(),
@@ -211,7 +211,7 @@ object FactoryPresets {
             val stable = listOf(EvolutionKey.DrumGrooveChoice,EvolutionKey.BassPatternChoice,
                 EvolutionKey.BassSound,EvolutionKey.BassPan,EvolutionKey.Tempo)
             tracks.copy(seed = seeds[name] ?: config.seed, evolution = defaults.copy(rules = defaults.rules +
-                stable.associateWith { EvolutionRule(EvolutionMode.Fixed) })).withFactorySpatial(name)
+                stable.associateWith { EvolutionRule(EvolutionMode.Fixed) })).withFactorySpatial(name).withFactoryDynamics(name)
         }
     }
 }
@@ -628,7 +628,7 @@ class PlaybackController {
                                 lastRouteCheck = renderer.frame
                             }
                             val extraDelay = if (bluetoothRoute) rate*delayFlow.value/1000L else 0L
-                            val audibleFrame = (sink.playedFrames()-extraDelay).coerceIn(0L, renderer.frame)
+                            val audibleFrame = (sink.playedFrames()-extraDelay-renderer.latencyFrames).coerceIn(0L, renderer.frame)
                             while (visualTimeline.size > 1 && visualTimeline[1].start <= audibleFrame-rate/2) {
                                 visualTimeline.removeAt(0)
                             }
@@ -682,7 +682,7 @@ class PlaybackController {
                                     target?.let { ((it-audibleFrame).coerceAtLeast(0L)+rate-1)/rate }
                                         ?.takeIf { it in 1..5 || ((pendingManual || manualMixStart == target) && it > 0) }?.toInt()
                                 }
-                                mutable.update { it.copy(playTick = tick, liveEvents = events, liveSections = sections,
+                                mutable.update { it.copy(meter = renderer.meter, playTick = tick, liveEvents = events, liveSections = sections,
                                     mixCountdownSeconds = untilMix,
                                     nextMixDelaySeconds = ((nextFrame-audibleFrame).coerceAtLeast(0L)+rate-1).div(rate).toInt().coerceAtLeast(1),
                                     activeConfig = visible.config, mixVisual = mix, scene = visible.scene,
@@ -690,7 +690,7 @@ class PlaybackController {
                                 lastVisualFrame = audibleFrame
                             }
                         } else {
-                            val audibleFrame = sink.playedFrames().coerceIn(0L, renderer.frame)
+                            val audibleFrame = (sink.playedFrames()-renderer.latencyFrames).coerceIn(0L, renderer.frame)
                             while (visualTimeline.size > 1 && visualTimeline[1].start <= audibleFrame-rate/2) {
                                 visualTimeline.removeAt(0)
                             }

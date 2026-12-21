@@ -37,7 +37,8 @@ class StageZeroTest {
     @Test fun fixedTrackDoesNotEvolve() {
         val track = MusicTrack("sub","Sub",TrackRole.Bass,Instrument(gain = 0.7),
             evolutionRules = listOf(EvolutionKey.BassGain,EvolutionKey.BassPan,
-                EvolutionKey.BassCutoff,EvolutionKey.BassSound).associateWith { EvolutionRule(EvolutionMode.Fixed) })
+                EvolutionKey.BassCutoff,EvolutionKey.BassSound,EvolutionKey.EqLow,
+                EvolutionKey.EqMid,EvolutionKey.EqHigh).associateWith { EvolutionRule(EvolutionMode.Fixed) })
         val c = GenerationConfig(tracks = listOf(track),evolution = EvolutionSettings(amount = 1.0))
         for (phrase in 1L..40L) assertEquals(listOf(track),evolveTracks(c,phrase,listOf(track)))
     }

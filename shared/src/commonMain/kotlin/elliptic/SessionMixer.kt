@@ -6,7 +6,11 @@ import kotlin.math.PI
 
 /** Two independent effect and voice states sharing the output frame clock. */
 class SessionMixer(private val rate: Int, private val bank: SampleBank) {
-    private var active = PcmRenderer(rate,bank)
+    private val master = MasterProcessor(rate)
+    val meter get() = master.meter
+    val latencyFrames get() = master.latencyFrames
+    private var masterScenes = emptyList<Pair<Long,MasterSettings>>()
+    private var active = PcmRenderer(rate,bank,rawOutput = true)
     private var outgoing: PcmRenderer? = null
     private var start = 0L
     private var end = 0L
@@ -23,13 +27,20 @@ class SessionMixer(private val rate: Int, private val bank: SampleBank) {
     fun begin(boundary: Long, length: Long, direction: MixDirection = MixDirection.Maintain) {
         require(boundary >= frame && length > 0)
         outgoing = active
-        active = PcmRenderer(rate,bank,initialFrame = frame).also { it.volume = volume }
+        active = PcmRenderer(rate,bank,initialFrame = frame,rawOutput = true).also { it.volume = volume }
         this.direction = direction
         start = boundary
         end = boundary+length
     }
-    fun scheduleScene(at: Long, config: GenerationConfig, fade: Set<Voice>, bar: Long = 0) = active.scheduleScene(at,config,fade,bar)
-    fun updateSpatial(config: GenerationConfig?) = active.updateSpatial(config)
+    fun scheduleScene(at: Long, config: GenerationConfig, fade: Set<Voice>, bar: Long = 0) {
+        active.scheduleScene(at,config,fade,bar)
+        masterScenes = (masterScenes.filter { it.first < at } + (at to config.trackMix.dynamics.master))
+    }
+    fun updateSpatial(config: GenerationConfig?) {
+        active.updateSpatial(config)
+        if (config != null) master.configure(config.trackMix.dynamics.master)
+        else masterScenes = emptyList()
+    }
     fun enqueue(events: List<RenderEvent>) = active.enqueue(events)
     fun enqueueOutgoing(events: List<RenderEvent>) { outgoing?.enqueue(events) }
     fun setEffects(layer: Voice, effects: Effects) = active.setEffects(layer,effects)
@@ -46,6 +57,13 @@ class SessionMixer(private val rate: Int, private val bank: SampleBank) {
         active.replaceSchedule(fade)
     }
     fun render(out: FloatArray) {
+        while (masterScenes.isNotEmpty() && masterScenes.first().first <= frame) {
+            master.configure(masterScenes.first().second); masterScenes = masterScenes.drop(1)
+        }
+        renderCompositions(out)
+        master.process(out)
+    }
+    private fun renderCompositions(out: FloatArray) {
         val previous = outgoing
         if (previous == null) { active.render(out); return }
         if (old.size != out.size) { old = FloatArray(out.size); fresh = FloatArray(out.size) }

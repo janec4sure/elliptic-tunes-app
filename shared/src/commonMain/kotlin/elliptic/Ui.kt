@@ -257,7 +257,7 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
     val incoming by PresetFiles.pending.collectAsState()
     val fileError by PresetFiles.error.collectAsState()
     var importName by remember(incoming) { mutableStateOf(incoming?.name ?: "") }
-    LaunchedEffect(page) { controller.showVisualization(page == 0) }
+    LaunchedEffect(page, section) { controller.showVisualization(page == 0 || (page == 2 && section == 7)) }
     DisposableEffect(Unit) { onDispose { controller.showVisualization(false) } }
     var name by remember { mutableStateOf("") }
     val c = state.config
@@ -305,8 +305,11 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                             TrackView(state, displayConfig)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Symbol(Glyph.Volume, MaterialTheme.colorScheme.onSurfaceVariant)
-                                Slider(value = c.volume.toFloat(), onValueChange = { controller.configure(c.copy(volume = it.toDouble())) },
-                                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+                                Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                                    StereoMeter(state.meter, Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(8.dp))
+                                    Slider(value = c.volume.toFloat(), onValueChange = { controller.configure(c.copy(volume = it.toDouble())) },
+                                        colors = SliderDefaults.colors(activeTrackColor = Color.Transparent, inactiveTrackColor = Color.Transparent))
+                                }
                                 Text("${(c.volume*100).roundToInt()}%", style = MaterialTheme.typography.labelMedium)
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -658,7 +661,7 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                 }
                 4 -> InstrumentEditor(c) { controller.configure(it) }
                 6 -> TrackEditor(c) { controller.configure(it) }
-                7 -> SpatialMixEditor(c) { controller.configure(it) }
+                7 -> SpatialMixEditor(c, state) { controller.configure(it) }
                 5 -> {
                     EvolutionEditor(c) { controller.configure(it) }
                     Text("Grid · brighter teal means a larger change from the preset. Pixels flip when their color changes. Blue means evolving, gray fixed, dark off.",
@@ -795,8 +798,80 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
     }
 }
 
-@Composable private fun SpatialMixEditor(c: GenerationConfig, change: (GenerationConfig) -> Unit) {
+@Composable private fun StereoMeter(meter: MixMeter, modifier: Modifier = Modifier) {
+    val color = AppColors.bass
+    Canvas(modifier) {
+        fun level(peak: Double): Float = ((20*kotlin.math.log10(peak.coerceAtLeast(0.000001))+60)/60).toFloat().coerceIn(0f,1f)
+        val h = size.height/2
+        drawRect(color.copy(alpha = 0.22f), size = Size(size.width,size.height))
+        drawRect(color, size = Size(size.width*level(meter.leftPeak),h-1f))
+        drawRect(color, topLeft = Offset(0f,h+1f), size = Size(size.width*level(meter.rightPeak),h-1f))
+    }
+}
+
+@Composable private fun EqEditor(eq: TrackEq, change: (TrackEq) -> Unit) {
+    listOf("Low","Mid","High").forEachIndexed { index, label ->
+        val band = listOf(eq.low,eq.mid,eq.high)[index]
+        fun update(next: EqBand) = change(when (index) {
+            0 -> eq.copy(low = next)
+            1 -> eq.copy(mid = next)
+            else -> eq.copy(high = next)
+        })
+        SliderSetting("$label gain (dB)",band.gainDb,-12f..12f) { update(band.copy(gainDb = it)) }
+        if (band.gainDb != 0.0) SubControls {
+            SliderSetting("Frequency (Hz)",band.frequency,30f..20000f) { update(band.copy(frequency = it)) }
+            SliderSetting("Q",band.q,0.3f..4f) { update(band.copy(q = it)) }
+        }
+    }
+}
+
+@Composable private fun MixingEditor(c: GenerationConfig, state: PlayerState, change: (GenerationConfig) -> Unit) {
     val mix = c.trackMix
+    val d = mix.dynamics
+    fun update(next: DynamicsMix) = change(c.copy(trackMix = mix.copy(dynamics = next)))
+    FieldLabel("Mix and mastering")
+    StereoMeter(state.meter, Modifier.fillMaxWidth().height(12.dp))
+    fun db(peak: Double) = if (peak <= 0.000001) "−∞" else number(20*kotlin.math.log10(peak))
+    Text("L ${db(state.meter.leftPeak)} · R ${db(state.meter.rightPeak)} dBFS · " +
+        "${state.meter.loudness?.let { number(it) } ?: "—"} LUFS · correlation ${number(state.meter.correlation)}",
+        style = MaterialTheme.typography.bodySmall)
+    SliderSetting("Punch",d.punch,0f..1f) {
+        update(d.copy(punch = it,duck = d.duck.copy(depthDb = it*9),
+            drums = d.drums.copy(ratio = 1+it*2,thresholdDb = -12-it*10)))
+    }
+    SliderSetting("Master gain (dB)",d.master.gainDb,-12f..12f) { update(d.copy(master = d.master.copy(gainDb = it))) }
+    Toggle("Peak protection",d.master.enabled) { update(d.copy(master = d.master.copy(enabled = it))) }
+    if (d.master.enabled) SubControls {
+        SliderSetting("Ceiling (dBFS)",d.master.ceilingDb,-12f..0f) { update(d.copy(master = d.master.copy(ceilingDb = it))) }
+        SliderSetting("Release (ms)",d.master.releaseMs,20f..500f) { update(d.copy(master = d.master.copy(releaseMs = it))) }
+    }
+    AdvancedControls("Ducking, compression and EQ") {
+        SubControls {
+            Toggle("Kick ducking",d.duck.enabled) { update(d.copy(duck = d.duck.copy(enabled = it))) }
+            if (d.duck.enabled) SubControls {
+                SliderSetting("Depth (dB)",d.duck.depthDb,0f..18f) { update(d.copy(duck = d.duck.copy(depthDb = it))) }
+                SliderSetting("Attack (ms)",d.duck.attackMs,1f..50f) { update(d.copy(duck = d.duck.copy(attackMs = it))) }
+                SliderSetting("Release (ms)",d.duck.releaseMs,20f..600f) { update(d.copy(duck = d.duck.copy(releaseMs = it))) }
+            }
+            Toggle("Drum compression",d.drums.enabled) { update(d.copy(drums = d.drums.copy(enabled = it))) }
+            if (d.drums.enabled) SubControls {
+                SliderSetting("Threshold (dB)",d.drums.thresholdDb,-40f..0f) { update(d.copy(drums = d.drums.copy(thresholdDb = it))) }
+                SliderSetting("Ratio",d.drums.ratio,1f..8f) { update(d.copy(drums = d.drums.copy(ratio = it))) }
+                SliderSetting("Attack (ms)",d.drums.attackMs,1f..100f) { update(d.copy(drums = d.drums.copy(attackMs = it))) }
+                SliderSetting("Release (ms)",d.drums.releaseMs,20f..600f) { update(d.copy(drums = d.drums.copy(releaseMs = it))) }
+                SliderSetting("Makeup (dB)",d.drums.makeupDb,-12f..12f) { update(d.copy(drums = d.drums.copy(makeupDb = it))) }
+            }
+            var role by remember { mutableStateOf(TrackRole.Bass) }
+            FieldLabel("Role EQ")
+            Choices { TrackRole.entries.forEach { r -> Choice(r.name,role == r) { role = r } } }
+            SubControls { EqEditor(d.roleEq[role] ?: TrackEq()) { update(d.copy(roleEq = d.roleEq+(role to it))) } }
+        }
+    }
+}
+
+@Composable private fun SpatialMixEditor(c: GenerationConfig, state: PlayerState, change: (GenerationConfig) -> Unit) {
+    val mix = c.trackMix
+    MixingEditor(c, state, change)
     Text("Moving a simple control applies a combination of settings. You can fine tune the effects below.",
         style = MaterialTheme.typography.bodySmall)
     SliderSetting("Space",mix.spatialMacros.space,0f..1f) { change(c.withSpatialMacro("Space",it)) }
@@ -1325,7 +1400,7 @@ private fun evolutionLabel(key: EvolutionKey) =
             update(e.copy(fixedGroups = if (it) e.fixedGroups-group else e.fixedGroups+group))
         }
         if (group !in e.fixedGroups) SubControls {
-            EvolutionKey.entries.filter { it.group == group && it !in setOf(EvolutionKey.ChorusMix,
+            EvolutionKey.entries.filter { it.group == group && it !in setOf(EvolutionKey.EqLow, EvolutionKey.EqMid, EvolutionKey.EqHigh, EvolutionKey.ChorusMix,
                 EvolutionKey.ReverbSend,EvolutionKey.DelaySend) }.forEach { key ->
                 val rule = e.rule(key)
                 fun setRule(next: EvolutionRule) = update(e.copy(rules = e.rules + (key to next)))
@@ -1655,6 +1730,14 @@ private fun evolutionLabel(key: EvolutionKey) =
         SliderSetting("Reverb send",t.reverbSend,0f..1f) { update(t.copy(reverbSend = it)) }
         SliderSetting("Delay send",t.delaySend,0f..1f) { update(t.copy(delaySend = it)) }
     }
+    Toggle("Track EQ override",t.eq != null) { update(t.copy(eq = if (it) TrackEq() else null)) }
+    if (t.eq != null) SubControls { EqEditor(t.eq) { update(t.copy(eq = it)) } }
+    if (t.role == TrackRole.Bass) {
+        Toggle("Ducking depth override",t.duckDepthDb != null) { update(t.copy(duckDepthDb = if (it) c.trackMix.dynamics.duck.depthDb else null)) }
+        if (t.duckDepthDb != null) SubControls {
+            SliderSetting("Depth (dB)",t.duckDepthDb,0f..18f) { update(t.copy(duckDepthDb = it)) }
+        }
+    }
     FieldLabel("Track evolution")
     Choices { TrackEvolution.entries.forEach { Choice(it.name,t.evolution == it) { update(t.copy(evolution = it)) } } }
     if (t.evolution == TrackEvolution.Evolving) SubControls {
@@ -1671,7 +1754,7 @@ private fun evolutionLabel(key: EvolutionKey) =
             TrackRole.Harmony,TrackRole.Atmosphere -> listOf(EvolutionKey.HarmonyGain,EvolutionKey.HarmonyPan,EvolutionKey.HarmonyCutoff,EvolutionKey.HarmonySound)
             else -> listOf(EvolutionKey.MelodyGain,EvolutionKey.MelodyPan,EvolutionKey.MelodyCutoff,EvolutionKey.MelodySound)
         }
-        (keys + trackEffectKeys(t.role) + listOf(EvolutionKey.ReverbSend,EvolutionKey.DelaySend) +
+        (keys + trackEffectKeys(t.role) + listOf(EvolutionKey.EqLow,EvolutionKey.EqMid,EvolutionKey.EqHigh,EvolutionKey.ReverbSend,EvolutionKey.DelaySend) +
             listOfNotNull(EvolutionKey.ChorusMix.takeIf { t.role != TrackRole.Drums })).forEach { key ->
             val rules = if (roleDefaults) roleRules else t.evolutionRules
             val rule = rules[key]

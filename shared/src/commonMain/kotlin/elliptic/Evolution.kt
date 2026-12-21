@@ -29,6 +29,9 @@ import kotlin.math.abs
     HarmonyFeedback(EvolutionGroup.Effects,0.0,0.85), DrumFeedback(EvolutionGroup.Effects,0.0,0.85),
     MelodyRoom(EvolutionGroup.Effects), BassRoom(EvolutionGroup.Effects), HarmonyRoom(EvolutionGroup.Effects),
     DrumRoom(EvolutionGroup.Effects), ChorusMix(EvolutionGroup.Effects), ReverbSend(EvolutionGroup.Effects), DelaySend(EvolutionGroup.Effects), Warmth(EvolutionGroup.Effects), Noise(EvolutionGroup.Effects), Flutter(EvolutionGroup.Effects),
+    DuckDepth(EvolutionGroup.Effects,0.0,18.0), DrumThreshold(EvolutionGroup.Drums,-40.0,0.0),
+    DrumRatio(EvolutionGroup.Drums,1.0,8.0), EqLow(EvolutionGroup.Instruments,-12.0,12.0),
+    EqMid(EvolutionGroup.Instruments,-12.0,12.0), EqHigh(EvolutionGroup.Instruments,-12.0,12.0),
     Tempo(EvolutionGroup.Tempo,40.0,240.0), HarmonyChange(EvolutionGroup.Harmony)
 }
 
@@ -124,6 +127,8 @@ object EvolutionValues {
         return getValue(c,k)
     }
     fun effectInactive(c: GenerationConfig, key: EvolutionKey): Boolean {
+        if (key == EvolutionKey.DuckDepth) return !c.trackMix.dynamics.duck.enabled
+        if (key == EvolutionKey.DrumThreshold || key == EvolutionKey.DrumRatio) return !c.trackMix.dynamics.drums.enabled
         val (i,field) = extraEffects[key] ?: return false
         val e = effect(c,i)
         return if (field == "room") e.reverb == 0.0 else e.echo == 0.0
@@ -132,7 +137,8 @@ object EvolutionValues {
         EvolutionKey.Rest,EvolutionKey.Syncopation,EvolutionKey.Swing,EvolutionKey.Ornament,EvolutionKey.ChordTension,
         EvolutionKey.ChordWeight,EvolutionKey.DrumLevel,EvolutionKey.DrumVariation,EvolutionKey.DrumTone,
         EvolutionKey.DrumEcho,EvolutionKey.DrumReverb,
-        EvolutionKey.Warmth,EvolutionKey.Noise,EvolutionKey.Flutter,EvolutionKey.Tempo,EvolutionKey.ChorusMix) + extraEffects.keys).toList()
+        EvolutionKey.Warmth,EvolutionKey.Noise,EvolutionKey.Flutter,EvolutionKey.Tempo,EvolutionKey.ChorusMix,
+        EvolutionKey.DuckDepth,EvolutionKey.DrumThreshold,EvolutionKey.DrumRatio) + extraEffects.keys).toList()
     private fun inst(c: GenerationConfig, v: Voice, i: Instrument) = when(v) {
         Voice.Melody -> c.copy(melody = i)
         Voice.Bass -> c.copy(bass = i)
@@ -160,6 +166,9 @@ object EvolutionValues {
             EvolutionKey.DrumTone -> c.drumTone
             EvolutionKey.DrumEcho -> c.drumEffects.echo
             EvolutionKey.DrumReverb -> c.drumEffects.reverb
+            EvolutionKey.DuckDepth -> c.trackMix.dynamics.duck.depthDb
+            EvolutionKey.DrumThreshold -> c.trackMix.dynamics.drums.thresholdDb
+            EvolutionKey.DrumRatio -> c.trackMix.dynamics.drums.ratio
             EvolutionKey.ChorusMix -> c.melody.chorus.mix
             EvolutionKey.Warmth -> c.loFi.warmth
             EvolutionKey.Noise -> c.loFi.noise
@@ -198,6 +207,12 @@ object EvolutionValues {
             EvolutionKey.DrumTone -> c.copy(drumTone = x)
             EvolutionKey.DrumEcho -> c.copy(drumEffects = c.drumEffects.copy(echo = x))
             EvolutionKey.DrumReverb -> c.copy(drumEffects = c.drumEffects.copy(reverb = x))
+            EvolutionKey.DuckDepth -> c.copy(trackMix = c.trackMix.copy(dynamics = c.trackMix.dynamics.copy(
+                duck = c.trackMix.dynamics.duck.copy(depthDb = x))))
+            EvolutionKey.DrumThreshold -> c.copy(trackMix = c.trackMix.copy(dynamics = c.trackMix.dynamics.copy(
+                drums = c.trackMix.dynamics.drums.copy(thresholdDb = x))))
+            EvolutionKey.DrumRatio -> c.copy(trackMix = c.trackMix.copy(dynamics = c.trackMix.dynamics.copy(
+                drums = c.trackMix.dynamics.drums.copy(ratio = x))))
             EvolutionKey.ChorusMix -> c.copy(melody = c.melody.copy(chorus = c.melody.chorus.copy(mix = x)))
             EvolutionKey.Warmth -> c.copy(loFi = c.loFi.copy(warmth = x))
             EvolutionKey.Noise -> c.copy(loFi = c.loFi.copy(noise = x))

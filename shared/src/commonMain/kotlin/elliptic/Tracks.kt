@@ -26,7 +26,8 @@ import kotlin.math.abs
     val drumParts: Set<Drum> = emptySet(),
     val reverbSend: Double = 0.0,
     val delaySend: Double = 0.0,
-    val evolutionRules: Map<EvolutionKey,EvolutionRule> = emptyMap()
+    val evolutionRules: Map<EvolutionKey,EvolutionRule> = emptyMap(),
+    val eq: TrackEq? = null, val duckDepthDb: Double? = null
 ) {
     fun participates(section: ArrangementSection, arrangementEnabled: Boolean): Boolean = when(participation) {
         TrackParticipation.On -> true
@@ -58,12 +59,12 @@ fun TrackRole.voice(): Voice = when(this) {
     val reverbReturn: Double = 1.0, val delayReturn: Double = 1.0,
     val roomSettings: Effects = Effects(reverb = 1.0),
     val delaySettings: Effects = Effects(echo = 1.0, feedback = 0.32),
-    val spatialMacros: SpatialMacros = SpatialMacros()
+    val spatialMacros: SpatialMacros = SpatialMacros(), val dynamics: DynamicsMix = DynamicsMix()
 ) {
     fun validated() = copy(roleGains = roleGains.mapValues { it.value.coerceIn(0.0,1.5) },
         reverbReturn = reverbReturn.coerceIn(0.0,1.0), delayReturn = delayReturn.coerceIn(0.0,1.0),
         roomSettings = roomSettings.validated(), delaySettings = delaySettings.validated(),
-        spatialMacros = spatialMacros.copy(space = spatialMacros.space.coerceIn(0.0,1.0),
+        dynamics = dynamics.validated(), spatialMacros = spatialMacros.copy(space = spatialMacros.space.coerceIn(0.0,1.0),
             width = spatialMacros.width.coerceIn(0.0,1.0),depth = spatialMacros.depth.coerceIn(0.0,1.0)))
 }
 
@@ -99,7 +100,7 @@ internal fun GenerationConfig.validTracks(): List<MusicTrack>? {
     val retained = tracks?.distinctBy { it.id }?.filter { it.id.isNotBlank() }?.take(MAX_TRACKS) ?: return null
     return retained.map { t ->
         t.copy(name = t.name.trim().take(48).ifEmpty { t.role.name }, transpose = t.transpose.coerceIn(-24,24),
-            density = t.density?.coerceIn(0.0,1.0),
+            density = t.density?.coerceIn(0.0,1.0), eq = t.eq?.validated(), duckDepthDb = t.duckDepthDb?.coerceIn(0.0,18.0),
             reverbSend = t.reverbSend.coerceIn(0.0,1.0), delaySend = t.delaySend.coerceIn(0.0,1.0),
             evolutionRules = validateRules(t.evolutionRules),
             follows = t.follows?.takeUnless { it == t.id || retained.none { other -> other.id == it && other.follows == null } },
@@ -166,7 +167,7 @@ internal fun evolveTracks(base: GenerationConfig, phrase: Long, previous: List<M
     val result = tracks.map { t ->
         val old = previous?.firstOrNull { it.id == t.id }
         if (old == null || t.evolution == TrackEvolution.Fixed || t.participation == TrackParticipation.Off)
-            t else t.copy(instrument = old.instrument,reverbSend = old.reverbSend,delaySend = old.delaySend)
+            t else t.copy(instrument = old.instrument,reverbSend = old.reverbSend,delaySend = old.delaySend,eq = old.eq)
     }.toMutableList()
     val eligible = result.indices.filter {
         val t = result[it]
@@ -205,7 +206,8 @@ internal fun evolveTracks(base: GenerationConfig, phrase: Long, previous: List<M
     val choices = (if (t.role == TrackRole.Drums) listOf(panKey,gainKey) else listOf(panKey,gainKey,cutoffKey,soundKey)).filter {
         allowed(it, (it == gainKey && original.gain == 0.0) || (it == panKey && original.pan == 0.0) ||
             (it == cutoffKey && original.cutoff == 0.0) || (it == soundKey && original.gain == 0.0))
-    } + effectChoices + listOf(EvolutionKey.ChorusMix,EvolutionKey.ReverbSend,EvolutionKey.DelaySend).filter {
+    } + effectChoices + listOf(EvolutionKey.EqLow,EvolutionKey.EqMid,EvolutionKey.EqHigh).filter { allowed(it) } +
+        listOf(EvolutionKey.ChorusMix,EvolutionKey.ReverbSend,EvolutionKey.DelaySend).filter {
         val value = when(it) {
             EvolutionKey.ChorusMix -> original.chorus.mix
             EvolutionKey.ReverbSend -> t.reverbSend
@@ -216,6 +218,18 @@ internal fun evolveTracks(base: GenerationConfig, phrase: Long, previous: List<M
     if (choices.isEmpty()) return result
     val i = t.instrument
     val key = choices[(hash(3).toLong()%choices.size).toInt()]
+    if (key in setOf(EvolutionKey.EqLow,EvolutionKey.EqMid,EvolutionKey.EqHigh)) {
+        val originalEq = tracks[index].eq ?: base.trackMix.dynamics.roleEq[t.role] ?: TrackEq()
+        val eq = t.eq ?: originalEq
+        fun band(b: EqBand, old: EqBand) = b.copy(gainDb = bounded(key,old.gainDb+d*6))
+        val next = when(key) {
+            EvolutionKey.EqLow -> eq.copy(low = band(eq.low,originalEq.low))
+            EvolutionKey.EqMid -> eq.copy(mid = band(eq.mid,originalEq.mid))
+            else -> eq.copy(high = band(eq.high,originalEq.high))
+        }
+        result[index] = t.copy(eq = next)
+        return result
+    }
     if (key == EvolutionKey.ReverbSend || key == EvolutionKey.DelaySend) {
         val originalValue = if (key == EvolutionKey.ReverbSend) tracks[index].reverbSend else tracks[index].delaySend
         val value = bounded(key,originalValue+d*0.3)
@@ -296,8 +310,8 @@ internal fun GenerationConfig.withoutSpatialControls(): GenerationConfig {
     fun plain(i: Instrument) = i.copy(pan = 0.0,stereoWidth = 1.0,synthSpread = 0.0,chorus = ChorusSettings())
     return copy(melody = plain(melody),bass = plain(bass),harmony = plain(harmony),
         trackMix = trackMix.copy(roomSettings = TrackMixSettings().roomSettings,
-            delaySettings = TrackMixSettings().delaySettings, spatialMacros = SpatialMacros()),
-        tracks = tracks?.map { it.copy(instrument = plain(it.instrument),reverbSend = 0.0,delaySend = 0.0) })
+            delaySettings = TrackMixSettings().delaySettings, spatialMacros = SpatialMacros(), dynamics = DynamicsMix()),
+        tracks = tracks?.map { it.copy(instrument = plain(it.instrument),reverbSend = 0.0,delaySend = 0.0,eq = null,duckDepthDb = null) })
 }
 
 /** Simple controls apply a reproducible set of related settings. */

@@ -1,14 +1,14 @@
 # Spatial audio and mix roadmap
 
-Work through these stages in order, starting with the track foundation. Each stage should ship with automated tests and a headphone listening check before starting the next. Stage 1 is implemented from v0.7.33 with selectable stereo piano and vibraphone. Broader sample replacement remains in Stage 4. Stage 0 implementation is recorded in [the completion plan](stage-0-completion-plan.md). The user reported device verification complete. Quantitative device profiling remains unrecorded. Stage 2 is implemented in v0.7.35. Later stages are planned.
+Work through these stages in order, starting with the track foundation. Each stage should ship with automated tests and a headphone listening check before starting the next. Stage 1 is implemented from v0.7.33 with selectable stereo piano and vibraphone. Broader sample replacement remains in Stage 4. Stage 0 implementation is recorded in [the completion plan](stage-0-completion-plan.md). The user reported device verification complete. Quantitative device profiling remains unrecorded. Stage 2 is implemented in v0.7.35. Stage 3 is implemented in v0.7.39. Stage 4 is planned.
 
 ## Current signal path
 
 - Android AudioTrack and iOS AVAudioEngine already receive stereo PCM.
 - `decodeWave` in `Renderer.kt` preserves stereo channels. Stereo samples use balance and width. Synth voices support optional spread.
 - `LayerEffects` provides cross-feedback delay and stereo comb reverb with a mono reverb send. It has limited spatial controls.
-- The drum bus has tone filtering and optional per-part effects. There is no dedicated kick-to-bass ducking or drum bus compressor.
-- The output uses per-channel tanh saturation. There is no linked look-ahead limiter or loudness/correlation meter.
+- The drum bus has tone filtering, optional per-part effects and compression. Kick hits trigger bass ducking.
+- The mixed output passes through a stereo-linked 5 ms lookahead limiter. A momentary loudness and correlation meter follows the limiter.
 
 These findings come from code inspection. The sound of the app has not yet been measured against a commercial reference.
 
@@ -139,3 +139,21 @@ before declaring mobile performance measured.
 
 References: [Android profiling](https://developer.android.com/studio/profile/index.html)
 and [Apple profiling](https://developer.apple.com/documentation/xcode/improving-your-app-s-performance).
+
+## Stage 3 verification
+
+Playground **Mix** adds Punch and Master controls. Expand ducking, compression
+and EQ for detailed settings. Track editing provides EQ overrides and bass
+ducking depth overrides. The Player volume slider displays left and right peaks.
+Mix displays peak levels, momentary K-weighted loudness and stereo correlation.
+
+Factory presets have genre-specific dynamics. Evolution can vary duck depth,
+drum compression and track EQ within permissions. Master protection stays fixed.
+The limiter adds 5 ms of lookahead, and its gain is linked across channels.
+Drum makeup gain is manual and defaults to 0 dB.
+
+Automated tests cover linked peak protection, channel balance, EQ, duck envelope,
+compression and preset persistence. For listening checks, compare Liquid DnB
+with ducking on and off, adjust the drum compressor, and check the stereo
+meter and master ceiling. Listen for clean kicks, stable sub bass and preserved
+stereo balance. Physical device CPU and memory profiling remains deferred.
