@@ -60,7 +60,8 @@ fun decodeWave(bytes: ByteArray, root: Int): Sample {
     error("Missing wave data")
 }
 
-data class RenderEvent(val frame: Long, val length: Long, val pitch: Int, val velocity: Double, val instrument: Instrument, val drum: Drum? = null)
+data class RenderEvent(val frame: Long, val length: Long, val pitch: Int, val velocity: Double, val instrument: Instrument,
+    val drum: Drum? = null, val layer: Voice = Voice.Melody)
 private class Slot {
     var active = false
     var age = 0L
@@ -73,6 +74,7 @@ private class Slot {
     var inst = Instrument()
     var velocity = 0.0
     var drum: Drum? = null
+    var layer = Voice.Melody
     var noise = 1u
     var lastNoise = 0.0
     var fadeRemaining = 0
@@ -93,6 +95,8 @@ private class Slot {
 /** Render on a dedicated worker. All sample data is loaded before playback. */
 class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices: Int = 48) {
     private val slots = Array(voices) { Slot() }
+    private val buses = Array(Voice.entries.size) { LayerEffects(rate) }
+    fun setEffects(layer: Voice, effects: Effects) { buses[layer.ordinal].settings = effects }
     private var pending = emptyList<RenderEvent>()
     private var index = 0
     var frame = 0L
@@ -127,6 +131,7 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
     fun reset() {
         pending = emptyList(); index = 0; frame = 0
         slots.forEach { it.active = false }
+        buses.forEach { it.reset() }
     }
     private fun envelope(s: Slot, age: Long): Double {
         val e = s.inst.envelope
@@ -144,6 +149,8 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         s.fadeRemaining = 0; s.fadeTotal = 0
         s.phase = 0.0; s.samplePos = 0.0; s.inst = i; s.velocity = e.velocity
         s.drum = e.drum
+        s.layer = e.layer
+        if (e.drum == null) setEffects(e.layer,i.effects)
         s.noise = (e.frame.toUInt() xor 0x9e3779b9u) or 1u
         s.lastNoise = 0.0
         val pitch = (e.pitch + i.octave*12).toDouble()
@@ -249,8 +256,17 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                 val filtered = s.b0*signal+s.b1*s.x1+s.b2*s.x2-s.a1*s.y1-s.a2*s.y2
                 s.x2 = s.x1; s.x1 = signal; s.y2 = s.y1; s.y1 = filtered
                 val v = filtered*env*fade*s.velocity*s.inst.gain*0.35
-                l += v*s.left; r += v*s.right
+                if (drum != null) {
+                    l += v*s.left; r += v*s.right
+                } else {
+                    val bus = buses[s.layer.ordinal]
+                    bus.inputL += v*s.left; bus.inputR += v*s.right
+                }
                 s.age++
+            }
+            for (bus in buses) {
+                bus.process()
+                l += bus.outputL; r += bus.outputR
             }
             smoothedVolume += (volume-smoothedVolume)*0.002
             // Soft limiting retains headroom for overlapping voices.

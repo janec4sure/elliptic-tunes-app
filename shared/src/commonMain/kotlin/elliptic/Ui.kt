@@ -426,6 +426,17 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
         Text("Preview sound · C4")
     }
     SliderSetting("Gain",i.gain,0f..1f) { update(i.copy(gain = it)) }
+    Heading("Layer effects")
+    Text("Effects apply to the selected musical layer.", style = MaterialTheme.typography.bodySmall)
+    SliderSetting("Echo mix",i.effects.echo,0f..1f) { update(i.copy(effects = i.effects.copy(echo = it))) }
+    if (i.effects.echo > 0) {
+        SliderSetting("Echo time (ms)",i.effects.delayMs,40f..1500f) { update(i.copy(effects = i.effects.copy(delayMs = it))) }
+        SliderSetting("Echo feedback",i.effects.feedback,0f..0.85f) { update(i.copy(effects = i.effects.copy(feedback = it))) }
+    }
+    SliderSetting("Reverb mix",i.effects.reverb,0f..1f) { update(i.copy(effects = i.effects.copy(reverb = it))) }
+    if (i.effects.reverb > 0) {
+        SliderSetting("Room size",i.effects.room,0f..1f) { update(i.copy(effects = i.effects.copy(room = it))) }
+    }
     AdvancedControls("sound shaping") {
         SliderSetting("Pan",i.pan,-1f..1f) { update(i.copy(pan = it)) }
         SliderSetting("Octave shift",i.octave.toDouble(),-2f..2f) { update(i.copy(octave = it.roundToInt())) }

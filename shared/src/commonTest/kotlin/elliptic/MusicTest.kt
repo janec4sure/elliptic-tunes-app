@@ -3,6 +3,45 @@ package elliptic
 import kotlin.test.*
 
 class MusicTest {
+    @Test fun echoAndReverbProduceBoundedTails() {
+        val echo = LayerEffects(8000)
+        echo.settings = Effects(echo = 1.0,delayMs = 100.0,feedback = 0.5)
+        echo.inputL = 1.0
+        echo.process()
+        assertEquals(1.0,echo.outputL)
+        var first = 0.0
+        var second = 0.0
+        for (frame in 1..1600) {
+            echo.process()
+            if (frame == 800) first = echo.outputL
+            if (frame == 1600) second = echo.outputR
+        }
+        assertTrue(first > 0.9)
+        assertTrue(second in 0.4..0.6)
+        val room = LayerEffects(8000)
+        room.settings = Effects(reverb = 1.0)
+        room.inputL = 1.0
+        room.process()
+        var peak = 0.0
+        repeat(4000) {
+            room.process()
+            assertTrue(room.outputL.isFinite() && room.outputR.isFinite())
+            peak = maxOf(peak,kotlin.math.abs(room.outputL))
+        }
+        assertTrue(peak > 0.01)
+        room.settings = Effects()
+        room.process()
+        assertEquals(0.0,room.outputL)
+    }
+    @Test fun effectsRemainOnTheirOwnLayer() {
+        val r = PcmRenderer(8000,emptyMap())
+        val sound = Instrument(Wave.Sine, envelope = Envelope(0.001,0.01,1.0,0.01),
+            effects = Effects(echo = 1.0,delayMs = 100.0,feedback = 0.0))
+        r.enqueue(listOf(RenderEvent(0,200,60,1.0,sound,layer = Voice.Bass)))
+        val out = FloatArray(2400)
+        r.render(out)
+        assertTrue(out.sliceArray(1500 until 2000).any { kotlin.math.abs(it) > 0.001f })
+    }
     @Test fun rhythmPlansFillBarsWithoutClippingSelectedValues() {
         val planner = RhythmPlanner()
         for (meter in listOf(Meter(),Meter(3,4,listOf(3)),Meter(7,8,listOf(2,2,3)),Meter(5,8,listOf(3,2)))) {

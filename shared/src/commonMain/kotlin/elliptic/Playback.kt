@@ -153,6 +153,7 @@ class PlaybackController {
                         if (mutable.value.status == PlayStatus.Paused) { delay(20); continue }
                         val requested = mutable.value.config
                         renderer.volume = requested.volume
+                        Voice.entries.forEach { renderer.setEffects(it,requested.instrument(it).effects) }
                         while (timeline.size > 1 && timeline[0].end <= renderer.frame) timeline.removeAt(0)
                         val current = timeline.firstOrNull()
                         // Apply musical edits on the next render block. Limit rebuilds while dragging
@@ -187,7 +188,7 @@ class PlaybackController {
                             renderer.enqueue(segment.events.map { e ->
                                 RenderEvent(nextFrame+((e.start-tickStart)*framesPerTick).toLong(),
                                     (e.duration*framesPerTick).toLong(), e.pitch, e.velocity,
-                                    if (e.drum != null) Instrument(Wave.Sine, gain = 0.95) else config.instrument(e.voice), e.drum)
+                                    if (e.drum != null) Instrument(Wave.Sine, gain = 0.95) else config.instrument(e.voice), e.drum, e.voice)
                             })
                             timeline += Timeline(nextFrame,end,initial.bar,barFrames,config,segment,initial)
                             nextFrame = end

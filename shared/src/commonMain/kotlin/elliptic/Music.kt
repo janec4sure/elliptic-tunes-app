@@ -37,10 +37,18 @@ enum class Drum { Kick, Clap, Hat, ClosedHat }
     val unit: Int get() = QUARTER * 4 / denominator
 }
 @Serializable data class Envelope(val attack: Double = 0.08, val decay: Double = 0.2, val sustain: Double = 0.7, val release: Double = 0.25)
+@Serializable data class Effects(
+    val echo: Double = 0.0, val delayMs: Double = 320.0, val feedback: Double = 0.35,
+    val reverb: Double = 0.0, val room: Double = 0.6
+) {
+    fun validated() = copy(echo = echo.coerceIn(0.0,1.0), delayMs = delayMs.coerceIn(40.0,1500.0),
+        feedback = feedback.coerceIn(0.0,0.85), reverb = reverb.coerceIn(0.0,1.0), room = room.coerceIn(0.0,1.0))
+}
 @Serializable data class Instrument(
     val wave: Wave = Wave.Triangle, val sample: String? = null,
     val envelope: Envelope = Envelope(), val gain: Double = 0.6, val pan: Double = 0.0,
-    val octave: Int = 0, val cutoff: Double = 16000.0, val resonance: Double = 0.707
+    val octave: Int = 0, val cutoff: Double = 16000.0, val resonance: Double = 0.707,
+    val effects: Effects = Effects()
 )
 @Serializable data class WeightedDuration(val ticks: Int, val weight: Double = 1.0)
 @Serializable data class GenerationConfig(
@@ -79,6 +87,7 @@ enum class Drum { Kick, Clap, Hat, ClosedHat }
         val safeMeter = if (m.groups.isNotEmpty() && m.groups.all { it > 0 } && m.groups.sum() == m.numerator) m else m.copy(groups = List(m.numerator) { 1 })
         fun inst(i: Instrument) = i.copy(sample = i.sample?.takeIf { InstrumentCatalog.find(it) != null }, gain = i.gain.coerceIn(0.0,1.0), pan = i.pan.coerceIn(-1.0,1.0),
             octave = i.octave.coerceIn(-2,2), cutoff = i.cutoff.coerceIn(40.0,20000.0), resonance = i.resonance.coerceIn(0.5,8.0),
+            effects = i.effects.validated(),
             envelope = i.envelope.let { Envelope(it.attack.coerceIn(0.001,5.0), it.decay.coerceIn(0.001,5.0), it.sustain.coerceIn(0.0,1.0), it.release.coerceIn(0.005,5.0)) })
         val lo = lowOctave.coerceIn(1,6)
         return copy(tonic = ((tonic % 12)+12)%12, bpm = bpm.coerceIn(40,240), meter = safeMeter,
