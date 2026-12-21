@@ -97,6 +97,14 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
     private val slots = Array(voices) { Slot() }
     private val buses = Array(Voice.entries.size) { LayerEffects(rate) }
     private val drumBus = LayerEffects(rate)
+    private var drumLevels: Map<Drum,Double> = emptyMap()
+    private var soloDrum: Drum? = null
+    private var drumTone = 0.45
+    private var drumLowL = 0.0
+    private var drumLowR = 0.0
+    fun setDrumParts(levels: Map<Drum,Double>, solo: Drum?, tone: Double) {
+        drumLevels = levels; soloDrum = solo; drumTone = tone.coerceIn(0.0,1.0)
+    }
     private val loFi = LoFiProcessor(rate)
     fun setEffects(layer: Voice, effects: Effects) { buses[layer.ordinal].settings = effects }
     fun setDrumEffects(effects: Effects) { drumBus.settings = effects }
@@ -137,6 +145,7 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         slots.forEach { it.active = false }
         buses.forEach { it.reset() }
         drumBus.reset(); loFi.reset()
+        drumLowL = 0.0; drumLowR = 0.0
     }
     private fun envelope(s: Slot, age: Long): Double {
         val e = s.inst.envelope
@@ -305,7 +314,8 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                 s.x2 = s.x1; s.x1 = signal; s.y2 = s.y1; s.y1 = filtered
                 val v = filtered*env*fade*s.velocity*s.inst.gain*0.35
                 if (drum != null) {
-                    drumBus.inputL += v*s.left; drumBus.inputR += v*s.right
+                    val level = if (soloDrum == null || soloDrum == drum) drumLevels[drum] ?: 1.0 else 0.0
+                    drumBus.inputL += v*s.left*level; drumBus.inputR += v*s.right*level
                 } else {
                     val bus = buses[s.layer.ordinal]
                     bus.inputL += v*s.left; bus.inputR += v*s.right
@@ -316,6 +326,10 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                 bus.process()
                 l += bus.outputL; r += bus.outputR
             }
+            val drumFilter = 0.12+0.78*drumTone
+            drumLowL += (drumBus.inputL-drumLowL)*drumFilter
+            drumLowR += (drumBus.inputR-drumLowR)*drumFilter
+            drumBus.inputL = drumLowL; drumBus.inputR = drumLowR
             drumBus.process()
             l += drumBus.outputL; r += drumBus.outputR
             loFi.process(l,r)

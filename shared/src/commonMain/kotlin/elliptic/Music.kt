@@ -27,7 +27,7 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
 @Serializable enum class Texture { Blocks, Arpeggio, Off, Stabs, Metered }
 @Serializable enum class BassPattern { Root, RootFifth, Walking, House, Metered, ChillHop }
 @Serializable enum class DrumGroove { Off, DeepHouse, ChillHop, Backbeat, Latin }
-enum class Drum { Kick, Clap, Hat, ClosedHat, Snare, Rim, OpenHat }
+@Serializable enum class Drum { Kick, Clap, Hat, ClosedHat, Snare, Rim, OpenHat }
 @Serializable enum class ArpPattern { Up, Down, UpDown }
 @Serializable enum class PhraseRelation { Repeat, Vary, Contrast }
 @Serializable enum class Development { Repeat, Transpose, Invert, Fragment }
@@ -92,7 +92,9 @@ enum class Drum { Kick, Clap, Hat, ClosedHat, Snare, Rim, OpenHat }
     val volume: Double = 1.0,
     val loFi: LoFiEffects = LoFiEffects(), val drumEffects: Effects = Effects(),
     val drumVariation: Double = 0.35, val fluteResponses: Boolean = false,
-    val pentatonicMelody: Boolean = false, val ornamentChance: Double = 0.0
+    val pentatonicMelody: Boolean = false, val ornamentChance: Double = 0.0,
+    val drumLevels: Map<Drum,Double> = emptyMap(), val soloDrum: Drum? = null,
+    val drumTone: Double = 0.45
 ) {
     fun validated(): GenerationConfig {
         val m = meter.takeIf { it.numerator in 1..12 && it.denominator in listOf(2,4,8,16) } ?: Meter()
@@ -121,6 +123,7 @@ enum class Drum { Kick, Clap, Hat, ClosedHat, Snare, Rim, OpenHat }
             resolution = resolution.coerceIn(0.0,1.0), volume = volume.coerceIn(0.0,1.0),
             loFi = loFi.validated(), drumEffects = drumEffects.validated(), drumVariation = drumVariation.coerceIn(0.0,1.0),
             ornamentChance = ornamentChance.coerceIn(0.0,1.0),
+            drumLevels = drumLevels.mapValues { it.value.coerceIn(0.0,1.0) }, drumTone = drumTone.coerceIn(0.0,1.0),
             melody = inst(melody), bass = inst(bass), harmony = inst(harmony))
     }
     fun instrument(v: Voice) = when(v) { Voice.Melody -> melody; Voice.Bass -> bass; Voice.Harmony -> harmony }

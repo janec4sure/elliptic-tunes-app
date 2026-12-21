@@ -216,6 +216,7 @@ class PlaybackController {
                         renderer.volume = requested.volume
                         Voice.entries.forEach { renderer.setEffects(it,requested.instrument(it).effects) }
                         renderer.setDrumEffects(requested.drumEffects)
+                        renderer.setDrumParts(requested.drumLevels,requested.soloDrum,requested.drumTone)
                         renderer.setLoFi(requested.loFi)
                         while (timeline.size > 1 && timeline[0].end <= renderer.frame) timeline.removeAt(0)
                         val current = timeline.firstOrNull()

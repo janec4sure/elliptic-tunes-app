@@ -403,14 +403,40 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
     } }
     if (c.drumGroove != DrumGroove.Off) {
         SliderSetting("Drum level",c.drumLevel,0f..1f) { controller.configure(c.copy(drumLevel = it)) }
+        SliderSetting("Percussion brightness",c.drumTone,0f..1f) { controller.configure(c.copy(drumTone = it)) }
+        FieldLabel("Solo percussion")
+        Choices {
+            Choice("All",c.soloDrum == null) { controller.configure(c.copy(soloDrum = null)) }
+            Drum.entries.forEach { d ->
+                Choice(d.name,c.soloDrum == d) { controller.configure(c.copy(soloDrum = d)) }
+            }
+        }
+        AdvancedControls("individual drum levels") {
+            Drum.entries.forEach { d ->
+                SliderSetting(d.name,c.drumLevels[d] ?: 1.0,0f..1f) {
+                    controller.configure(c.copy(drumLevels = c.drumLevels + (d to it)))
+                }
+            }
+        }
         if (c.drumGroove == DrumGroove.ChillHop) {
             SliderSetting("Drum variation",c.drumVariation,0f..1f) { controller.configure(c.copy(drumVariation = it)) }
-            SliderSetting("Drum reverb",c.drumEffects.reverb,0f..1f) {
-                controller.configure(c.copy(drumEffects = c.drumEffects.copy(reverb = it)))
+        }
+        SliderSetting("Drum reverb",c.drumEffects.reverb,0f..1f) {
+            controller.configure(c.copy(drumEffects = c.drumEffects.copy(reverb = it)))
+        }
+        SliderSetting("Drum echo",c.drumEffects.echo,0f..1f) {
+            controller.configure(c.copy(drumEffects = c.drumEffects.copy(echo = it)))
+        }
+        if (c.drumEffects.echo > 0) {
+            SliderSetting("Drum echo time (ms)",c.drumEffects.delayMs,40f..1500f) {
+                controller.configure(c.copy(drumEffects = c.drumEffects.copy(delayMs = it)))
             }
-            if (c.drumEffects.reverb > 0) SliderSetting("Drum room size",c.drumEffects.room,0f..1f) {
-                controller.configure(c.copy(drumEffects = c.drumEffects.copy(room = it)))
+            SliderSetting("Drum echo feedback",c.drumEffects.feedback,0f..0.85f) {
+                controller.configure(c.copy(drumEffects = c.drumEffects.copy(feedback = it)))
             }
+        }
+        if (c.drumEffects.reverb > 0) SliderSetting("Drum room size",c.drumEffects.room,0f..1f) {
+            controller.configure(c.copy(drumEffects = c.drumEffects.copy(room = it)))
         }
     }
     FieldLabel("Musical layer")
