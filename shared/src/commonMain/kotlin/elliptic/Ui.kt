@@ -130,21 +130,22 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
     val custom by controller.presets.collectAsState()
     var page by remember { mutableStateOf(0) }
     var section by remember { mutableStateOf<Int?>(null) }
-    var presetName by remember { mutableStateOf("Ambient") }
+    var presetName by remember {
+        mutableStateOf((FactoryPresets.all + custom).entries.firstOrNull { it.value == state.config }?.key ?: "Custom mix")
+    }
+    var renameTarget by remember { mutableStateOf("") }
     var saveDialog by remember { mutableStateOf(false) }
     var renameDialog by remember { mutableStateOf(false) }
     var creditsDialog by remember { mutableStateOf(false) }
-    var libraryDialog by remember { mutableStateOf(false) }
-    var expanded by remember { mutableStateOf(false) }
     val incoming by PresetFiles.pending.collectAsState()
     val fileError by PresetFiles.error.collectAsState()
     var importName by remember(incoming) { mutableStateOf(incoming?.name ?: "") }
-    LaunchedEffect(expanded) { controller.showVisualization(expanded) }
+    LaunchedEffect(page) { controller.showVisualization(page == 0) }
     DisposableEffect(Unit) { onDispose { controller.showVisualization(false) } }
     var name by remember { mutableStateOf("") }
     val c = state.config
     val displayConfig = if (state.status == PlayStatus.Stopped || state.status == PlayStatus.Error) c else state.activeConfig
-    PlatformBackHandler(page == 1) {
+    PlatformBackHandler(page != 0) {
         if (section != null) section = null else page = 0
     }
     MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF9CCBFF), secondary = Color(0xFFB5C9D9))) {
@@ -153,12 +154,12 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
                 Text("Elliptic Tunes", Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                     style = MaterialTheme.typography.titleLarge)
                 TabRow(selectedTabIndex = page) {
-                    listOf("Ambient Player", "Theory Playground").forEachIndexed { i, title ->
+                    listOf("Player", "Playlist", "Playground").forEachIndexed { i, title ->
                         Tab(selected = page == i, onClick = { page = i; section = null }, text = { Text(title) })
                     }
                 }
                 val selected = section
-                if (page == 1 && selected != null) {
+                if (page == 2 && selected != null) {
                     TextButton(onClick = { section = null }, modifier = Modifier.padding(start = 8.dp)) {
                         Text("‹  All playground controls")
                     }
@@ -167,22 +168,50 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (page == 0) {
-                            Heading("Ambient Player")
-                            Text("Continuous instrumental music", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Heading("Preset library")
-                            Text("Selected · $presetName")
-                            Button(onClick = { libraryDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Browse presets") }
+                            Heading(presetName)
+                            Text("Live arrangement · ${NOTE_NAMES[displayConfig.tonic]} · ${scaleLabel(displayConfig.scale)}",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            TrackView(state, displayConfig)
                             SliderSetting("Master volume", c.volume, 0f..1f) { controller.configure(c.copy(volume = it)) }
-                            Button(onClick = { page = 1; section = null }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Open Theory Playground")
+                            OutlinedButton(onClick = { controller.regenerate() }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Generate new seed")
                             }
+                            Text("Seed ${c.seed}", style = MaterialTheme.typography.bodySmall)
+                        } else if (page == 1) {
+                            Heading("Playlist")
+                            Text("Tap a track to load its preset.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             OutlinedButton(onClick = { name = ""; saveDialog = true }) { Text("Save current as preset") }
+                            OutlinedButton(onClick = { PresetFiles.driver?.importFile() }) { Text("Import preset") }
                             TextButton(onClick = { creditsDialog = true }) { Text("Sound credits") }
+                            (FactoryPresets.all.keys + custom.keys).forEach { p ->
+                                if (p == custom.keys.firstOrNull()) Heading("Your presets")
+                                Card(modifier = Modifier.fillMaxWidth(), onClick = {
+                                    presetName = p; controller.preset(p)
+                                }, colors = CardDefaults.cardColors(containerColor =
+                                    if (presetName == p) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)) {
+                                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                        Text((if (presetName == p) "▶  " else "") + p, style = MaterialTheme.typography.titleMedium)
+                                        Row {
+                                            TextButton(onClick = {
+                                                val config = FactoryPresets.all[p] ?: custom[p]
+                                                if (config != null) PresetFiles.driver?.exportFile(p, PresetFiles.encode(p,config))
+                                            }) { Text("Export") }
+                                            if (p in custom) {
+                                                TextButton(onClick = { renameTarget = p; name = p; renameDialog = true }) { Text("Rename") }
+                                                TextButton(onClick = {
+                                                    controller.deletePreset(p)
+                                                    if (presetName == p) { presetName = "Ambient"; controller.preset("Ambient") }
+                                                }) { Text("Delete") }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         } else if (selected == null) {
                             Heading("Theory Playground")
-                            Text("Choose a section to edit the music while it plays.",
+                            Text("Configure each layer and the musical rules.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            editors.forEachIndexed { index, item -> SectionCard(item) { section = index } }
+                            listOf(4,0,1,2,3).forEach { index -> SectionCard(editors[index]) { section = index } }
                         } else {
                             Heading(editors[selected].title)
                             Text(editors[selected].description, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -199,10 +228,6 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
                     }
                 }
                 HorizontalDivider()
-                TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (expanded) "Hide track view ▾" else "Show track view ▴")
-                }
-                if (expanded) TrackView(state, displayConfig)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -227,32 +252,6 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
                 state.error?.let { Text(it, Modifier.padding(8.dp), color = MaterialTheme.colorScheme.error) }
             }
         }
-        if (libraryDialog) AlertDialog(onDismissRequest = { libraryDialog = false },
-            title = { Text("Preset library") },
-            text = {
-                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Factory presets", style = MaterialTheme.typography.titleMedium)
-                    (FactoryPresets.all.keys + custom.keys).forEach { p ->
-                        if (p in custom && p == custom.keys.firstOrNull()) Text("Your presets", style = MaterialTheme.typography.titleMedium)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            TextButton(onClick = { presetName = p; controller.preset(p); libraryDialog = false }) {
-                                Text(if (presetName == p) "✓ $p" else p)
-                            }
-                            TextButton(onClick = {
-                                val config = FactoryPresets.all[p] ?: custom[p]
-                                if (config != null) PresetFiles.driver?.exportFile(p, PresetFiles.encode(p,config))
-                            }) { Text("Export") }
-                        }
-                    }
-                    if (presetName in custom) {
-                        TextButton(onClick = { libraryDialog = false; name = presetName; renameDialog = true }) { Text("Rename selected") }
-                        TextButton(onClick = { controller.deletePreset(presetName); presetName = "Ambient" }) { Text("Delete selected") }
-                    }
-                    OutlinedButton(onClick = { name = ""; libraryDialog = false; saveDialog = true }) { Text("Save current preset") }
-                    OutlinedButton(onClick = { libraryDialog = false; PresetFiles.driver?.importFile() }) { Text("Import file") }
-                }
-            }, confirmButton = { TextButton(onClick = { libraryDialog = false }) { Text("Close") } })
         incoming?.let { item ->
             val valid = importName.trim().isNotEmpty() && importName.trim() !in custom && importName.trim() !in FactoryPresets.all
             AlertDialog(onDismissRequest = { PresetFiles.clear() }, title = { Text("Import preset") },
@@ -276,8 +275,8 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
             text = { TextField(name,{ name = it },label = { Text("New name") }) },
             confirmButton = { TextButton(onClick = {
                 val n = name.trim()
-                if (n == presetName || (n.isNotEmpty() && n !in custom && n !in FactoryPresets.all)) {
-                    controller.renamePreset(presetName,n); presetName = n; renameDialog = false
+                if (n == renameTarget || (n.isNotEmpty() && n !in custom && n !in FactoryPresets.all)) {
+                    controller.renamePreset(renameTarget,n); if (presetName == renameTarget) presetName = n; renameDialog = false
                 }
             }) { Text("Rename") } },
             dismissButton = { TextButton(onClick = { renameDialog = false }) { Text("Cancel") } })
@@ -452,6 +451,7 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
         Choice("Drums",drumsSelected) { drumsSelected = true }
     }
     if (drumsSelected) {
+        Toggle("Drums enabled", c.drumsEnabled) { change(c.copy(drumsEnabled = it)) }
         FieldLabel("Drum groove")
         Choices { DrumGroove.entries.forEach {
             Choice(it.name,c.drumGroove == it) { controller.configure(c.copy(drumGroove = it)) }
@@ -502,11 +502,33 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
         EffectsEditor(fx, ::updatePart)
         return
     }
-    Heading("Synthesizer")
-    FieldLabel("Sound engine")
-    Choices { SynthTimbre.entries.forEach { Choice(scaleLabelForSynth(it),i.sample == null && i.timbre == it) {
-        update(i.copy(sample = null,timbre = it))
-    } } }
+    Toggle("${voice.name} enabled", voice in c.enabledLayers) { enabled ->
+        change(c.copy(enabledLayers = if (enabled) c.enabledLayers + voice else c.enabledLayers - voice))
+    }
+    FieldLabel("Sound source")
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { menu = true }) {
+            Text((InstrumentCatalog.find(i.sample)?.label ?: "Synth · ${scaleLabelForSynth(i.timbre)}") + "  ▾")
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            Text("Synth engines", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            SynthTimbre.entries.forEach { timbre ->
+                DropdownMenuItem(text = { Text(scaleLabelForSynth(timbre)) }, onClick = {
+                    update(i.copy(sample = null, timbre = timbre)); menu = false
+                })
+            }
+            Text("Sampled instruments", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            InstrumentCatalog.patches.forEach { patch ->
+                DropdownMenuItem(text = { Text(patch.label + (patch.program?.let { " · GM " + (it+1) } ?: "")) },
+                    onClick = { update(InstrumentCatalog.instrument(patch,i)); menu = false })
+            }
+        }
+    }
+    if (i.sample == null && i.timbre == SynthTimbre.ElectricPiano) {
+        Text("Electric Piano uses a synthesized tone. Sampled pianos are available in the same menu.",
+            style = MaterialTheme.typography.bodySmall)
+    }
     if (i.sample == null && i.timbre == SynthTimbre.Basic) {
         FieldLabel("Waveform")
         Choices { Wave.entries.forEach { Choice(it.name,i.wave == it) { update(i.copy(wave = it)) } } }
@@ -516,23 +538,6 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
     }
     if (i.sample == null && i.timbre == SynthTimbre.WarmBass) {
         SliderSetting("Bass harmonics",i.harmonicContent,0f..1f) { update(i.copy(harmonicContent = it)) }
-    }
-    FieldLabel("Sampled instrument")
-    var menu by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton(onClick = { menu = true }) {
-            Text((InstrumentCatalog.find(i.sample)?.label ?: "Choose a sampled instrument") + "  ▾")
-        }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            InstrumentCatalog.patches.forEach { patch ->
-                DropdownMenuItem(text = {
-                    Text(patch.label + (patch.program?.let { " · GM " + (it+1) } ?: ""))
-                }, onClick = {
-                    update(InstrumentCatalog.instrument(patch,i))
-                    menu = false
-                })
-            }
-        }
     }
     OutlinedButton(onClick = { controller.preview(i) }, enabled = player.status in listOf(PlayStatus.Stopped,PlayStatus.Playing,PlayStatus.Error)) {
         Text("Preview sound · C4")
@@ -580,11 +585,10 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
     val bar = config.meter.ticks.toDouble()
     val span = bar*3
     val start = state.playTick-span*0.25
-    Column(Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())
-        .padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(Modifier.fillMaxWidth().fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         lanes.forEachIndexed { lane, label ->
             Text(label, style = MaterialTheme.typography.labelSmall, color = colors[lane])
-            Canvas(Modifier.fillMaxWidth().height(48.dp).background(Color(0xFF17232E))) {
+            Canvas(Modifier.fillMaxWidth().height(76.dp).background(Color(0xFF17232E))) {
                 val width = size.width
                 val firstBar = kotlin.math.floor(start/bar).toLong()
                 for (n in firstBar..firstBar+4) {

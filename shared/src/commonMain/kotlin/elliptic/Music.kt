@@ -94,7 +94,8 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
     val drumVariation: Double = 0.35, val fluteResponses: Boolean = false,
     val pentatonicMelody: Boolean = false, val ornamentChance: Double = 0.0,
     val drumLevels: Map<Drum,Double> = emptyMap(), val soloDrum: Drum? = null,
-    val drumTone: Double = 0.45, val drumPartEffects: Map<Drum,Effects> = emptyMap()
+    val drumTone: Double = 0.45, val drumPartEffects: Map<Drum,Effects> = emptyMap(),
+    val enabledLayers: Set<Voice> = Voice.entries.toSet(), val drumsEnabled: Boolean = true
 ) {
     fun validated(): GenerationConfig {
         val m = meter.takeIf { it.numerator in 1..12 && it.denominator in listOf(2,4,8,16) } ?: Meter()

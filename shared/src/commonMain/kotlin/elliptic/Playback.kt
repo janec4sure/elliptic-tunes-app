@@ -264,7 +264,9 @@ class PlaybackController {
                             val barFrames = config.meter.ticks*framesPerTick
                             val tickStart = initial.bar*config.meter.ticks
                             val end = nextFrame+(config.phraseBars*barFrames).toLong()
-                            renderer.enqueue(segment.events.map { e ->
+                            renderer.enqueue(segment.events.filter { e ->
+                                if (e.drum != null) config.drumsEnabled else e.voice in config.enabledLayers
+                            }.map { e ->
                                 RenderEvent(nextFrame+((e.start-tickStart)*framesPerTick).toLong(),
                                     (e.duration*framesPerTick).toLong(), e.pitch, e.velocity,
                                     if (e.drum != null) Instrument(Wave.Sine, gain = 0.95)
@@ -284,7 +286,9 @@ class PlaybackController {
                         if (visualEnabled.value && renderer.frame-lastVisualFrame >= rate/30) {
                             val tick = playing.bar*playing.config.meter.ticks +
                                 (renderer.frame-playing.start)/playing.barFrames*playing.config.meter.ticks
-                            val events = timeline.flatMap { it.segment.events }
+                            val events = timeline.flatMap { t -> t.segment.events.filter { e ->
+                                if (e.drum != null) t.config.drumsEnabled else e.voice in t.config.enabledLayers
+                            } }
                             mutable.update { it.copy(playTick = tick, liveEvents = events) }
                             lastVisualFrame = renderer.frame
                         }
