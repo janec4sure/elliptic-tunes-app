@@ -3,6 +3,28 @@ package elliptic
 import kotlin.test.*
 
 class MusicTest {
+    @Test fun deepHouseGrooveAndRendering() {
+        val c = FactoryPresets.all.getValue("Deep House")
+        val engine = CompositionEngine()
+        val segment = engine.generate(c,engine.initial(c.seed))
+        val firstBar = segment.events.filter { it.start < c.meter.ticks }
+        assertEquals(listOf(0L,960L,1920L,2880L),firstBar.filter { it.drum == Drum.Kick }.map { it.start })
+        assertEquals(listOf(960L,2880L),firstBar.filter { it.drum == Drum.Clap }.map { it.start })
+        assertEquals(4,firstBar.count { it.drum == Drum.Hat })
+        assertEquals(4,firstBar.count { it.voice == Voice.Bass })
+        assertTrue(firstBar.any { it.voice == Voice.Harmony && it.drum == null })
+        val silent = engine.generate(c.copy(drumGroove = DrumGroove.Off),engine.initial(c.seed))
+        assertTrue(silent.events.none { it.drum != null })
+        val renderer = PcmRenderer(44100,emptyMap())
+        renderer.enqueue(Drum.entries.map { RenderEvent(it.ordinal*2048L,2048,60,0.8,Instrument(),it) })
+        val buffer = FloatArray(16384)
+        renderer.render(buffer)
+        assertTrue(buffer.all { it.isFinite() && it in -1f..1f })
+        for (d in Drum.entries) {
+            val start = d.ordinal*4096
+            assertTrue(buffer.sliceArray(start until start+4096).any { kotlin.math.abs(it) > 0.001f })
+        }
+    }
     @Test fun scalesAndChordsTranspose() {
         for (tonic in 0..11) for (scale in Scale.entries) {
             val c = GenerationConfig(tonic = tonic, scale = scale, chordSize = 4)

@@ -283,6 +283,13 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
                 }
                 1 -> {
                     SliderSetting("Tempo (BPM)",c.bpm.toDouble(),40f..240f) { controller.configure(c.copy(bpm = it.roundToInt())) }
+                    FieldLabel("Drum groove")
+                    Choices { DrumGroove.entries.forEach {
+                        Choice(it.name,c.drumGroove == it) { controller.configure(c.copy(drumGroove = it)) }
+                    } }
+                    if (c.drumGroove != DrumGroove.Off) {
+                        SliderSetting("Drum level",c.drumLevel,0f..1f) { controller.configure(c.copy(drumLevel = it)) }
+                    }
                     FieldLabel("Time signature")
                     Choices { meters.forEach { m -> Choice("${m.numerator}/${m.denominator}",c.meter == m) { controller.configure(c.copy(meter = m)) } } }
                     if (c.meter.numerator == 7 || c.meter.numerator == 5) {

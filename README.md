@@ -7,6 +7,7 @@ An offline-first generative instrumental player and live music theory playground
 - Continuous seeded composition with selectable keys, scales, chord progressions, meter, rhythm, melody contours and phrase structure.
 - Independent melody, bass and accompaniment voices with synth and sampled instruments.
 - Live controls, local presets, instrument previews and a melody roll.
+- Deep House preset with seventh chords, syncopated stabs, offbeat bass and synthesized drums. The drum groove, bass pattern and accompaniment texture are independently configurable.
 - Android media session and foreground playback service, and iOS background audio and remote controls.
 
 ## Build

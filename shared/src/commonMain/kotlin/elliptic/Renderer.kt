@@ -60,7 +60,7 @@ fun decodeWave(bytes: ByteArray, root: Int): Sample {
     error("Missing wave data")
 }
 
-data class RenderEvent(val frame: Long, val length: Long, val pitch: Int, val velocity: Double, val instrument: Instrument)
+data class RenderEvent(val frame: Long, val length: Long, val pitch: Int, val velocity: Double, val instrument: Instrument, val drum: Drum? = null)
 private class Slot {
     var active = false
     var age = 0L
@@ -72,6 +72,9 @@ private class Slot {
     var sample: Sample? = null
     var inst = Instrument()
     var velocity = 0.0
+    var drum: Drum? = null
+    var noise = 1u
+    var lastNoise = 0.0
     var fadeRemaining = 0
     var fadeTotal = 0
     var x1 = 0.0
@@ -140,6 +143,9 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         s.active = true; s.age = 0; s.length = e.length.coerceAtLeast(1)
         s.fadeRemaining = 0; s.fadeTotal = 0
         s.phase = 0.0; s.samplePos = 0.0; s.inst = i; s.velocity = e.velocity
+        s.drum = e.drum
+        s.noise = (e.frame.toUInt() xor 0x9e3779b9u) or 1u
+        s.lastNoise = 0.0
         val pitch = (e.pitch + i.octave*12).toDouble()
         s.step = (midiFrequency(pitch)/rate).coerceAtMost(0.45)
         s.sample = i.sample?.let { name ->
@@ -160,6 +166,30 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         t > 1.0-dt -> { val x=(t-1.0)/dt; x*x+x+x+1.0 }
         else -> 0.0
     }
+    private fun drumSignal(s: Slot, drum: Drum): Double {
+        val t = s.age.toDouble()/rate
+        if (drum == Drum.Kick) {
+            // A falling pitch and amplitude create a short analogue-style kick.
+            val phase = 2*PI*(48*t + 110*0.025*(1-exp(-t/0.025)))
+            return sin(phase)*exp(-t/0.085)*minOf(1.0,t/0.001)
+        }
+        var x = s.noise
+        x = x xor (x shl 13); x = x xor (x shr 17); x = x xor (x shl 5)
+        s.noise = x
+        val raw = x.toDouble()/4294967296.0*2-1
+        val bright = (raw-s.lastNoise)*0.65
+        s.lastNoise = raw
+        val shape = when (drum) {
+            Drum.Clap -> {
+                val burst = if (t < 0.035) exp(-(t % 0.012)/0.004) else 0.0
+                maxOf(burst,exp(-t/0.038))
+            }
+            Drum.Hat -> exp(-t/0.045)
+            Drum.ClosedHat -> exp(-t/0.014)
+            Drum.Kick -> 0.0
+        }
+        return bright*shape*minOf(1.0,t/0.001)
+    }
     fun render(out: FloatArray, frames: Int = out.size/2) {
         require(frames*2 <= out.size)
         for (n in 0 until frames) {
@@ -167,7 +197,11 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
             var l = 0.0; var r = 0.0
             for (s in slots) {
                 if (!s.active) continue
-                val env = if (s.age < s.length) envelope(s,s.age) else {
+                val drum = s.drum
+                val env = if (drum != null) {
+                    if (s.age >= s.length) { s.active = false; continue }
+                    ((s.length-s.age)/(rate*0.008)).coerceIn(0.0,1.0)
+                } else if (s.age < s.length) envelope(s,s.age) else {
                     val release = (s.inst.envelope.release*rate).toLong().coerceAtLeast(1)
                     val elapsed = s.age-s.length
                     if (elapsed >= release) { s.active = false; continue }
@@ -178,7 +212,9 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                     if (s.fadeRemaining <= 0) { s.active = false; continue }
                     (s.fadeRemaining--).toDouble()/s.fadeTotal
                 } else 1.0
-                val signal = if (sample != null) {
+                val signal = if (drum != null) {
+                    drumSignal(s,drum)
+                } else if (sample != null) {
                     val looping = sample.loopEnd > sample.loopStart && sample.loopEnd < sample.pcm.size
                     val cross = minOf((sample.rate*0.04).toInt().coerceAtLeast(1),
                         ((sample.loopEnd-sample.loopStart)/2).coerceAtLeast(1))

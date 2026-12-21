@@ -23,8 +23,10 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
     Diminished(listOf(0,3,6)), Augmented(listOf(0,4,8)), Sus2(listOf(0,2,7)),
     Sus4(listOf(0,5,7)), Dominant7(listOf(0,4,7,10)), Major7(listOf(0,4,7,11)), Minor7(listOf(0,3,7,10))
 }
-@Serializable enum class Texture { Blocks, Arpeggio, Off }
-@Serializable enum class BassPattern { Root, RootFifth, Walking }
+@Serializable enum class Texture { Blocks, Arpeggio, Off, Stabs }
+@Serializable enum class BassPattern { Root, RootFifth, Walking, House }
+@Serializable enum class DrumGroove { Off, DeepHouse }
+enum class Drum { Kick, Clap, Hat, ClosedHat }
 @Serializable enum class ArpPattern { Up, Down, UpDown }
 @Serializable enum class PhraseRelation { Repeat, Vary, Contrast }
 @Serializable enum class Development { Repeat, Transpose, Invert, Fragment }
@@ -50,6 +52,7 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
     val chordQuality: ChordQuality = ChordQuality.Diatonic, val harmonicTension: Double = 0.3,
     val chordBars: Int = 1, val texture: Texture = Texture.Arpeggio,
     val bassPattern: BassPattern = BassPattern.Root, val arpPattern: ArpPattern = ArpPattern.UpDown,
+    val drumGroove: DrumGroove = DrumGroove.Off, val drumLevel: Double = 0.75,
     val arpUnit: Int = 480, val bassUnit: Int = 1920,
     val durations: List<WeightedDuration> = listOf(WeightedDuration(480), WeightedDuration(960, 2.0), WeightedDuration(1920)),
     val restChance: Double = 0.12, val syncopation: Double = 0.2, val swing: Double = 0.0,
@@ -75,7 +78,7 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
         val lo = lowOctave.coerceIn(1,6)
         return copy(tonic = ((tonic % 12)+12)%12, bpm = bpm.coerceIn(40,240), meter = safeMeter,
             progression = progression.filter { it in scale.intervals.indices }.take(32).ifEmpty { listOf(0) },
-            harmonicTension = harmonicTension.coerceIn(0.0,1.0),
+            harmonicTension = harmonicTension.coerceIn(0.0,1.0), drumLevel = drumLevel.coerceIn(0.0,1.0),
             chordSize = chordSize.coerceIn(3,4), chordBars = chordBars.coerceIn(1,8),
             arpUnit = arpUnit.takeIf { it in listOf(240,320,480,640,960,1920) } ?: 480,
             bassUnit = bassUnit.takeIf { it in listOf(480,960,1920,3840) } ?: 1920,
@@ -111,7 +114,7 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
 }
 fun midiFrequency(note: Double) = 440.0 * 2.0.pow((note-69.0)/12.0)
 
-data class ScoreEvent(val voice: Voice, val pitch: Int, val start: Long, val duration: Int, val velocity: Double)
+data class ScoreEvent(val voice: Voice, val pitch: Int, val start: Long, val duration: Int, val velocity: Double, val drum: Drum? = null)
 data class MotifNote(val offset: Int, val duration: Int, val degree: Int, val rest: Boolean)
 data class CompositionState(val random: UInt, val bar: Long = 0, val previousPitch: Int? = null,
     val motif: List<MotifNote> = emptyList(), val previousChord: List<Int> = emptyList(),
@@ -202,12 +205,24 @@ class CompositionEngine {
             var bassAt = 0
             var bassStep = 0
             val bassDuration = if (c.bassPattern == BassPattern.Root) barTicks else c.bassUnit
+            if (c.bassPattern == BassPattern.House) {
+                // Offbeat roots leave space for the kick.
+                var beatAt = 0
+                while (beatAt < barTicks) {
+                    val off = beatAt + QUARTER/2
+                    if (off < barTicks) events += ScoreEvent(Voice.Bass,bassRoot.coerceIn(0,127),at+off,
+                        minOf(QUARTER*3/8,barTicks-off),0.85)
+                    beatAt += QUARTER
+                }
+            }
             while (bassAt < barTicks) {
+                if (c.bassPattern == BassPattern.House) break
                 val dur = minOf(bassDuration,barTicks-bassAt)
                 val p = when(c.bassPattern) {
                     BassPattern.Root -> bassRoot
                     BassPattern.RootFifth -> bassRoot + if (bassStep%2 == 1) 7 else 0
                     BassPattern.Walking -> if (bassStep%2 == 0) bassRoot else c.pitch(degree+1,2)
+                    BassPattern.House -> bassRoot
                 }
                 events += ScoreEvent(Voice.Bass,p.coerceIn(0,127),at+bassAt,(dur*0.92).toInt().coerceAtLeast(1),0.7)
                 bassAt += dur; bassStep++
@@ -229,6 +244,29 @@ class CompositionEngine {
                     }
                 }
                 Texture.Off -> Unit
+                Texture.Stabs -> {
+                    val offsets = listOf(QUARTER/2, QUARTER*7/4, QUARTER*5/2, QUARTER*7/2)
+                    for (offset in offsets.filter { it < barTicks }) {
+                        chord.forEach { events += ScoreEvent(Voice.Harmony,it.coerceIn(0,127),at+offset,
+                            minOf(QUARTER*3/16,barTicks-offset),0.55) }
+                    }
+                }
+            }
+            if (c.drumGroove == DrumGroove.DeepHouse && c.drumLevel > 0) {
+                fun drum(kind: Drum, offset: Int, duration: Int, level: Double) {
+                    if (offset in 0 until barTicks) events += ScoreEvent(Voice.Harmony,60,at+offset,
+                        minOf(duration,barTicks-offset),level*c.drumLevel,kind)
+                }
+                var beat = 0
+                while (beat*QUARTER < barTicks) {
+                    val t = beat*QUARTER
+                    drum(Drum.Kick,t,QUARTER*3/4,1.0)
+                    if (beat%2 == 1) drum(Drum.Clap,t,QUARTER/2,0.7)
+                    val swing = (c.swing*QUARTER/2).toInt()
+                    drum(Drum.Hat,t+QUARTER/2+swing,QUARTER/3,0.48)
+                    drum(Drum.ClosedHat,t+QUARTER*3/4,QUARTER/8,if (beat%2 == 0) 0.16 else 0.25)
+                    beat++
+                }
             }
             if (repeatPhrase) continue
             val barOffset = (bar % c.motifBars)*barTicks

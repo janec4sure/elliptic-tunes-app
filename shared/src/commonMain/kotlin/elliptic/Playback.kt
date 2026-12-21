@@ -32,6 +32,14 @@ object FactoryPresets {
             restChance = 0.25, melody = Instrument(Wave.Sine), progression = listOf(0,5,3,4)),
         "Cinematic" to GenerationConfig(tonic = 0, bpm = 96, scale = Scale.HarmonicMinor,
             chordSize = 4, progression = listOf(0,3,5,4), contour = Contour.Arch, chordBars = 2),
+        "Deep House" to GenerationConfig(tonic = 2, scale = Scale.NaturalMinor, bpm = 122,
+            progression = listOf(0,3,5,4), chordSize = 4, texture = Texture.Stabs,
+            bassPattern = BassPattern.House, drumGroove = DrumGroove.DeepHouse, swing = 0.12,
+            restChance = 0.65, variation = 0.2, lowOctave = 4, highOctave = 5,
+            melody = Instrument(sample = "vibraphone", gain = 0.38, envelope = Envelope(0.005,0.18,0.35,0.18)),
+            bass = Instrument(Wave.Sine, gain = 0.9, envelope = Envelope(0.005,0.12,0.65,0.06)),
+            harmony = Instrument(Wave.Triangle, gain = 0.65, envelope = Envelope(0.005,0.12,0.35,0.12),
+                cutoff = 2600.0)),
         "Koto Dawn" to GenerationConfig(tonic = 2, scale = Scale.Hirajoshi, bpm = 72,
             fixedChord = true, progression = listOf(0), texture = Texture.Blocks,
             melody = Instrument(sample = "koto", envelope = InstrumentCatalog.find("koto")!!.envelope),
@@ -178,7 +186,8 @@ class PlaybackController {
                             val end = nextFrame+(config.phraseBars*barFrames).toLong()
                             renderer.enqueue(segment.events.map { e ->
                                 RenderEvent(nextFrame+((e.start-tickStart)*framesPerTick).toLong(),
-                                    (e.duration*framesPerTick).toLong(), e.pitch, e.velocity, config.instrument(e.voice))
+                                    (e.duration*framesPerTick).toLong(), e.pitch, e.velocity,
+                                    if (e.drum != null) Instrument(Wave.Sine, gain = 0.95) else config.instrument(e.voice), e.drum)
                             })
                             timeline += Timeline(nextFrame,end,initial.bar,barFrames,config,segment,initial)
                             nextFrame = end
