@@ -2,6 +2,7 @@ package elliptic
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -11,6 +12,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -104,6 +113,57 @@ private fun scaleLabelForSynth(t: SynthTimbre) = t.name.replace(Regex("([a-z])([
 
 private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"), "$1 $2")
 
+private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus, Import, Export, Edit, Delete, Active }
+
+@Composable private fun Symbol(glyph: Glyph, tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(22.dp).semantics { contentDescription = glyph.name }) {
+        val u = size.minDimension/24f
+        fun point(x: Float, y: Float) = Offset(x*u,y*u)
+        fun line(x: Float,y: Float,a: Float,b: Float) = drawLine(tint,point(x,y),point(a,b),2*u,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        fun polygon(vararg coords: Float) {
+            val path = Path().apply {
+                moveTo(coords[0]*u,coords[1]*u)
+                for (n in 2 until coords.size step 2) lineTo(coords[n]*u,coords[n+1]*u)
+                close()
+            }
+            drawPath(path,tint)
+        }
+        when (glyph) {
+            Glyph.Play -> polygon(7f,4f,20f,12f,7f,20f)
+            Glyph.Pause -> { line(8f,5f,8f,19f); line(16f,5f,16f,19f) }
+            Glyph.Stop -> polygon(5f,5f,19f,5f,19f,19f,5f,19f)
+            Glyph.More -> for (x in listOf(5f,12f,19f)) drawCircle(tint,1.7f*u,point(x,12f))
+            Glyph.Music -> { line(9f,17f,9f,5f); line(9f,5f,19f,3f); line(19f,3f,19f,15f)
+                drawCircle(tint,3f*u,point(6f,18f)); drawCircle(tint,3f*u,point(16f,16f)) }
+            Glyph.Shuffle -> { line(3f,6f,8f,6f); line(8f,6f,16f,18f); line(16f,18f,21f,18f)
+                line(3f,18f,8f,18f); line(8f,18f,11f,13f); line(14f,9f,16f,6f); line(16f,6f,21f,6f)
+                line(18f,3f,21f,6f); line(18f,15f,21f,18f) }
+            Glyph.Volume -> { polygon(3f,9f,7f,9f,12f,5f,12f,19f,7f,15f,3f,15f)
+                line(16f,8f,19f,12f); line(19f,12f,16f,16f) }
+            Glyph.Plus -> { line(12f,4f,12f,20f); line(4f,12f,20f,12f) }
+            Glyph.Import, Glyph.Export -> {
+                val a = if (glyph == Glyph.Import) 16f else 4f
+                line(12f,4f,12f,16f); line(7f,a + if (glyph == Glyph.Import) -5f else 5f,12f,a)
+                line(17f,a + if (glyph == Glyph.Import) -5f else 5f,12f,a)
+                line(4f,18f,4f,21f); line(4f,21f,20f,21f); line(20f,21f,20f,18f)
+            }
+            Glyph.Edit -> { line(5f,19f,7f,13f); line(7f,13f,17f,3f); line(17f,3f,21f,7f)
+                line(21f,7f,11f,17f); line(11f,17f,5f,19f) }
+            Glyph.Delete -> { line(4f,6f,20f,6f); line(7f,9f,8f,20f); line(8f,20f,16f,20f)
+                line(16f,20f,17f,9f); line(9f,3f,15f,3f) }
+            Glyph.Active -> for ((x,h) in listOf(5f to 7f,10f to 14f,15f to 10f,20f to 5f))
+                line(x,12f-h/2,x,12f+h/2)
+        }
+    }
+}
+
+@Composable private fun ActionIcon(glyph: Glyph, label: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = label }) {
+        Symbol(glyph, MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 @Composable private fun SectionCard(section: EditorSection, onOpen: () -> Unit) {
     Card(onClick = onOpen, modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
@@ -151,8 +211,9 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
     MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF9CCBFF), secondary = Color(0xFFB5C9D9))) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeContentPadding()) {
-                Text("Elliptic Tunes", Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    style = MaterialTheme.typography.titleLarge)
+                Text("ELLIPTIC TUNES", Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.labelMedium, letterSpacing = 1.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TabRow(selectedTabIndex = page) {
                     listOf("Player", "Playlist", "Playground").forEachIndexed { i, title ->
                         Tab(selected = page == i, onClick = { page = i; section = null }, text = { Text(title) })
@@ -165,43 +226,84 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
                     }
                 }
                 key(page, selected) {
-                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (page == 1) 4.dp else 12.dp)) {
                         if (page == 0) {
-                            Heading(presetName)
-                            Text("Live arrangement · ${NOTE_NAMES[displayConfig.tonic]} · ${scaleLabel(displayConfig.scale)}",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(presetName, style = MaterialTheme.typography.headlineMedium,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${NOTE_NAMES[displayConfig.tonic]} · ${scaleLabel(displayConfig.scale)} · ${displayConfig.bpm} BPM",
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             TrackView(state, displayConfig)
-                            SliderSetting("Master volume", c.volume, 0f..1f) { controller.configure(c.copy(volume = it)) }
-                            OutlinedButton(onClick = { controller.regenerate() }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Generate new seed")
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Symbol(Glyph.Volume, MaterialTheme.colorScheme.onSurfaceVariant)
+                                Slider(value = c.volume.toFloat(), onValueChange = { controller.configure(c.copy(volume = it.toDouble())) },
+                                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+                                Text("${(c.volume*100).roundToInt()}%", style = MaterialTheme.typography.labelMedium)
                             }
-                            Text("Seed ${c.seed}", style = MaterialTheme.typography.bodySmall)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ActionIcon(Glyph.Shuffle, "Generate new seed") { controller.regenerate() }
+                                Text("New seed", style = MaterialTheme.typography.labelLarge)
+                                Spacer(Modifier.weight(1f))
+                                Text("#${c.seed}", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         } else if (page == 1) {
-                            Heading("Playlist")
-                            Text("Tap a track to load its preset.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            OutlinedButton(onClick = { name = ""; saveDialog = true }) { Text("Save current as preset") }
-                            OutlinedButton(onClick = { PresetFiles.driver?.importFile() }) { Text("Import preset") }
-                            TextButton(onClick = { creditsDialog = true }) { Text("Sound credits") }
+                            var libraryMenu by remember { mutableStateOf(false) }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Playlist", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                                ActionIcon(Glyph.Plus, "Save current preset") { name = ""; saveDialog = true }
+                                Box {
+                                    ActionIcon(Glyph.More, "Playlist actions") { libraryMenu = true }
+                                    DropdownMenu(libraryMenu, { libraryMenu = false }) {
+                                        DropdownMenuItem(text = { Text("Import preset") }, onClick = {
+                                            libraryMenu = false; PresetFiles.driver?.importFile()
+                                        })
+                                        DropdownMenuItem(text = { Text("Sound credits") }, onClick = {
+                                            libraryMenu = false; creditsDialog = true
+                                        })
+                                    }
+                                }
+                            }
                             (FactoryPresets.all.keys + custom.keys).forEach { p ->
-                                if (p == custom.keys.firstOrNull()) Heading("Your presets")
-                                Card(modifier = Modifier.fillMaxWidth(), onClick = {
-                                    presetName = p; controller.preset(p)
-                                }, colors = CardDefaults.cardColors(containerColor =
-                                    if (presetName == p) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)) {
-                                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                                        Text((if (presetName == p) "▶  " else "") + p, style = MaterialTheme.typography.titleMedium)
-                                        Row {
-                                            TextButton(onClick = {
-                                                val config = FactoryPresets.all[p] ?: custom[p]
-                                                if (config != null) PresetFiles.driver?.exportFile(p, PresetFiles.encode(p,config))
-                                            }) { Text("Export") }
-                                            if (p in custom) {
-                                                TextButton(onClick = { renameTarget = p; name = p; renameDialog = true }) { Text("Rename") }
-                                                TextButton(onClick = {
-                                                    controller.deletePreset(p)
-                                                    if (presetName == p) { presetName = "Ambient"; controller.preset("Ambient") }
-                                                }) { Text("Delete") }
+                                if (p == custom.keys.firstOrNull()) {
+                                    Text("YOUR PRESETS", style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                var actions by remember(p) { mutableStateOf(false) }
+                                val active = presetName == p
+                                Surface(modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium),
+                                    color = if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
+                                        else MaterialTheme.colorScheme.surface) {
+                                    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Row(Modifier.weight(1f).fillMaxHeight().clickable {
+                                            presetName = p; controller.preset(p)
+                                        }.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            Symbol(if (active) Glyph.Active else Glyph.Music,
+                                                if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(p, style = MaterialTheme.typography.titleSmall, maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                                        }
+                                        Box {
+                                            ActionIcon(Glyph.More, "Actions for $p") { actions = true }
+                                            DropdownMenu(actions, { actions = false }) {
+                                                DropdownMenuItem(text = { Text("Export") }, leadingIcon = {
+                                                    Symbol(Glyph.Export, MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }, onClick = {
+                                                    actions = false
+                                                    val config = FactoryPresets.all[p] ?: custom[p]
+                                                    if (config != null) PresetFiles.driver?.exportFile(p, PresetFiles.encode(p,config))
+                                                })
+                                                if (p in custom) {
+                                                    DropdownMenuItem(text = { Text("Rename") }, onClick = {
+                                                        actions = false; renameTarget = p; name = p; renameDialog = true
+                                                    })
+                                                    DropdownMenuItem(text = { Text("Delete") }, onClick = {
+                                                        actions = false; controller.deletePreset(p)
+                                                        if (active) { presetName = "Ambient"; controller.preset("Ambient") }
+                                                    })
+                                                }
                                             }
                                         }
                                     }
@@ -228,25 +330,26 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
                     }
                 }
                 HorizontalDivider()
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f)) {
+                        Text(presetName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(when(state.status) {
-                            PlayStatus.Playing -> "Playing"
+                            PlayStatus.Playing -> "Playing · bar ${state.bar+1}"
                             PlayStatus.Paused -> "Paused"
                             PlayStatus.Loading -> "Loading"
-                            else -> "Ready to play"
-                        }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        Text("${NOTE_NAMES[displayConfig.tonic]} · ${scaleLabel(displayConfig.scale)} · bar ${state.bar+1}",
-                            style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                    }
-                    Button(onClick = { if (state.status == PlayStatus.Playing) controller.pause() else controller.play() },
-                        enabled = state.status != PlayStatus.Loading) {
-                        Text(when(state.status) { PlayStatus.Playing -> "Pause"; PlayStatus.Paused -> "Resume"; PlayStatus.Loading -> "Loading"; else -> "Play" })
+                            else -> "Ready"
+                        }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (state.status == PlayStatus.Playing || state.status == PlayStatus.Paused) {
-                        TextButton(onClick = { controller.stop() }) { Text("Stop") }
+                        ActionIcon(Glyph.Stop, "Stop") { controller.stop() }
+                    }
+                    FilledIconButton(onClick = {
+                        if (state.status == PlayStatus.Playing) controller.pause() else controller.play()
+                    }, enabled = state.status != PlayStatus.Loading) {
+                        Symbol(if (state.status == PlayStatus.Playing) Glyph.Pause else Glyph.Play,
+                            MaterialTheme.colorScheme.onPrimary)
                     }
                 }
                 state.error?.let { Text(it, Modifier.padding(8.dp), color = MaterialTheme.colorScheme.error) }
@@ -585,10 +688,13 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
     val bar = config.meter.ticks.toDouble()
     val span = bar*3
     val start = state.playTick-span*0.25
-    Column(Modifier.fillMaxWidth().fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         lanes.forEachIndexed { lane, label ->
-            Text(label, style = MaterialTheme.typography.labelSmall, color = colors[lane])
-            Canvas(Modifier.fillMaxWidth().height(76.dp).background(Color(0xFF17232E))) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Canvas(Modifier.size(7.dp)) { drawCircle(colors[lane]) }
+                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Canvas(Modifier.fillMaxWidth().height(54.dp).clip(MaterialTheme.shapes.small).background(Color(0xFF17232E))) {
                 val width = size.width
                 val firstBar = kotlin.math.floor(start/bar).toLong()
                 for (n in firstBar..firstBar+4) {
