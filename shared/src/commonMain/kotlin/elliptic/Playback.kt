@@ -21,9 +21,15 @@ expect class SettingsStore() {
 }
 expect fun playbackStatusChanged(status: PlayStatus)
 
+/** Cached timestamps must be refreshed before the interpolation window expires. */
+internal const val PRESENTATION_WINDOW_NS = 2_000_000_000L
+internal const val PRESENTATION_POLL_NS = 1_000_000_000L
+internal fun presentationTimestampFresh(timestampNanos: Long, nowNanos: Long): Boolean =
+    timestampNanos > 0 && nowNanos-timestampNanos in -PRESENTATION_WINDOW_NS..PRESENTATION_WINDOW_NS
+
 /** Estimate the frame being presented now from a device timestamp. */
 internal fun presentationFrame(frame: Long, timestampNanos: Long, nowNanos: Long, rate: Int, submitted: Long): Long {
-    val elapsed = (nowNanos-timestampNanos).coerceIn(-2_000_000_000L, 2_000_000_000L)
+    val elapsed = (nowNanos-timestampNanos).coerceIn(-PRESENTATION_WINDOW_NS, PRESENTATION_WINDOW_NS)
     return (frame + elapsed.toDouble()*rate/1_000_000_000.0).toLong().coerceIn(0L, submitted)
 }
 

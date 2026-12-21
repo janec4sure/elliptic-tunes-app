@@ -52,12 +52,13 @@ actual class PlatformOutput actual constructor(private val rate: Int) {
         val now = System.nanoTime()
         // Audio timestamps describe presentation at the output device. The playback
         // head can be ahead of the speaker by the hardware pipeline latency.
-        val pollInterval = if (timestampValid) 10_000_000_000L else 100_000_000L
+        val fresh = timestampValid && presentationTimestampFresh(timestamp.nanoTime, now)
+        val pollInterval = if (fresh) PRESENTATION_POLL_NS else 100_000_000L
         if (lastPoll == 0L || now-lastPoll >= pollInterval) {
             lastPoll = now
-            timestampValid = track.getTimestamp(timestamp) && timestamp.nanoTime > 0L
+            timestampValid = track.getTimestamp(timestamp) && presentationTimestampFresh(timestamp.nanoTime, now)
         }
-        val estimate = if (timestampValid) {
+        val estimate = if (timestampValid && presentationTimestampFresh(timestamp.nanoTime, now)) {
             presentationFrame(timestamp.framePosition, timestamp.nanoTime, now, rate, submittedFrames)
         } else (headEpoch+head).coerceAtMost(submittedFrames)
         frozenFrame = maxOf(frozenFrame, estimate)

@@ -4,6 +4,22 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class ScoreClockTest {
+    @Test fun presentationClockKeepsAdvancingAcrossRefreshes() {
+        val rate = 44100
+        val origin = 5_000_000_000L
+        var previous = -1L
+        for (step in 0..120) {
+            val now = origin + step*100_000_000L
+            val stamp = origin + (step/10)*PRESENTATION_POLL_NS
+            val frame = (stamp-origin)*rate/1_000_000_000L
+            kotlin.test.assertTrue(presentationTimestampFresh(stamp, now))
+            val position = presentationFrame(frame, stamp, now, rate, rate*20L)
+            kotlin.test.assertTrue(position > previous)
+            previous = position
+        }
+        kotlin.test.assertFalse(presentationTimestampFresh(origin, origin+3_000_000_000L))
+    }
+
     @Test fun presentationTimeAccountsForFutureDeviceTimestamps() {
         assertEquals(22050L, presentationFrame(26460, 1_100_000_000, 1_000_000_000, 44100, 30000))
         assertEquals(30000L, presentationFrame(29900, 1_000_000_000, 1_100_000_000, 44100, 30000))
