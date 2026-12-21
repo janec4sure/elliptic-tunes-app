@@ -65,7 +65,7 @@ data class PlayerState(val status: PlayStatus = PlayStatus.Stopped, val config: 
     val chords: List<Int> = emptyList(), val preview: List<ScoreEvent> = emptyList(), val error: String? = null,
     val playTick: Double = 0.0, val liveEvents: List<ScoreEvent> = emptyList(),
     val liveSections: List<VisibleSection> = emptyList(), val mixVisual: MixVisual? = null,
-    val scene: SceneVisual? = null, val upcomingScene: String? = null)
+    val scene: SceneVisual? = null, val upcomingScene: String? = null, val mixCountdownSeconds: Int? = null)
 @Serializable data class SavedSettings(val version: Int = 1, val current: GenerationConfig = GenerationConfig(),
     val presets: Map<String,GenerationConfig> = emptyMap(), val bluetoothDelayMs: Int = 0)
 object FactoryPresets {
@@ -536,7 +536,23 @@ class PlaybackController {
                                     MixVisual(old,mixFromBar+barOffset,
                                         (audibleFrame-mixStart).toDouble()/(mixEnd-mixStart))
                                 }
+                                // Use the scheduled frame once a blend is queued. Before then, estimate
+                                // from the current score clock until the end of the arrangement cycle.
+                                val untilMix = if (!visible.config.mixing.enabled || mix != null) null else {
+                                    val scheduled = mixOld?.let { mixStart }?.takeIf { it > audibleFrame }
+                                    val a = visible.config.arrangement
+                                    val target = scheduled ?: if (a.enabled) {
+                                        val total = a.timeline().sumOf { it.phrases } * visible.config.phraseBars
+                                        val phraseEndBar = visible.bar+visible.config.phraseBars
+                                        val phraseEnd = clock.frameAt(phraseEndBar*visible.config.meter.ticks)
+                                        val remainingBars = (total-phraseEndBar).coerceAtLeast(0)
+                                        (phraseEnd+remainingBars*clock.endBarFrames).toLong()
+                                    } else null
+                                    target?.let { ((it-audibleFrame).coerceAtLeast(0L)+rate-1)/rate }
+                                        ?.takeIf { it in 1..5 }?.toInt()
+                                }
                                 mutable.update { it.copy(playTick = tick, liveEvents = events, liveSections = sections,
+                                    mixCountdownSeconds = untilMix,
                                     activeConfig = visible.config, mixVisual = mix, scene = visible.scene,
                                     upcomingScene = visualTimeline.firstOrNull { it.start > audibleFrame }?.scene?.name) }
                                 lastVisualFrame = audibleFrame
@@ -575,7 +591,7 @@ class PlaybackController {
         job?.cancel()
         status(PlayStatus.Stopped)
         mutable.update { it.copy(bar = 0, degree = 0, chords = emptyList(), preview = emptyList(),
-            playTick = 0.0, liveEvents = emptyList(), liveSections = emptyList(), mixVisual = null, scene = null, upcomingScene = null, activeConfig = it.config, error = null) }
+            playTick = 0.0, liveEvents = emptyList(), liveSections = emptyList(), mixVisual = null, mixCountdownSeconds = null, scene = null, upcomingScene = null, activeConfig = it.config, error = null) }
     }
 }
 object Tunes {

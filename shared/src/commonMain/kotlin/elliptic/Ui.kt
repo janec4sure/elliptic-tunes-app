@@ -259,34 +259,7 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                             Text(musicBrief(displayConfig),
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             PlayerArrangement(state, displayConfig)
-                            SceneControls(state,controller)
-                            state.mixVisual?.let { mix ->
-                                Text("Outgoing · bar ${mix.outgoingBar.toInt()+1}",style = MaterialTheme.typography.labelMedium)
-                                val a = mix.outgoing.arrangement
-                                if (a.enabled) {
-                                    val parts = a.timeline()
-                                    val total = parts.sumOf { it.phrases } * mix.outgoing.phraseBars
-                                    Box(Modifier.fillMaxWidth().height(24.dp)) {
-                                        Row(Modifier.fillMaxSize()) {
-                                            parts.forEach { part ->
-                                                Box(Modifier.weight(part.phrases.toFloat()).fillMaxHeight()
-                                                    .background(sectionColor(part.type)),contentAlignment = Alignment.Center) {
-                                                    Text(part.type.name.take(1),color = Color.White)
-                                                }
-                                            }
-                                        }
-                                        Canvas(Modifier.fillMaxSize()) {
-                                            val x = (mix.outgoingBar % total / total * size.width).toFloat()
-                                            drawLine(Color.Black,Offset(x,0f),Offset(x,size.height),4f)
-                                            drawLine(Color.White,Offset(x,0f),Offset(x,size.height),2f)
-                                        }
-                                    }
-                                    Text("Cycle bar ${mix.outgoingBar.toInt()%total+1} of $total",
-                                        style = MaterialTheme.typography.labelSmall)
-                                }
-                                Text("Blend ${(mix.progress*100).toInt()}%",style = MaterialTheme.typography.labelMedium)
-                                LinearProgressIndicator(progress = { mix.progress.toFloat() },modifier = Modifier.fillMaxWidth())
-                            }
+                            EvolutionIndicator(state,displayConfig) { page = 2; section = 5 }
                             if (c.mixing.enabled) {
                                 OutlinedButton(onClick = { controller.nextComposition() },
                                     enabled = state.status == PlayStatus.Playing) { Text("Next composition") }
@@ -639,7 +612,12 @@ private enum class Glyph { Play, Pause, Stop, More, Music, Shuffle, Volume, Plus
                     }
                 }
                 4 -> InstrumentEditor(c) { controller.configure(it) }
-                5 -> EvolutionEditor(c) { controller.configure(it) }
+                5 -> {
+                    EvolutionEditor(c) { controller.configure(it) }
+                    Text("Status grid · teal changed, blue evolving, gray fixed, dark off",
+                        style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    SceneControls(state,controller)
+                }
             }
 }
 
@@ -935,44 +913,154 @@ private fun sectionColor(type: SectionType): Color = when(type) {
     SectionType.Return -> Color(0xff427b53)
 }
 
+private fun sectionAbbreviation(type: SectionType) = when(type) {
+    SectionType.Intro -> "In"
+    SectionType.Main -> "Ma"
+    SectionType.Build -> "Bu"
+    SectionType.Drop -> "Dr"
+    SectionType.Breakdown -> "Br"
+    SectionType.Return -> "Rt"
+}
+
 @Composable private fun PlayerArrangement(state: PlayerState, config: GenerationConfig) {
+    val mix = state.mixVisual
+    Column(Modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Heading("Arrangement")
+        if (state.status == PlayStatus.Playing) state.mixCountdownSeconds?.let { seconds ->
+            Text("Mixing in ${seconds}s",style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary)
+        }
+        if (mix != null) {
+            Text("Mixing · ${(mix.progress*100).toInt()}%",style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary)
+            CompositionTimeline("Outgoing",mix.outgoing,mix.outgoingBar,true)
+        }
+        CompositionTimeline(if (mix == null) "Composition" else "Current",config,
+            if (state.status == PlayStatus.Playing || state.status == PlayStatus.Paused)
+                state.playTick/config.meter.ticks else 0.0,
+            state.status == PlayStatus.Playing || state.status == PlayStatus.Paused)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun CompositionTimeline(label: String, config: GenerationConfig, bar: Double, playing: Boolean) {
     val a = config.arrangement
-    if (!a.enabled) return
     val sections = a.timeline()
-    val totalBars = sections.sumOf { it.phrases } * config.phraseBars
-    val ticksPerBar = config.meter.ticks.toDouble()
-    val cycleTicks = totalBars*ticksPerBar
-    val playing = state.status == PlayStatus.Playing || state.status == PlayStatus.Paused
-    val cycleTick = if (playing) ((state.playTick % cycleTicks)+cycleTicks)%cycleTicks else 0.0
-    val current = a.position((cycleTick/ticksPerBar).toLong(),config.phraseBars).section
-    Heading("Arrangement")
-    Text("${sections[current].type.name} · bar ${(cycleTick/ticksPerBar).toInt()+1} of $totalBars",
-        style = MaterialTheme.typography.bodySmall)
-    Box(Modifier.fillMaxWidth().height(48.dp)) {
-        Row(Modifier.fillMaxWidth().fillMaxHeight(),horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            sections.forEachIndexed { index, section ->
-                Box(Modifier.weight(section.phrases.toFloat()).fillMaxHeight()
-                    .clip(MaterialTheme.shapes.small).background(sectionColor(section.type))
-                    .semantics { contentDescription = "Section ${index+1}, ${section.type.name}, ${section.phrases*config.phraseBars} bars" },
-                    contentAlignment = Alignment.Center) {
-                    Text("${index+1}",color = Color.White,style = MaterialTheme.typography.labelMedium)
+    val totalBars = (sections.sumOf { it.phrases } * config.phraseBars).coerceAtLeast(1)
+    val cycleBar = ((bar % totalBars)+totalBars)%totalBars
+    val current = a.position(cycleBar.toLong(),config.phraseBars).section
+    var expanded by remember(label,a) { mutableStateOf(false) }
+    var selected by remember(label,a) { mutableStateOf<Int?>(null) }
+    Column(Modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label,style = MaterialTheme.typography.labelLarge)
+            if (a.enabled) Text("Bar ${cycleBar.toInt()+1} / $totalBars",style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (!a.enabled) {
+            Text("Free playback",style = MaterialTheme.typography.bodySmall)
+        } else {
+            Box(Modifier.fillMaxWidth().height(34.dp)) {
+                Row(Modifier.fillMaxSize(),horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    sections.forEachIndexed { index, part ->
+                        BoxWithConstraints(Modifier.weight(part.phrases.toFloat()).fillMaxHeight()
+                            .clip(MaterialTheme.shapes.small).background(sectionColor(part.type))
+                            .clickable {
+                                if (expanded && selected == index) { expanded = false; selected = null }
+                                else { expanded = true; selected = index }
+                            }.semantics {
+                                contentDescription = "Section ${index+1}, ${part.type.name}, ${part.phrases*config.phraseBars} bars. Show legend"
+                            },contentAlignment = Alignment.Center) {
+                            if (maxWidth >= 26.dp) Text(sectionAbbreviation(part.type),color = Color.White,
+                                style = MaterialTheme.typography.labelSmall,maxLines = 1,softWrap = false)
+                        }
+                    }
+                }
+                if (playing) Canvas(Modifier.fillMaxSize()) {
+                    val x = (cycleBar/totalBars*size.width).toFloat()
+                    drawLine(Color.Black,Offset(x,0f),Offset(x,size.height),5f)
+                    drawLine(Color.White,Offset(x,0f),Offset(x,size.height),2f)
                 }
             }
-        }
-        Canvas(Modifier.fillMaxSize()) {
-            if (playing) {
-                val x = (cycleTick/cycleTicks*size.width).toFloat()
-                drawLine(Color.Black,Offset(x,0f),Offset(x,size.height),5f)
-                drawLine(Color.White,Offset(x,0f),Offset(x,size.height),2f)
+            if (expanded) {
+                sections.forEachIndexed { index, part ->
+                    Row(Modifier.fillMaxWidth().clickable {
+                        if (selected == index) { expanded = false; selected = null } else selected = index
+                    }.padding(vertical = 2.dp),verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Canvas(Modifier.size(9.dp)) { drawCircle(sectionColor(part.type)) }
+                        Text("${index+1} · ${part.type.name} · ${part.phrases*config.phraseBars} bars",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected == index || (selected == null && current == index))
+                                MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                TextButton(onClick = { expanded = false; selected = null }) { Text("Hide legend") }
             }
         }
     }
-    Choices {
-        sections.forEachIndexed { index, section ->
-            Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Canvas(Modifier.size(8.dp)) { drawCircle(sectionColor(section.type)) }
-                Text("${index+1} ${section.type.name}",style = MaterialTheme.typography.labelSmall)
+}
+
+private fun evolutionChanged(key: EvolutionKey, base: GenerationConfig, live: GenerationConfig): Boolean {
+    if (key in EvolutionValues.numeric) return EvolutionValues.get(base,key) != EvolutionValues.get(live,key)
+    return when(key) {
+        EvolutionKey.MelodyLayer -> (Voice.Melody in base.enabledLayers) != (Voice.Melody in live.enabledLayers)
+        EvolutionKey.BassLayer -> (Voice.Bass in base.enabledLayers) != (Voice.Bass in live.enabledLayers)
+        EvolutionKey.HarmonyLayer -> (Voice.Harmony in base.enabledLayers) != (Voice.Harmony in live.enabledLayers)
+        EvolutionKey.DrumsLayer -> base.drumsEnabled != live.drumsEnabled
+        EvolutionKey.TextureChoice -> base.texture != live.texture
+        EvolutionKey.BassPatternChoice -> base.bassPattern != live.bassPattern
+        EvolutionKey.DrumGrooveChoice -> base.drumGroove != live.drumGroove
+        EvolutionKey.HarmonyChange -> base.progression != live.progression
+        EvolutionKey.MelodySound, EvolutionKey.BassSound, EvolutionKey.HarmonySound -> {
+            val voice = when(key) {
+                EvolutionKey.MelodySound -> Voice.Melody
+                EvolutionKey.BassSound -> Voice.Bass
+                else -> Voice.Harmony
             }
+            val a = base.instrument(voice); val b = live.instrument(voice)
+            a.sample != b.sample || a.timbre != b.timbre || a.wave != b.wave ||
+                a.envelope != b.envelope || a.harmonicContent != b.harmonicContent
+        }
+        else -> false
+    }
+}
+
+@Composable private fun EvolutionIndicator(state: PlayerState, live: GenerationConfig, open: ()->Unit) {
+    val settings = state.config.evolution
+    val base = state.config
+    // Each column represents a capability group. Each pixel summarizes a third
+    // of that group's controls, prioritizing changes, then active permissions.
+    val pixels = EvolutionGroup.entries.map { group ->
+        val keys = EvolutionKey.entries.filter { it.group == group }
+        (0..2).map { row ->
+            val subset = keys.filterIndexed { i,_ -> i%3 == row }
+            when {
+                !settings.enabled -> Color(0xFF25313D)
+                settings.amount <= 0 || group in settings.fixedGroups -> Color(0xFF465363)
+                subset.any { evolutionChanged(it,base,live) } -> Color(0xFF56E5CF)
+                subset.any { settings.rule(it).mode == EvolutionMode.Evolving } -> Color(0xFF628FB8)
+                subset.any { settings.rule(it).mode == EvolutionMode.Fixed } -> Color(0xFF465363)
+                else -> Color(0xFF25313D)
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = open)
+        .semantics { contentDescription = "Evolution status. Open Evolution controls" }
+        .padding(vertical = 6.dp),verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Canvas(Modifier.width(76.dp).height(32.dp)) {
+            val gap = 2.dp.toPx()
+            val w = (size.width-gap*(pixels.size-1))/pixels.size
+            val h = (size.height-gap*2)/3
+            pixels.forEachIndexed { x, column -> column.forEachIndexed { y, color ->
+                drawRect(color,Offset(x*(w+gap),y*(h+gap)),Size(w,h))
+            } }
+        }
+        Column(Modifier.weight(1f)) {
+            Text("Evolution ›",style = MaterialTheme.typography.labelLarge)
+            Text(if (!settings.enabled || settings.amount <= 0) "Off" else state.scene?.name ?: "Ready",
+                style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
