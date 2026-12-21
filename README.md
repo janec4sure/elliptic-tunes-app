@@ -1,7 +1,49 @@
 # Elliptic Tunes
 
-Codename for a cross-platform app built with Kotlin Multiplatform (KMP) and Compose Multiplatform (CMP).
+An offline-first generative instrumental player and live music theory playground for Android and iOS. Built with Kotlin Multiplatform and Compose Multiplatform.
 
-## Project status
+## Features
 
-Initial repository. App features and platform targets are to be defined.
+- Continuous seeded composition with selectable keys, scales, chord progressions, meter, rhythm, melody contours and phrase structure.
+- Independent melody, bass and accompaniment voices with synth and sampled instruments.
+- Live controls, local presets, instrument previews and a melody roll.
+- Android media session and foreground playback service, and iOS background audio and remote controls.
+
+## Build
+
+Install JDK 17 and Android SDK 36. From the repository root:
+
+```sh
+./gradlew :shared:testDebugUnitTest :androidApp:assembleDebug
+```
+
+Install Xcode on macOS to build iOS. Open `iosApp/EllipticTunes.xcodeproj`, select the EllipticTunes scheme and an iOS simulator. The build phase invokes Gradle to build the shared framework. Set your signing team for a physical device.
+
+```sh
+./gradlew :shared:iosSimulatorArm64Test
+xcodebuild -project iosApp/EllipticTunes.xcodeproj -scheme EllipticTunes -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build
+```
+
+## Design
+
+The shared module contains the theory model, deterministic composition engine, PCM renderer, playback controller and Compose UI. Android streams PCM through AudioTrack. The iOS host streams the same PCM through AVAudioEngine.
+
+Musical time uses 960 ticks per quarter note. Musical changes take effect at the next ungenerated phrase. Tempo changes take effect at the next bar, and volume is smoothed immediately. Playback maintains a bounded lookahead. Stop resets the composition position.
+
+The bundled piano, marimba and bowed psaltery recordings come from the CC0 [Versilian Community Sample Library](https://versilian-studios.com/vcsl/). See `SAMPLE_LICENSES.json` for sources, modifications and checksums.
+
+## Verification
+
+CI runs shared tests, builds the Android app and compiles the iOS simulator app. Device testing should additionally cover audio focus, interruptions, headphone removal, lock-screen controls and extended listening.
+
+## Release builds
+
+Android release-mode outputs can be built with
+
+```sh
+./gradlew :androidApp:assembleRelease :androidApp:bundleRelease
+```
+
+These outputs are unsigned until configured with a release keystore. GitHub preview APKs are release-mode builds signed with a debug key for sideloading. They cannot be used for Play Store distribution or upgraded to a differently signed build without uninstalling first.
+
+The iOS release archive is built with Xcode using the generic iOS destination. The published archive is unsigned. Configure an Apple development team and provisioning profile, then archive and export in Xcode for device or App Store distribution.

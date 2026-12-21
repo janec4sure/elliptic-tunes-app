@@ -1,0 +1,294 @@
+package elliptic
+
+import kotlinx.serialization.Serializable
+import kotlin.math.abs
+import kotlin.math.pow
+
+const val QUARTER = 960
+val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")
+
+@Serializable enum class Scale(val intervals: List<Int>) {
+    Major(listOf(0,2,4,5,7,9,11)), NaturalMinor(listOf(0,2,3,5,7,8,10)),
+    HarmonicMinor(listOf(0,2,3,5,7,8,11)), MelodicMinor(listOf(0,2,3,5,7,9,11)),
+    Dorian(listOf(0,2,3,5,7,9,10)), Phrygian(listOf(0,1,3,5,7,8,10)),
+    Lydian(listOf(0,2,4,6,7,9,11)), Mixolydian(listOf(0,2,4,5,7,9,10)),
+    Locrian(listOf(0,1,3,5,6,8,10)), MajorPentatonic(listOf(0,2,4,7,9)),
+    MinorPentatonic(listOf(0,3,5,7,10)), Blues(listOf(0,3,5,6,7,10))
+}
+
+@Serializable enum class Contour { Free, Ascending, Descending, Arch, Valley }
+@Serializable enum class ChordQuality(val offsets: List<Int>) {
+    Diatonic(emptyList()), Major(listOf(0,4,7)), Minor(listOf(0,3,7)),
+    Diminished(listOf(0,3,6)), Augmented(listOf(0,4,8)), Sus2(listOf(0,2,7)),
+    Sus4(listOf(0,5,7)), Dominant7(listOf(0,4,7,10)), Major7(listOf(0,4,7,11)), Minor7(listOf(0,3,7,10))
+}
+@Serializable enum class Texture { Blocks, Arpeggio, Off }
+@Serializable enum class BassPattern { Root, RootFifth, Walking }
+@Serializable enum class ArpPattern { Up, Down, UpDown }
+@Serializable enum class PhraseRelation { Repeat, Vary, Contrast }
+@Serializable enum class Development { Repeat, Transpose, Invert, Fragment }
+@Serializable enum class Wave { Sine, Triangle, Square, Saw }
+@Serializable enum class Voice { Melody, Bass, Harmony }
+@Serializable data class Meter(val numerator: Int = 4, val denominator: Int = 4, val groups: List<Int> = listOf(2,2)) {
+    val ticks: Int get() = numerator * QUARTER * 4 / denominator
+    val unit: Int get() = QUARTER * 4 / denominator
+}
+@Serializable data class Envelope(val attack: Double = 0.08, val decay: Double = 0.2, val sustain: Double = 0.7, val release: Double = 0.25)
+@Serializable data class Instrument(
+    val wave: Wave = Wave.Triangle, val sample: String? = null,
+    val envelope: Envelope = Envelope(), val gain: Double = 0.6, val pan: Double = 0.0,
+    val octave: Int = 0, val cutoff: Double = 16000.0, val resonance: Double = 0.707
+)
+@Serializable data class WeightedDuration(val ticks: Int, val weight: Double = 1.0)
+@Serializable data class GenerationConfig(
+    val tonic: Int = 9, val scale: Scale = Scale.NaturalMinor,
+    val bpm: Int = 80, val meter: Meter = Meter(),
+    val progression: List<Int> = listOf(0,5,2,6),
+    val randomHarmony: Boolean = false, val fixedChord: Boolean = false,
+    val chordSize: Int = 3, val smoothVoicing: Boolean = true,
+    val chordQuality: ChordQuality = ChordQuality.Diatonic, val harmonicTension: Double = 0.3,
+    val chordBars: Int = 1, val texture: Texture = Texture.Arpeggio,
+    val bassPattern: BassPattern = BassPattern.Root, val arpPattern: ArpPattern = ArpPattern.UpDown,
+    val arpUnit: Int = 480, val bassUnit: Int = 1920,
+    val durations: List<WeightedDuration> = listOf(WeightedDuration(480), WeightedDuration(960, 2.0), WeightedDuration(1920)),
+    val restChance: Double = 0.12, val syncopation: Double = 0.2, val swing: Double = 0.0,
+    val gate: Double = 0.9, val contour: Contour = Contour.Arch,
+    val lowOctave: Int = 4, val highOctave: Int = 5, val maxLeap: Int = 7,
+    val stepWeight: Double = 0.75, val chordWeight: Double = 0.7,
+    val variation: Double = 0.25, val chromatic: Boolean = false,
+    val motifBars: Int = 2, val phraseBars: Int = 4, val periodPhrases: Int = 2,
+    val cellBeats: Int = 2, val relation: PhraseRelation = PhraseRelation.Vary,
+    val development: Development = Development.Transpose,
+    val resolution: Double = 0.8, val seed: Int = 42,
+    val melody: Instrument = Instrument(),
+    val bass: Instrument = Instrument(Wave.Sine, envelope = Envelope(0.02,0.15,0.7,0.12)),
+    val harmony: Instrument = Instrument(Wave.Sine, envelope = Envelope(0.15,0.3,0.65,0.35)),
+    val volume: Double = 0.65
+) {
+    fun validated(): GenerationConfig {
+        val m = meter.takeIf { it.numerator in 1..12 && it.denominator in listOf(2,4,8,16) } ?: Meter()
+        val safeMeter = if (m.groups.isNotEmpty() && m.groups.all { it > 0 } && m.groups.sum() == m.numerator) m else m.copy(groups = List(m.numerator) { 1 })
+        fun inst(i: Instrument) = i.copy(gain = i.gain.coerceIn(0.0,1.0), pan = i.pan.coerceIn(-1.0,1.0),
+            octave = i.octave.coerceIn(-2,2), cutoff = i.cutoff.coerceIn(40.0,20000.0), resonance = i.resonance.coerceIn(0.5,8.0),
+            envelope = i.envelope.let { Envelope(it.attack.coerceIn(0.001,5.0), it.decay.coerceIn(0.001,5.0), it.sustain.coerceIn(0.0,1.0), it.release.coerceIn(0.005,5.0)) })
+        val lo = lowOctave.coerceIn(1,6)
+        return copy(tonic = ((tonic % 12)+12)%12, bpm = bpm.coerceIn(40,240), meter = safeMeter,
+            progression = progression.filter { it in scale.intervals.indices }.take(32).ifEmpty { listOf(0) },
+            harmonicTension = harmonicTension.coerceIn(0.0,1.0),
+            chordSize = chordSize.coerceIn(3,4), chordBars = chordBars.coerceIn(1,8),
+            arpUnit = arpUnit.takeIf { it in listOf(240,320,480,640,960,1920) } ?: 480,
+            bassUnit = bassUnit.takeIf { it in listOf(480,960,1920,3840) } ?: 1920,
+            cellBeats = cellBeats.coerceIn(1,4),
+            durations = durations.filter { it.ticks in listOf(240,320,480,640,720,960,1440,1920,2880,3840) && it.weight > 0 }.ifEmpty { listOf(WeightedDuration(960)) },
+            restChance = restChance.coerceIn(0.0,1.0), syncopation = syncopation.coerceIn(0.0,1.0), swing = swing.coerceIn(0.0,0.45),
+            gate = gate.coerceIn(0.1,1.0), lowOctave = lo, highOctave = highOctave.coerceIn(lo,7),
+            maxLeap = maxLeap.coerceIn(1,12), stepWeight = stepWeight.coerceIn(0.0,1.0), chordWeight = chordWeight.coerceIn(0.0,1.0),
+            variation = variation.coerceIn(0.0,1.0), motifBars = motifBars.coerceIn(1,8).coerceAtMost(phraseBars.coerceIn(1,8)),
+            phraseBars = phraseBars.coerceIn(1,8), periodPhrases = periodPhrases.coerceIn(1,4),
+            resolution = resolution.coerceIn(0.0,1.0), volume = volume.coerceIn(0.0,1.0),
+            melody = inst(melody), bass = inst(bass), harmony = inst(harmony))
+    }
+    fun instrument(v: Voice) = when(v) { Voice.Melody -> melody; Voice.Bass -> bass; Voice.Harmony -> harmony }
+    fun pitch(degree: Int, octave: Int): Int {
+        val s = scale.intervals
+        val i = ((degree % s.size) + s.size) % s.size
+        val oct = (degree - i) / s.size
+        return 12 * (octave + 1 + oct) + tonic + s[i]
+    }
+    fun chord(degree: Int, octave: Int): List<Int> {
+        if (chordQuality != ChordQuality.Diatonic) return chordQuality.offsets.map { pitch(degree,octave)+it }
+        if (scale.intervals.size == 7) return (0 until chordSize).map { pitch(degree + it*2, octave) }
+        // Non-heptatonic scales use the nearest available scale tones to thirds.
+        val root = pitch(degree, octave)
+        val candidates = (-7..20).map { pitch(degree + it, octave) }.distinct().sorted()
+        val third = candidates.filter { it > root }.minBy { abs(it-root-4) }
+        val fifth = candidates.filter { it > third }.minBy { abs(it-root-7) }
+        val result = mutableListOf(root, third, fifth)
+        if (chordSize == 4) result += candidates.filter { it > fifth }.minBy { abs(it-root-10) }
+        return result
+    }
+}
+fun midiFrequency(note: Double) = 440.0 * 2.0.pow((note-69.0)/12.0)
+
+data class ScoreEvent(val voice: Voice, val pitch: Int, val start: Long, val duration: Int, val velocity: Double)
+data class MotifNote(val offset: Int, val duration: Int, val degree: Int, val rest: Boolean)
+data class CompositionState(val random: UInt, val bar: Long = 0, val previousPitch: Int? = null,
+    val motif: List<MotifNote> = emptyList(), val previousChord: List<Int> = emptyList(),
+    val currentDegree: Int = 0, val lastPhrase: List<ScoreEvent> = emptyList())
+data class Segment(val events: List<ScoreEvent>, val next: CompositionState, val chords: List<Pair<Long, Int>>)
+private class RandomBits(var state: UInt) {
+    fun next(): Double {
+        state = state * 1664525u + 1013904223u
+        return state.toDouble() / 4294967296.0
+    }
+    fun <T> pick(items: List<T>): T = items[(next()*items.size).toInt().coerceAtMost(items.lastIndex)]
+    fun <T> weighted(items: List<T>, weight: (T)->Double): T {
+        val total = items.sumOf { weight(it).coerceAtLeast(0.0) }
+        if (total <= 0) return pick(items)
+        var x = next()*total
+        for (item in items) { x -= weight(item).coerceAtLeast(0.0); if (x < 0) return item }
+        return items.last()
+    }
+}
+class CompositionEngine {
+    fun initial(seed: Int) = CompositionState(seed.toUInt())
+
+    fun generate(config: GenerationConfig, state: CompositionState): Segment {
+        val c = config.validated()
+        val r = RandomBits(state.random)
+        val barTicks = c.meter.ticks
+        val accents = c.meter.groups.runningFold(0) { a,b -> a+b }.dropLast(1).map { it*c.meter.unit }.toSet()
+        val start = state.bar * barTicks
+        val events = mutableListOf<ScoreEvent>()
+        val chords = mutableListOf<Pair<Long, Int>>()
+        var previous = state.previousPitch
+        var voicing = state.previousChord
+        var degree = state.currentDegree.coerceIn(c.scale.intervals.indices)
+        val motif = if (state.motif.isEmpty() || state.bar % (c.phraseBars*c.periodPhrases) == 0L) {
+            val notes = mutableListOf<MotifNote>()
+            val cellTicks = c.cellBeats * QUARTER
+            var cell = emptyList<MotifNote>()
+            var cellStart = 0
+            for (bar in 0 until c.motifBars) {
+                var local = 0
+                while (local < barTicks) {
+                    val length = minOf(cellTicks, barTicks-local)
+                    if (cell.isEmpty() || r.next() < c.variation) {
+                        val fresh = mutableListOf<MotifNote>()
+                        var t = 0
+                        while (t < length) {
+                            val dur = r.weighted(c.durations) { it.weight }.ticks.coerceAtMost(length-t)
+                            fresh += MotifNote(t,dur,r.pick((-2..4).toList()),r.next() < c.restChance)
+                            t += dur
+                        }
+                        cell = fresh
+                    }
+                    cellStart = bar*barTicks+local
+                    cell.filter { it.offset < length }.forEach {
+                        notes += it.copy(offset = cellStart+it.offset, duration = minOf(it.duration,length-it.offset))
+                    }
+                    local += length
+                }
+            }
+            notes
+        } else state.motif
+        val phraseIndex = (state.bar/c.phraseBars % c.periodPhrases).toInt()
+        val repeatPhrase = phraseIndex%2 == 1 && c.relation == PhraseRelation.Repeat && state.lastPhrase.isNotEmpty()
+        val pitches = (c.lowOctave..c.highOctave).flatMap { oct -> c.scale.intervals.indices.map { c.pitch(it,oct) } }
+            .filter { it in 0..127 }
+        val low = pitches.minOrNull() ?: 0
+        val high = pitches.maxOrNull() ?: 127
+        for (bar in 0 until c.phraseBars) {
+            val globalBar = state.bar+bar
+            val at = start+bar.toLong()*barTicks
+            if (c.fixedChord) degree = c.progression.first()
+            else if (c.randomHarmony) {
+                if (globalBar % c.chordBars == 0L || voicing.isEmpty())
+                    degree = r.weighted(c.scale.intervals.indices.toList()) {
+                        if (it == 0) 1.0+5*(1.0-c.harmonicTension) else 1.0+3*c.harmonicTension
+                    }
+            } else degree = c.progression[(globalBar/c.chordBars % c.progression.size).toInt()]
+            chords += at to degree
+            val rootChord = c.chord(degree,3)
+            val chord = if (c.smoothVoicing && voicing.isNotEmpty()) {
+                (0 until rootChord.size).flatMap { inversion ->
+                    val v = (rootChord.drop(inversion) + rootChord.take(inversion).map { it+12 }).sorted()
+                    (-1..1).map { shift -> v.map { it+shift*12 } }
+                }.minBy { v -> v.mapIndexed { i,p -> abs(p-voicing.getOrElse(i) { p }) }.sum() }
+            } else rootChord
+            voicing = chord
+            val bassRoot = c.pitch(degree,2)
+            var bassAt = 0
+            var bassStep = 0
+            val bassDuration = if (c.bassPattern == BassPattern.Root) barTicks else c.bassUnit
+            while (bassAt < barTicks) {
+                val dur = minOf(bassDuration,barTicks-bassAt)
+                val p = when(c.bassPattern) {
+                    BassPattern.Root -> bassRoot
+                    BassPattern.RootFifth -> bassRoot + if (bassStep%2 == 1) 7 else 0
+                    BassPattern.Walking -> if (bassStep%2 == 0) bassRoot else c.pitch(degree+1,2)
+                }
+                events += ScoreEvent(Voice.Bass,p.coerceIn(0,127),at+bassAt,(dur*0.92).toInt().coerceAtLeast(1),0.7)
+                bassAt += dur; bassStep++
+            }
+            when(c.texture) {
+                Texture.Blocks -> chord.forEach { events += ScoreEvent(Voice.Harmony,it.coerceIn(0,127),at,(barTicks*0.94).toInt(),0.42) }
+                Texture.Arpeggio -> {
+                    val pattern = when(c.arpPattern) {
+                        ArpPattern.Up -> chord
+                        ArpPattern.Down -> chord.reversed()
+                        ArpPattern.UpDown -> chord + chord.drop(1).dropLast(1).reversed()
+                    }
+                    var t = 0
+                    var n = 0
+                    while (t < barTicks) {
+                        val d = minOf(c.arpUnit,barTicks-t)
+                        events += ScoreEvent(Voice.Harmony,pattern[n++ % pattern.size].coerceIn(0,127),at+t,(d*0.85).toInt().coerceAtLeast(1),0.42)
+                        t += d
+                    }
+                }
+                Texture.Off -> Unit
+            }
+            if (repeatPhrase) continue
+            val barOffset = (bar % c.motifBars)*barTicks
+            val barNotes = motif.filter { it.offset in barOffset until barOffset+barTicks }.sortedBy { it.offset }
+            for ((index,note) in barNotes.withIndex()) {
+                if (note.rest) continue
+                val local = note.offset-barOffset
+                val phraseOffset = bar*barTicks+local
+                val target = when(c.contour) {
+                    Contour.Free -> 0.5
+                    Contour.Ascending -> phraseOffset.toDouble()/(barTicks*c.phraseBars)
+                    Contour.Descending -> 1.0-phraseOffset.toDouble()/(barTicks*c.phraseBars)
+                    Contour.Arch -> kotlin.math.sin(kotlin.math.PI*phraseOffset/(barTicks*c.phraseBars))
+                    Contour.Valley -> 1.0-kotlin.math.sin(kotlin.math.PI*phraseOffset/(barTicks*c.phraseBars))
+                }
+                val near = pitches.filter { previous == null || abs(it-previous!!) <= c.maxLeap }.ifEmpty { pitches }
+                val chordClasses = rootChord.map { it%12 }
+                val accent = local in accents
+                val beat = local % c.meter.unit == 0
+                val ending = barTicks*c.phraseBars-phraseOffset <= c.meter.unit*2
+                var motifDegree = note.degree
+                val repeat = globalBar/c.motifBars > 0
+                val phraseIndex = (globalBar/c.phraseBars % c.periodPhrases).toInt()
+                if (repeat && r.next() < c.variation) {
+                    motifDegree = when(c.development) {
+                        Development.Repeat -> motifDegree
+                        Development.Transpose -> motifDegree + if (phraseIndex%2 == 0) 1 else -1
+                        Development.Invert -> -motifDegree
+                        Development.Fragment -> if (index%2 == 0) motifDegree else motifDegree-1
+                    }
+                }
+                if (phraseIndex%2 == 1 && c.relation == PhraseRelation.Contrast) motifDegree += 2
+                val motifClass = c.pitch(motifDegree,4)%12
+                var pitch = r.weighted(near) { p ->
+                    val distance = previous?.let { abs(p-it) } ?: 0
+                    val step = if (distance <= 2) 1.0+5*c.stepWeight else 1.0
+                    val chordBias = if (p%12 in chordClasses) 1.0+5*c.chordWeight*(if (accent) 1.5 else 0.5) else 1.0
+                    val resolve = if (ending && p%12 == c.tonic) 1.0+12*c.resolution else 1.0
+                    val contour = if (c.contour == Contour.Free) 1.0 else 1.0/(1.0+abs(p-(low+target*(high-low)))*0.18)
+                    val motifBias = if (p%12 == motifClass) 40.0 else 1.0
+                    step*chordBias*resolve*contour*motifBias
+                }
+                if (c.chromatic && !accent && r.next() < 0.08 && previous != null) {
+                    val passing = previous!! + if (pitch >= previous!!) 1 else -1
+                    if (passing in low..high && abs(passing-pitch) <= 2) pitch = passing
+                }
+                val nextLocal = barNotes.getOrNull(index+1)?.offset?.minus(barOffset) ?: barTicks
+                var offset = local
+                if (local % QUARTER == QUARTER/2) offset += (c.swing*QUARTER/2).toInt()
+                if (accent && r.next() < c.syncopation*0.3) offset += 240
+                offset = minOf(offset,nextLocal-1).coerceAtLeast(local)
+                val dur = minOf(note.duration,nextLocal-offset,barTicks-offset).coerceAtLeast(1)
+                events += ScoreEvent(Voice.Melody,pitch,at+offset,(dur*c.gate).toInt().coerceAtLeast(1),if (accent) 0.8 else if (beat) 0.72 else 0.65)
+                previous = pitch
+            }
+        }
+        if (repeatPhrase) {
+            state.lastPhrase.forEach { e -> events += e.copy(start = start+e.start) }
+            previous = state.lastPhrase.lastOrNull()?.pitch ?: previous
+        }
+        val phrase = events.filter { it.voice == Voice.Melody }.sortedBy { it.start }.map { it.copy(start = it.start-start) }
+        return Segment(events.sortedBy { it.start }, CompositionState(r.state,state.bar+c.phraseBars,previous,motif,voicing,degree,phrase),chords)
+    }
+}

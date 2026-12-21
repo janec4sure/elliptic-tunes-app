@@ -1,0 +1,65 @@
+[
+  {
+    "file": "piano-C3.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano%2C%20Kawai/Sustains/GPiano_sus_C3_v2_rr1_Player.wav",
+    "license": "CC0-1.0",
+    "sha256": "0723e52f889c32f3ef61f10fecaac6fdebb4a6e25b4e1cf98c3b6c2824868bd4",
+    "modifications": "Converted to mono 22050 Hz PCM16, decimated by 2, truncated to 3 seconds."
+  },
+  {
+    "file": "piano-C4.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano%2C%20Kawai/Sustains/GPiano_sus_C4_v2_rr1_Player.wav",
+    "license": "CC0-1.0",
+    "sha256": "6b1c4b3e48cafd8e91417aa9fefbd717f7578bc84bc8789b095cc1c068c0eb31",
+    "modifications": "Converted to mono 22050 Hz PCM16, decimated by 2, truncated to 3 seconds."
+  },
+  {
+    "file": "piano-C5.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano%2C%20Kawai/Sustains/GPiano_sus_C5_v2_rr1_Player.wav",
+    "license": "CC0-1.0",
+    "sha256": "0bb4f87dab936de5051e694e506ecbfa7a11ffad9b9d0a73ea351e920374172a",
+    "modifications": "Converted to mono 22050 Hz PCM16, decimated by 2, truncated to 3 seconds."
+  },
+  {
+    "file": "marimba-C4.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/master/Idiophones/Struck%20Idiophones/Marimba/Marimba_hit_Outrigger_C4_med_01.wav",
+    "license": "CC0-1.0",
+    "sha256": "8bcea328338acf3be334bdd634a889dc3993f31bfd327fd511436589055cdc8e",
+    "modifications": "Converted to mono 22050 Hz PCM16, decimated by 2, truncated to 3 seconds."
+  },
+  {
+    "file": "marimba-F3.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/master/Idiophones/Struck%20Idiophones/Marimba/Marimba_hit_Outrigger_F3_med_01.wav",
+    "license": "CC0-1.0",
+    "sha256": "7c688c1c4a8381daf25279d39b4bf454b9138bfb4a598525ee13dce10bcbca67",
+    "modifications": "Converted to mono 22050 Hz PCM16, decimated by 2, truncated to 3 seconds."
+  },
+  {
+    "file": "marimba-B4.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/master/Idiophones/Struck%20Idiophones/Marimba/Marimba_hit_Outrigger_B4_med_01.wav",
+    "license": "CC0-1.0",
+    "sha256": "8d1b6164dbe12e24230222e952228683422e5029772ce4221030569b6026f9f8",
+    "modifications": "Converted to mono 22050 Hz PCM16, decimated by 2, truncated to 3 seconds."
+  },
+  {
+    "file": "psaltery-C4.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Psaltery%2C%20Bowed%20and%20Plucked/LongBow/BowedPsaltery_C4_Main_LongBow_rr1.wav",
+    "license": "CC0-1.0",
+    "sha256": "4655dabbcf2073fb2a2170fc4ef299c9bfc414a0c9764f299e93e94f1d168e9c",
+    "modifications": "Converted to mono 22050 Hz PCM16, decimated by 2, truncated to 3 seconds."
+  },
+  {
+    "file": "psaltery-C5.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Psaltery%2C%20Bowed%20and%20Plucked/LongBow/BowedPsaltery_C5_Main_LongBow_rr1.wav",
+    "license": "CC0-1.0",
+    "sha256": "08fa65f745098550c2c7d29480613fabfce970f8b3d1356586a6a4376b2f35ba",
+    "modifications": "Converted to mono 22050 Hz PCM16, decimated by 2, truncated to 3 seconds."
+  },
+  {
+    "file": "psaltery-As3.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Psaltery%2C%20Bowed%20and%20Plucked/LongBow/BowedPsaltery_A%233_Main_LongBow_rr2.wav",
+    "license": "CC0-1.0",
+    "sha256": "e28bd69156b7e6f4984ee83f45724df2dcc2a5cce218be66d4dc6fabab329b0a",
+    "modifications": "Converted to mono 22050 Hz PCM16, decimated by 2, truncated to 3 seconds."
+  }
+]

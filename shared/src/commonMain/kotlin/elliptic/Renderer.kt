@@ -1,0 +1,196 @@
+package elliptic
+
+import elliptic.resources.Res
+import kotlin.math.*
+import org.jetbrains.compose.resources.ExperimentalResourceApi
+
+data class Sample(val root: Int, val rate: Int, val pcm: FloatArray,
+    val loopStart: Int = 0, val loopEnd: Int = 0)
+typealias SampleBank = Map<String, List<Sample>>
+
+@OptIn(ExperimentalResourceApi::class)
+suspend fun loadSamples(): SampleBank {
+    val files = mapOf("piano" to listOf("C3" to 48, "C4" to 60, "C5" to 72),
+        "marimba" to listOf("F3" to 53, "C4" to 60, "B4" to 71),
+        "psaltery" to listOf("As3" to 58, "C4" to 60, "C5" to 72))
+    return files.mapValues { (name, notes) -> notes.map { (label, root) ->
+        val sample = decodeWave(Res.readBytes("files/samples/$name-$label.wav"), root)
+        if (name == "psaltery") sample.copy(loopStart = (sample.rate*0.8).toInt(), loopEnd = (sample.rate*2.2).toInt())
+        else sample
+    } }
+}
+fun decodeWave(bytes: ByteArray, root: Int): Sample {
+    fun u(i: Int) = bytes[i].toInt() and 255
+    fun short(i: Int) = u(i) or (u(i+1) shl 8)
+    fun int(i: Int) = short(i) or (short(i+2) shl 16)
+    fun tag(i: Int) = (0..3).map { u(i+it).toChar() }.joinToString("")
+    require(bytes.size >= 44 && tag(0) == "RIFF" && tag(8) == "WAVE")
+    var pos = 12
+    var rate = 0
+    var channels = 0
+    while (pos+8 <= bytes.size) {
+        val size = int(pos+4)
+        require(size >= 0 && size <= bytes.size-pos-8)
+        when(tag(pos)) {
+            "fmt " -> { require(size >= 16 && short(pos+8) == 1 && short(pos+22) == 16)
+                channels = short(pos+10); rate = int(pos+12) }
+            "data" -> {
+                require(channels > 0 && rate > 0)
+                val pcm = FloatArray(size/(2*channels)) { n ->
+                    val at = pos+8+n*channels*2
+                    var sum = 0.0
+                    for (ch in 0 until channels) sum += short(at+ch*2).toShort().toInt()/32768.0
+                    (sum/channels).toFloat()
+                }
+                return Sample(root,rate,pcm)
+            }
+        }
+        pos += 8 + size + (size and 1)
+    }
+    error("Missing wave data")
+}
+
+data class RenderEvent(val frame: Long, val length: Long, val pitch: Int, val velocity: Double, val instrument: Instrument)
+private class Slot {
+    var active = false
+    var age = 0L
+    var length = 0L
+    var phase = 0.0
+    var step = 0.0
+    var samplePos = 0.0
+    var sampleStep = 0.0
+    var sample: Sample? = null
+    var inst = Instrument()
+    var velocity = 0.0
+    var releaseLevel = 0.0
+    var x1 = 0.0
+    var x2 = 0.0
+    var y1 = 0.0
+    var y2 = 0.0
+    var b0 = 1.0
+    var b1 = 0.0
+    var b2 = 0.0
+    var a1 = 0.0
+    var a2 = 0.0
+    var left = 1.0
+    var right = 1.0
+}
+
+/** Render on a dedicated worker. All sample data is loaded before playback. */
+class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices: Int = 48) {
+    private val slots = Array(voices) { Slot() }
+    private var pending = emptyList<RenderEvent>()
+    private var index = 0
+    var frame = 0L
+        private set
+    var volume = 0.65
+    private var smoothedVolume = 0.65
+    fun enqueue(events: List<RenderEvent>) {
+        pending = pending.drop(index) + events
+        pending = pending.sortedBy { it.frame }
+        index = 0
+    }
+    /** Retimes queued notes from a bar boundary. Already sounding notes retain their release. */
+    fun retimeFrom(boundary: Long, ratio: Double) {
+        pending = pending.drop(index).map { e ->
+            if (e.frame >= boundary) e.copy(frame = boundary+((e.frame-boundary)*ratio).toLong(),
+                length = (e.length*ratio).toLong().coerceAtLeast(1)) else e
+        }.sortedBy { it.frame }
+        index = 0
+    }
+    fun reset() {
+        pending = emptyList(); index = 0; frame = 0
+        slots.forEach { it.active = false }
+    }
+    private fun envelope(s: Slot, age: Long): Double {
+        val e = s.inst.envelope
+        val seconds = age.toDouble()/rate
+        return when {
+            seconds < e.attack -> seconds/e.attack
+            seconds < e.attack+e.decay -> 1.0-(1.0-e.sustain)*(seconds-e.attack)/e.decay
+            else -> e.sustain
+        }.coerceIn(0.0,1.0)
+    }
+    private fun trigger(e: RenderEvent) {
+        val s = slots.firstOrNull { !it.active } ?: slots.maxBy { it.age }
+        val i = e.instrument
+        s.active = true; s.age = 0; s.length = e.length.coerceAtLeast(1)
+        s.phase = 0.0; s.samplePos = 0.0; s.inst = i; s.velocity = e.velocity
+        val pitch = (e.pitch + i.octave*12).toDouble()
+        s.step = (midiFrequency(pitch)/rate).coerceAtMost(0.45)
+        s.sample = i.sample?.let { name -> samples[name]?.minByOrNull { abs(it.root-pitch) } }
+        s.sampleStep = s.sample?.let { it.rate.toDouble()/rate * 2.0.pow((pitch-it.root)/12.0) } ?: 1.0
+        s.x1 = 0.0; s.x2 = 0.0; s.y1 = 0.0; s.y2 = 0.0
+        val omega = 2.0*PI*i.cutoff.coerceAtMost(rate*0.45)/rate
+        val cosine = cos(omega)
+        val alpha = sin(omega)/(2.0*i.resonance)
+        val norm = 1.0/(1.0+alpha)
+        s.b0 = (1.0-cosine)*0.5*norm; s.b1 = (1.0-cosine)*norm; s.b2 = s.b0
+        s.a1 = -2.0*cosine*norm; s.a2 = (1.0-alpha)*norm
+        s.left = sqrt((1.0-i.pan)/2.0); s.right = sqrt((1.0+i.pan)/2.0)
+    }
+    private fun blep(t: Double, dt: Double): Double = when {
+        t < dt -> { val x=t/dt; x+x-x*x-1.0 }
+        t > 1.0-dt -> { val x=(t-1.0)/dt; x*x+x+x+1.0 }
+        else -> 0.0
+    }
+    fun render(out: FloatArray, frames: Int = out.size/2) {
+        require(frames*2 <= out.size)
+        for (n in 0 until frames) {
+            while (index < pending.size && pending[index].frame <= frame) trigger(pending[index++])
+            var l = 0.0; var r = 0.0
+            for (s in slots) {
+                if (!s.active) continue
+                val env = if (s.age < s.length) envelope(s,s.age) else {
+                    val release = (s.inst.envelope.release*rate).toLong().coerceAtLeast(1)
+                    val elapsed = s.age-s.length
+                    if (elapsed >= release) { s.active = false; continue }
+                    envelope(s,s.length)*(1.0-elapsed.toDouble()/release)
+                }
+                val sample = s.sample
+                val signal = if (sample != null) {
+                    val looping = sample.loopEnd > sample.loopStart && sample.loopEnd < sample.pcm.size
+                    val cross = minOf((sample.rate*0.04).toInt().coerceAtLeast(1),
+                        ((sample.loopEnd-sample.loopStart)/2).coerceAtLeast(1))
+                    if (looping && s.samplePos >= sample.loopEnd) {
+                        val span = sample.loopEnd-sample.loopStart-cross
+                        if (span > 0) s.samplePos = sample.loopStart+cross+(s.samplePos-sample.loopEnd)%span
+                    }
+                    val p = s.samplePos.toInt()
+                    if (p+1 >= sample.pcm.size) { s.active = false; continue }
+                    val f = s.samplePos-p
+                    var v = sample.pcm[p]*(1.0-f)+sample.pcm[p+1]*f
+                    if (looping && p >= sample.loopEnd-cross) {
+                        val mix = ((s.samplePos-(sample.loopEnd-cross))/cross).coerceIn(0.0,1.0)
+                        val other = (sample.loopStart+s.samplePos-(sample.loopEnd-cross)).toInt().coerceIn(0,sample.pcm.lastIndex)
+                        v = v*(1.0-mix)+sample.pcm[other]*mix
+                    } else if (!looping) {
+                        v *= ((sample.pcm.size-1-s.samplePos)/(sample.rate*0.015)).coerceIn(0.0,1.0)
+                    }
+                    s.samplePos += s.sampleStep
+                    v
+                } else {
+                    val p = s.phase
+                    val v = when(s.inst.wave) {
+                        Wave.Sine -> sin(2*PI*p)
+                        Wave.Triangle -> 1.0-4.0*abs(p-0.5)
+                        Wave.Saw -> 2*p-1.0-blep(p,s.step)
+                        Wave.Square -> (if (p < 0.5) 1.0 else -1.0) + blep(p,s.step) - blep((p+0.5)%1.0,s.step)
+                    }
+                    s.phase = (p+s.step)%1.0
+                    v
+                }
+                val filtered = s.b0*signal+s.b1*s.x1+s.b2*s.x2-s.a1*s.y1-s.a2*s.y2
+                s.x2 = s.x1; s.x1 = signal; s.y2 = s.y1; s.y1 = filtered
+                val v = filtered*env*s.velocity*s.inst.gain*0.35
+                l += v*s.left; r += v*s.right
+                s.age++
+            }
+            smoothedVolume += (volume-smoothedVolume)*0.002
+            // Soft limiting retains headroom for overlapping voices.
+            out[n*2] = tanh(l*smoothedVolume).toFloat()
+            out[n*2+1] = tanh(r*smoothedVolume).toFloat()
+            frame++
+        }
+    }
+}
