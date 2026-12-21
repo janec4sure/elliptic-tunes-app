@@ -54,6 +54,19 @@ class TracksTest {
         assertTrue(engine.generate(off,engine.initial(off.seed)).events.isEmpty())
     }
 
+    @Test fun renamingTracksDoesNotChangeAudioSettings() {
+        val base = FactoryPresets.all.getValue("Liquid DnB")
+        val tracks = base.resolvedTracks()
+        val original = base.copy(tracks = tracks)
+        val renamed = original.copy(tracks = tracks.map { it.copy(name = it.name + " renamed") })
+        assertEquals(base.audioSettings(),renamed.audioSettings())
+        assertEquals(original.audioSettings(),renamed.audioSettings())
+        val changed = renamed.copy(tracks = renamed.tracks!!.mapIndexed { index, track ->
+            if (index == 0) track.copy(instrument = track.instrument.copy(gain = 0.1)) else track
+        })
+        assertNotEquals(original.audioSettings(),changed.audioSettings())
+    }
+
     @Test fun maximumTrackCountIsBoundedAndGenerates() {
         val base = FactoryPresets.all.getValue("Liquid DnB")
         val tracks = List(MAX_TRACKS+2) { index ->

@@ -214,6 +214,7 @@ class PlaybackController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
     private var audition: Job? = null
+    private var metadataSave: Job? = null
     private val previews = Channel<Instrument>(Channel.CONFLATED)
     private val presetRevision = MutableStateFlow(0L)
     private val evolutionRevision = MutableStateFlow(0L)
@@ -251,7 +252,10 @@ class PlaybackController {
         }
         val c = edited.validated()
         mutable.update { it.copy(config = c) }
-        persist()
+        metadataSave?.cancel()
+        if (old != c && old.audioSettings() == c.audioSettings() && old.volume == c.volume) {
+            metadataSave = scope.launch { delay(350); persist() }
+        } else persist()
     }
     fun preset(name: String) {
         (FactoryPresets.all[name] ?: presetFlow.value[name])?.let {
@@ -380,7 +384,7 @@ class PlaybackController {
                         val current = timeline.firstOrNull()
                         // Apply musical edits on the next render block. Limit rebuilds while dragging
                         // sliders to keep audio rendering responsive. Volume is smoothed separately.
-                        val musicalChange = requested.copy(volume = lastRequested.volume) != lastRequested
+                        val musicalChange = requested.audioSettings() != lastRequested.audioSettings()
                         val presetChanged = presetRevision.value != appliedPresetRevision
                         val arrangementChanged = requested.arrangement != config.arrangement
                         val sectionBoundary = current != null && renderer.frame >= current.start &&

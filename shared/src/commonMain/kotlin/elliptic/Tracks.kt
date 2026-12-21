@@ -163,3 +163,7 @@ internal fun GenerationConfig.withLegacyTrackSwitches(base: GenerationConfig): G
         }
     })
 }
+
+/** Track labels are presentation metadata and must never invalidate scheduled audio. */
+internal fun GenerationConfig.audioSettings(): GenerationConfig =
+    copy(volume = 1.0, tracks = resolvedTracks().map { it.copy(name = "") })

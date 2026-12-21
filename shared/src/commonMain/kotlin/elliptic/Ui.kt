@@ -787,8 +787,8 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
 }
 
 @Composable private fun TrackView(state: PlayerState, config: GenerationConfig) {
-    if (config.tracks != null) {
-        DynamicTrackView(state,config)
+    if (config.tracks != null || state.config.tracks != null) {
+        DynamicTrackView(state,config.copy(tracks = config.tracks ?: state.config.tracks))
         return
     }
     val lanes = listOf("Melody", "Bass", "Harmony", "Drums")
@@ -1384,7 +1384,8 @@ private fun evolutionLabel(key: EvolutionKey) =
 
 @Composable private fun DynamicTrackView(state: PlayerState, config: GenerationConfig) {
     var expanded by remember { mutableStateOf(setOf<TrackRole>()) }
-    val tracks = config.resolvedTracks()
+    val names = state.config.tracks.orEmpty().associate { it.id to it.name }
+    val tracks = config.resolvedTracks().map { it.copy(name = names[it.id] ?: it.name) }
     val span = config.meter.ticks*3.0
     val start = state.playTick-span*0.25
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1399,7 +1400,11 @@ private fun evolutionLabel(key: EvolutionKey) =
                     if (id != null) Text(label,style = MaterialTheme.typography.labelSmall)
                     Canvas(Modifier.fillMaxWidth().height(44.dp).clip(MaterialTheme.shapes.small).background(AppColors.plotBackground)) {
                         val notes = state.liveEvents.filter { e ->
-                            (id?.let { e.trackId == it } ?: group.any { it.id == e.trackId }) &&
+                            (id?.let { target -> e.trackId == target || (e.trackId == null &&
+                                group.any { it.id == target && it.legacy && if (it.role == TrackRole.Drums) e.drum != null
+                                    else e.drum == null && e.voice == it.role.voice() }) }
+                                ?: group.any { it.id == e.trackId || (e.trackId == null && it.legacy &&
+                                    if (it.role == TrackRole.Drums) e.drum != null else e.drum == null && e.voice == it.role.voice()) }) &&
                                 e.start+e.duration > start && e.start < start+span
                         }
                         notes.forEach { e ->
