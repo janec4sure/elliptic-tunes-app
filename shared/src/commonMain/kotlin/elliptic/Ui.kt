@@ -1087,50 +1087,48 @@ private fun evolutionLabel(key: EvolutionKey) =
         } }
         Text("About ${e.phrasesPerChange*c.phraseBars} bars between evolution changes.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        AdvancedControls("evolution permissions") {
-            var group by remember { mutableStateOf(EvolutionGroup.Melody) }
-            FieldLabel("Capability group")
-            Choices { EvolutionGroup.entries.forEach { g -> Choice(g.name,group == g) { group = g } } }
-            Toggle("Evolve ${group.name}",group !in e.fixedGroups) {
-                update(e.copy(fixedGroups = if (it) e.fixedGroups-group else e.fixedGroups+group))
-            }
-            if (group !in e.fixedGroups) SubControls {
-                EvolutionKey.entries.filter { it.group == group }.forEach { key ->
-                    val rule = e.rule(key)
-                    fun setRule(next: EvolutionRule) = update(e.copy(rules = e.rules + (key to next)))
-                    FieldLabel(evolutionLabel(key))
-                    val modes = if (key in EvolutionValues.numeric && key !in EvolutionValues.switchable ||
-                        key in setOf(EvolutionKey.MelodySound,EvolutionKey.BassSound,EvolutionKey.HarmonySound,
-                            EvolutionKey.BassPatternChoice,EvolutionKey.HarmonyChange)) listOf(EvolutionMode.Evolving,EvolutionMode.Fixed)
-                        else EvolutionMode.entries
-                    Choices { modes.forEach { mode ->
-                        Choice(mode.name,rule.mode == mode) { setRule(rule.copy(mode = mode)) }
-                    } }
-                    if (rule.mode == EvolutionMode.Evolving) SubControls {
-                        Toggle("Allow activation from zero or off",rule.allowInactive) {
-                            setRule(rule.copy(allowInactive = it))
+        var group by remember { mutableStateOf(EvolutionGroup.Melody) }
+        FieldLabel("Capability group")
+        Choices { EvolutionGroup.entries.forEach { g -> Choice(g.name,group == g) { group = g } } }
+        Toggle("Evolve ${group.name}",group !in e.fixedGroups) {
+            update(e.copy(fixedGroups = if (it) e.fixedGroups-group else e.fixedGroups+group))
+        }
+        if (group !in e.fixedGroups) SubControls {
+            EvolutionKey.entries.filter { it.group == group }.forEach { key ->
+                val rule = e.rule(key)
+                fun setRule(next: EvolutionRule) = update(e.copy(rules = e.rules + (key to next)))
+                FieldLabel(evolutionLabel(key))
+                val modes = if (key in EvolutionValues.numeric && key !in EvolutionValues.switchable ||
+                    key in setOf(EvolutionKey.MelodySound,EvolutionKey.BassSound,EvolutionKey.HarmonySound,
+                        EvolutionKey.BassPatternChoice,EvolutionKey.HarmonyChange)) listOf(EvolutionMode.Evolving,EvolutionMode.Fixed)
+                    else EvolutionMode.entries
+                Choices { modes.forEach { mode ->
+                    Choice(mode.name,rule.mode == mode) { setRule(rule.copy(mode = mode)) }
+                } }
+                if (rule.mode == EvolutionMode.Evolving) SubControls {
+                    Toggle("Allow activation from zero or off",rule.allowInactive) {
+                        setRule(rule.copy(allowInactive = it))
+                    }
+                    if (key in EvolutionValues.numeric) {
+                        val custom = rule.low != null || rule.high != null
+                        Toggle("Custom range",custom) {
+                            setRule(if (it) rule.copy(low = key.minimum,high = key.maximum)
+                                else rule.copy(low = null,high = null))
                         }
-                        if (key in EvolutionValues.numeric) {
-                            val custom = rule.low != null || rule.high != null
-                            Toggle("Custom range",custom) {
-                                setRule(if (it) rule.copy(low = key.minimum,high = key.maximum)
-                                    else rule.copy(low = null,high = null))
+                        if (custom) SubControls {
+                            val range = key.minimum.toFloat()..key.maximum.toFloat()
+                            SliderSetting("Minimum",rule.low ?: key.minimum,range) {
+                                setRule(rule.copy(low = it,high = maxOf(it,rule.high ?: key.maximum)))
                             }
-                            if (custom) SubControls {
-                                val range = key.minimum.toFloat()..key.maximum.toFloat()
-                                SliderSetting("Minimum",rule.low ?: key.minimum,range) {
-                                    setRule(rule.copy(low = it,high = maxOf(it,rule.high ?: key.maximum)))
-                                }
-                                SliderSetting("Maximum",rule.high ?: key.maximum,range) {
-                                    setRule(rule.copy(high = it,low = minOf(it,rule.low ?: key.minimum)))
-                                }
+                            SliderSetting("Maximum",rule.high ?: key.maximum,range) {
+                                setRule(rule.copy(high = it,low = minOf(it,rule.low ?: key.minimum)))
                             }
                         }
                     }
                 }
-                if (group == EvolutionGroup.Instruments) AdvancedControls("instrument variation sets") {
-                    InstrumentSetsEditor(c,::update)
-                }
+            }
+            if (group == EvolutionGroup.Instruments) AdvancedControls("instrument variation sets") {
+                InstrumentSetsEditor(c,::update)
             }
         }
     }
