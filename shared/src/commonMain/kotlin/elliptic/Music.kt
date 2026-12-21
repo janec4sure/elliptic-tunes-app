@@ -23,8 +23,8 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
     Diminished(listOf(0,3,6)), Augmented(listOf(0,4,8)), Sus2(listOf(0,2,7)),
     Sus4(listOf(0,5,7)), Dominant7(listOf(0,4,7,10)), Major7(listOf(0,4,7,11)), Minor7(listOf(0,3,7,10))
 }
-@Serializable enum class Texture { Blocks, Arpeggio, Off, Stabs }
-@Serializable enum class BassPattern { Root, RootFifth, Walking, House }
+@Serializable enum class Texture { Blocks, Arpeggio, Off, Stabs, Metered }
+@Serializable enum class BassPattern { Root, RootFifth, Walking, House, Metered }
 @Serializable enum class DrumGroove { Off, DeepHouse }
 enum class Drum { Kick, Clap, Hat, ClosedHat }
 @Serializable enum class ArpPattern { Up, Down, UpDown }
@@ -55,6 +55,11 @@ enum class Drum { Kick, Clap, Hat, ClosedHat }
     val drumGroove: DrumGroove = DrumGroove.Off, val drumLevel: Double = 0.75,
     val arpUnit: Int = 480, val bassUnit: Int = 1920,
     val durations: List<WeightedDuration> = listOf(WeightedDuration(480), WeightedDuration(960, 2.0), WeightedDuration(1920)),
+    val restDurations: List<WeightedDuration> = listOf(WeightedDuration(480), WeightedDuration(960), WeightedDuration(1920)),
+    val density: Double = 0.5, val metricAccent: Double = 0.6,
+    val crossBarTies: Boolean = false, val tieChance: Double = 0.25,
+    val bassRhythm: LayerRhythm = LayerRhythm(),
+    val harmonyRhythm: LayerRhythm = LayerRhythm(restChance = 0.4),
     val restChance: Double = 0.12, val syncopation: Double = 0.2, val swing: Double = 0.0,
     val gate: Double = 0.9, val contour: Contour = Contour.Arch,
     val lowOctave: Int = 4, val highOctave: Int = 5, val maxLeap: Int = 7,
@@ -83,7 +88,9 @@ enum class Drum { Kick, Clap, Hat, ClosedHat }
             arpUnit = arpUnit.takeIf { it in listOf(240,320,480,640,960,1920) } ?: 480,
             bassUnit = bassUnit.takeIf { it in listOf(480,960,1920,3840) } ?: 1920,
             cellBeats = cellBeats.coerceIn(1,4),
-            durations = durations.filter { it.ticks in listOf(240,320,480,640,720,960,1440,1920,2880,3840) && it.weight > 0 }.ifEmpty { listOf(WeightedDuration(960)) },
+            durations = cleanDurations(durations), restDurations = cleanDurations(restDurations),
+            density = density.coerceIn(0.0,1.0), metricAccent = metricAccent.coerceIn(0.0,1.0), tieChance = tieChance.coerceIn(0.0,1.0),
+            bassRhythm = bassRhythm.validated(), harmonyRhythm = harmonyRhythm.validated(),
             restChance = restChance.coerceIn(0.0,1.0), syncopation = syncopation.coerceIn(0.0,1.0), swing = swing.coerceIn(0.0,0.45),
             gate = gate.coerceIn(0.1,1.0), lowOctave = lo, highOctave = highOctave.coerceIn(lo,7),
             maxLeap = maxLeap.coerceIn(1,12), stepWeight = stepWeight.coerceIn(0.0,1.0), chordWeight = chordWeight.coerceIn(0.0,1.0),
@@ -148,31 +155,23 @@ class CompositionEngine {
         var previous = state.previousPitch
         var voicing = state.previousChord
         var degree = state.currentDegree.coerceIn(c.scale.intervals.indices)
+        val planner = RhythmPlanner()
+        val melodyRhythm = LayerRhythm(c.durations,c.restDurations,c.restChance,c.density,c.metricAccent,c.syncopation)
         val motif = if (state.motif.isEmpty() || state.bar % (c.phraseBars*c.periodPhrases) == 0L) {
             val notes = mutableListOf<MotifNote>()
-            val cellTicks = c.cellBeats * QUARTER
-            var cell = emptyList<MotifNote>()
-            var cellStart = 0
+            var previousBar = emptyList<MotifNote>()
             for (bar in 0 until c.motifBars) {
-                var local = 0
-                while (local < barTicks) {
-                    val length = minOf(cellTicks, barTicks-local)
-                    if (cell.isEmpty() || r.next() < c.variation) {
-                        val fresh = mutableListOf<MotifNote>()
-                        var t = 0
-                        while (t < length) {
-                            val dur = r.weighted(c.durations) { it.weight }.ticks.coerceAtMost(length-t)
-                            fresh += MotifNote(t,dur,r.pick((-2..4).toList()),r.next() < c.restChance)
-                            t += dur
-                        }
-                        cell = fresh
+                val barNotes = if (previousBar.isNotEmpty() && r.next() >= c.variation) previousBar else {
+                    val cellDegrees = mutableMapOf<Int,Int>()
+                    planner.plan(c.meter,melodyRhythm,r::next).map { step ->
+                        val cellPosition = step.offset % (c.cellBeats*QUARTER)
+                        val pitchDegree = if (r.next() < c.variation) r.pick((-2..4).toList())
+                            else cellDegrees.getOrPut(cellPosition) { r.pick((-2..4).toList()) }
+                        MotifNote(step.offset,step.duration,pitchDegree,step.rest)
                     }
-                    cellStart = bar*barTicks+local
-                    cell.filter { it.offset < length }.forEach {
-                        notes += it.copy(offset = cellStart+it.offset, duration = minOf(it.duration,length-it.offset))
-                    }
-                    local += length
                 }
+                notes += barNotes.map { it.copy(offset = it.offset+bar*barTicks) }
+                previousBar = barNotes
             }
             notes
         } else state.motif
@@ -182,6 +181,8 @@ class CompositionEngine {
             .filter { it in 0..127 }
         val low = pitches.minOrNull() ?: 0
         val high = pitches.maxOrNull() ?: 127
+        var lastMelodyIndex = -1
+        var lastMelodyEnd = -1L
         for (bar in 0 until c.phraseBars) {
             val globalBar = state.bar+bar
             val at = start+bar.toLong()*barTicks
@@ -215,14 +216,21 @@ class CompositionEngine {
                     beatAt += QUARTER
                 }
             }
+            if (c.bassPattern == BassPattern.Metered) {
+                planner.plan(c.meter,c.bassRhythm,r::next).filterNot { it.rest }.forEach {
+                    events += ScoreEvent(Voice.Bass,bassRoot.coerceIn(0,127),at+it.offset,
+                        (it.duration*0.92).toInt().coerceAtLeast(1),0.7*it.strength)
+                }
+            }
             while (bassAt < barTicks) {
-                if (c.bassPattern == BassPattern.House) break
+                if (c.bassPattern == BassPattern.House || c.bassPattern == BassPattern.Metered) break
                 val dur = minOf(bassDuration,barTicks-bassAt)
                 val p = when(c.bassPattern) {
                     BassPattern.Root -> bassRoot
                     BassPattern.RootFifth -> bassRoot + if (bassStep%2 == 1) 7 else 0
                     BassPattern.Walking -> if (bassStep%2 == 0) bassRoot else c.pitch(degree+1,2)
                     BassPattern.House -> bassRoot
+                    BassPattern.Metered -> bassRoot
                 }
                 events += ScoreEvent(Voice.Bass,p.coerceIn(0,127),at+bassAt,(dur*0.92).toInt().coerceAtLeast(1),0.7)
                 bassAt += dur; bassStep++
@@ -249,6 +257,12 @@ class CompositionEngine {
                     for (offset in offsets.filter { it < barTicks }) {
                         chord.forEach { events += ScoreEvent(Voice.Harmony,it.coerceIn(0,127),at+offset,
                             minOf(QUARTER*3/16,barTicks-offset),0.55) }
+                    }
+                }
+                Texture.Metered -> {
+                    planner.plan(c.meter,c.harmonyRhythm,r::next).filterNot { it.rest }.forEach { step ->
+                        chord.forEach { p -> events += ScoreEvent(Voice.Harmony,p.coerceIn(0,127),at+step.offset,
+                            (step.duration*0.85).toInt().coerceAtLeast(1),0.42*step.strength) }
                     }
                 }
             }
@@ -313,13 +327,30 @@ class CompositionEngine {
                     val passing = previous!! + if (pitch >= previous!!) 1 else -1
                     if (passing in low..high && abs(passing-pitch) <= 2) pitch = passing
                 }
-                val nextLocal = barNotes.getOrNull(index+1)?.offset?.minus(barOffset) ?: barTicks
-                var offset = local
-                if (local % QUARTER == QUARTER/2) offset += (c.swing*QUARTER/2).toInt()
-                if (accent && r.next() < c.syncopation*0.3) offset += 240
-                offset = minOf(offset,nextLocal-1).coerceAtLeast(local)
-                val dur = minOf(note.duration,nextLocal-offset,barTicks-offset).coerceAtLeast(1)
-                events += ScoreEvent(Voice.Melody,pitch,at+offset,(dur*c.gate).toInt().coerceAtLeast(1),if (accent) 0.8 else if (beat) 0.72 else 0.65)
+                fun swung(t: Int): Int {
+                    val beatStart = t/QUARTER*QUARTER
+                    if (beatStart+QUARTER > barTicks) return t
+                    val phase = t%QUARTER
+                    val shift = c.swing*QUARTER/2
+                    val warped = if (phase <= QUARTER/2) phase*(1+c.swing)
+                        else phase+shift*(QUARTER-phase)/(QUARTER/2)
+                    return beatStart+warped.toInt()
+                }
+                val offset = swung(local)
+                val dur = (swung(local+note.duration)-offset).coerceAtLeast(1)
+                if (c.crossBarTies && offset == 0 && lastMelodyIndex >= 0 && lastMelodyEnd == at && r.next() < c.tieChance) {
+                    val prior = events[lastMelodyIndex]
+                    val end = at+offset+(dur*c.gate).toLong().coerceAtLeast(1)
+                    events[lastMelodyIndex] = prior.copy(duration = (end-prior.start).toInt())
+                    lastMelodyEnd = at+local+note.duration
+                    previous = prior.pitch
+                    continue
+                }
+                val strength = if (local == 0) 1.0 else if (accent) 0.85 else if (beat) 0.65 else 0.4
+                events += ScoreEvent(Voice.Melody,pitch,at+offset,(dur*c.gate).toInt().coerceAtLeast(1),
+                    0.8*(1-c.metricAccent*(1-strength)))
+                lastMelodyIndex = events.lastIndex
+                lastMelodyEnd = at+local+note.duration
                 previous = pitch
             }
         }

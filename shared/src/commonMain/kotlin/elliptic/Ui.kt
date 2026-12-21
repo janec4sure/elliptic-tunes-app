@@ -68,6 +68,29 @@ private fun number(v: Double): String {
 }
 @Composable private fun Heading(text: String) { Text(text, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary) }
 
+@Composable private fun DurationChoices(label: String, values: List<WeightedDuration>, change: (List<WeightedDuration>)->Unit) {
+    FieldLabel(label)
+    val lengths = listOf("Whole" to 3840,"Dotted half" to 2880,"Half" to 1920,"Dotted quarter" to 1440,
+        "Quarter" to 960,"Dotted eighth" to 720,"Quarter triplet" to 640,"Eighth" to 480,
+        "Eighth triplet" to 320,"16th" to 240)
+    Choices {
+        lengths.forEach { (name,ticks) ->
+            Choice(name,values.any { it.ticks == ticks }) {
+                val next = if (values.any { it.ticks == ticks }) values.filter { it.ticks != ticks } else values + WeightedDuration(ticks)
+                if (next.isNotEmpty()) change(next)
+            }
+        }
+    }
+}
+@Composable private fun LayerRhythmEditor(r: LayerRhythm, change: (LayerRhythm)->Unit) {
+    DurationChoices("Note lengths",r.durations) { change(r.copy(durations = it)) }
+    DurationChoices("Rest lengths",r.restDurations) { change(r.copy(restDurations = it)) }
+    SliderSetting("Rest probability",r.restChance,0f..1f) { change(r.copy(restChance = it)) }
+    SliderSetting("Density",r.density,0f..1f) { change(r.copy(density = it)) }
+    SliderSetting("Metric accent",r.accent,0f..1f) { change(r.copy(accent = it)) }
+    SliderSetting("Syncopation",r.syncopation,0f..1f) { change(r.copy(syncopation = it)) }
+}
+
 private data class EditorSection(val title: String, val description: String, val symbol: String)
 private val editors = listOf(
     EditorSection("Harmony", "Key, scale, chords and progressions", "♬"),
@@ -253,6 +276,14 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
                     }
                     FieldLabel("Accompaniment")
                     Choices { Texture.entries.forEach { Choice(it.name,c.texture == it) { controller.configure(c.copy(texture = it)) } } }
+                    if (c.texture == Texture.Metered) {
+                        Heading("Accompaniment rhythm")
+                        LayerRhythmEditor(c.harmonyRhythm) { controller.configure(c.copy(harmonyRhythm = it)) }
+                    }
+                    if (c.bassPattern == BassPattern.Metered) {
+                        Heading("Bass rhythm")
+                        LayerRhythmEditor(c.bassRhythm) { controller.configure(c.copy(bassRhythm = it)) }
+                    }
                     if (c.randomHarmony && !c.fixedChord) {
                         SliderSetting("Harmonic tension",c.harmonicTension,0f..1f) { controller.configure(c.copy(harmonicTension = it)) }
                         Text("Higher values favor non-tonic chords in generated progressions.",
@@ -307,15 +338,10 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
                             }
                         }
                     }
-                    FieldLabel("Note lengths · select one or more")
-                    val lengths = listOf("Whole" to 3840,"Half" to 1920,"Quarter" to 960,"Eighth" to 480,"16th" to 240,
-                        "Dotted quarter" to 1440,"Dotted eighth" to 720,"Quarter triplet" to 640,"Eighth triplet" to 320)
-                    Choices { lengths.forEach { (label,t) ->
-                        Choice(label,c.durations.any { it.ticks == t }) {
-                            val next = if (c.durations.any { it.ticks == t }) c.durations.filter { it.ticks != t } else c.durations + WeightedDuration(t)
-                            if (next.isNotEmpty()) controller.configure(c.copy(durations = next))
-                        }
-                    } }
+                    DurationChoices("Melody note lengths",c.durations) { controller.configure(c.copy(durations = it)) }
+                    DurationChoices("Melody rest lengths",c.restDurations) { controller.configure(c.copy(restDurations = it)) }
+                    Text("Shorter values may be used to close a bar when selected lengths cannot fit exactly.",
+                        style = MaterialTheme.typography.bodySmall)
                     AdvancedControls("rhythm shaping") {
                         if (c.durations.size > 1) c.durations.forEachIndexed { index, d ->
                             SliderSetting("Length ${d.ticks} ticks weight",d.weight,0.1f..5f) { weight ->
@@ -323,6 +349,10 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
                             }
                     }
                     SliderSetting("Rest probability",c.restChance,0f..1f) { controller.configure(c.copy(restChance = it)) }
+                    SliderSetting("Density",c.density,0f..1f) { controller.configure(c.copy(density = it)) }
+                    SliderSetting("Metric accent",c.metricAccent,0f..1f) { controller.configure(c.copy(metricAccent = it)) }
+                    Toggle("Tie melody across bars within phrases",c.crossBarTies) { controller.configure(c.copy(crossBarTies = it)) }
+                    if (c.crossBarTies) SliderSetting("Tie probability",c.tieChance,0f..1f) { controller.configure(c.copy(tieChance = it)) }
                     SliderSetting("Syncopation",c.syncopation,0f..1f) { controller.configure(c.copy(syncopation = it)) }
                     SliderSetting("Swing",c.swing,0f..0.45f) { controller.configure(c.copy(swing = it)) }
                     SliderSetting("Articulation",c.gate,0.1f..1f) { controller.configure(c.copy(gate = it)) }

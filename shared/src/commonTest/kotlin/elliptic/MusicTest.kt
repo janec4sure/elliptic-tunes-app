@@ -3,6 +3,33 @@ package elliptic
 import kotlin.test.*
 
 class MusicTest {
+    @Test fun rhythmPlansFillBarsWithoutClippingSelectedValues() {
+        val planner = RhythmPlanner()
+        for (meter in listOf(Meter(),Meter(3,4,listOf(3)),Meter(7,8,listOf(2,2,3)),Meter(5,8,listOf(3,2)))) {
+            val rhythm = LayerRhythm(durations = listOf(WeightedDuration(480),WeightedDuration(960),WeightedDuration(1920)),
+                restDurations = listOf(WeightedDuration(480)),restChance = 0.4)
+            val steps = planner.plan(meter,rhythm) { 0.37 }
+            assertEquals(meter.ticks,steps.sumOf { it.duration })
+            assertTrue(steps.all { it.duration in listOf(480,960,1920) })
+            assertTrue(steps.all { !it.rest || it.duration == 480 })
+            assertEquals(steps.map { it.offset },steps.runningFold(0) { at,step -> at+step.duration }.dropLast(1))
+        }
+        val restricted = LayerRhythm(durations = listOf(WeightedDuration(1920)),restChance = 0.0)
+        val steps = planner.plan(Meter(3,4,listOf(3)),restricted) { 0.5 }
+        assertEquals(2880,steps.sumOf { it.duration })
+        assertTrue(steps.all { it.duration > 0 })
+    }
+    @Test fun independentMeteredLayersAndTies() {
+        val c = GenerationConfig(texture = Texture.Metered,bassPattern = BassPattern.Metered,
+            bassRhythm = LayerRhythm(durations = listOf(WeightedDuration(1920)),restChance = 0.0),
+            harmonyRhythm = LayerRhythm(restChance = 1.0), durations = listOf(WeightedDuration(1920)),
+            restChance = 0.0,crossBarTies = true,tieChance = 1.0)
+        val engine = CompositionEngine()
+        val segment = engine.generate(c,engine.initial(42))
+        assertTrue(segment.events.none { it.voice == Voice.Harmony })
+        assertEquals(c.phraseBars*2,segment.events.count { it.voice == Voice.Bass })
+        assertTrue(segment.events.any { it.voice == Voice.Melody && it.duration > 2*QUARTER })
+    }
     @Test fun deepHouseGrooveAndRendering() {
         val c = FactoryPresets.all.getValue("Deep House")
         val engine = CompositionEngine()
