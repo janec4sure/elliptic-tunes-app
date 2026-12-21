@@ -20,6 +20,8 @@ actual fun playbackStatusChanged(status: PlayStatus) {
 }
 actual class PlatformOutput actual constructor(private val rate: Int) {
     private val track: AudioTrack
+    private var lastHead = 0L
+    private var headEpoch = 0L
     init {
         val min = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_FLOAT)
         require(min > 0) { "Unsupported audio format" }
@@ -30,6 +32,12 @@ actual class PlatformOutput actual constructor(private val rate: Int) {
                 .setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
             .setBufferSizeInBytes(maxOf(min, 8192)).setTransferMode(AudioTrack.MODE_STREAM).build()
         check(track.state == AudioTrack.STATE_INITIALIZED)
+    }
+    actual fun playedFrames(): Long {
+        val head = track.playbackHeadPosition.toLong() and 0xffffffffL
+        if (head < lastHead && lastHead-head > 0x80000000L) headEpoch += 0x100000000L
+        lastHead = head
+        return headEpoch+head
     }
     actual fun start() { track.play() }
     actual suspend fun write(buffer: FloatArray) {

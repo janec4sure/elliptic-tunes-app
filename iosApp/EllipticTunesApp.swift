@@ -93,6 +93,12 @@ final class EngineDriver: NSObject, NativeAudioDriver {
         }
         return true
     }
+    func playedFrames() -> Int64 {
+        guard let renderTime = player.lastRenderTime,
+              let time = player.playerTime(forNodeTime: renderTime),
+              time.isSampleTimeValid else { return 0 }
+        return max(0, time.sampleTime)
+    }
     func pause() { player.pause() }
     func close() {
         lock.lock(); closed = true; lock.unlock()

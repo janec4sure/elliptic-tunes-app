@@ -10,6 +10,7 @@ import kotlinx.serialization.json.Json
 expect class PlatformOutput(rate: Int) {
     fun start()
     suspend fun write(buffer: FloatArray)
+    fun playedFrames(): Long
     fun pause()
     fun close()
 }
@@ -18,6 +19,12 @@ expect class SettingsStore() {
     fun write(value: String)
 }
 expect fun playbackStatusChanged(status: PlayStatus)
+
+/** Converts between the device frame clock and the score coordinates of one segment. */
+internal data class ScoreClock(val startFrame: Long, val startTick: Long, val barFrames: Double, val barTicks: Int) {
+    fun tickAt(frame: Double): Double = startTick + (frame-startFrame)*barTicks/barFrames
+    fun frameAt(tick: Long): Double = startFrame + (tick-startTick)*barFrames/barTicks
+}
 
 enum class PlayStatus { Stopped, Playing, Paused, Loading, Error }
 data class PlayerState(val status: PlayStatus = PlayStatus.Stopped, val config: GenerationConfig = GenerationConfig(),
@@ -220,6 +227,7 @@ class PlaybackController {
                     var nextFrame = 0L
                     var lastRebuild = -rate.toLong()
                     val timeline = mutableListOf<Timeline>()
+                    val visualTimeline = mutableListOf<Timeline>()
                     val buffer = FloatArray(1024)
                     var lastVisualFrame = -rate.toLong()
                     while (isActive) {
@@ -247,6 +255,7 @@ class PlaybackController {
                             config = requested
                             renderer.replaceSchedule(rate/50)
                             timeline.clear()
+                            // Previously queued audio can still be audible after a schedule replacement.
                             nextFrame = renderer.frame
                             lastRebuild = renderer.frame
                         } else if (!musicalChange) {
@@ -274,7 +283,10 @@ class PlaybackController {
                                         envelope = InstrumentCatalog.find("shakuhachi")!!.envelope, gain = config.melody.gain*0.7)
                                     else config.instrument(e.voice), e.drum, e.voice)
                             })
-                            timeline += Timeline(nextFrame,end,initial.bar,barFrames,config,segment,initial)
+                            val entry = Timeline(nextFrame,end,initial.bar,barFrames,config,segment,initial)
+                            timeline += entry
+                            visualTimeline.removeAll { it.start >= entry.start }
+                            visualTimeline += entry
                             nextFrame = end
                             composition = segment.next
                         }
@@ -283,18 +295,45 @@ class PlaybackController {
                             .coerceIn(0, (playing.config.phraseBars-1).toLong())
                         val bar = playing.bar+localBar
                         val degree = playing.segment.chords[localBar.toInt()].second
-                        if (visualEnabled.value && renderer.frame-lastVisualFrame >= rate/30) {
-                            val tick = playing.bar*playing.config.meter.ticks +
-                                (renderer.frame-playing.start)/playing.barFrames*playing.config.meter.ticks
-                            val events = timeline.flatMap { t -> t.segment.events.filter { e ->
-                                if (e.drum != null) t.config.drumsEnabled else e.voice in t.config.enabledLayers
-                            } }
-                            mutable.update { it.copy(playTick = tick, liveEvents = events) }
-                            lastVisualFrame = renderer.frame
+                        if (visualEnabled.value) {
+                            // The device plays queued PCM behind the render cursor. Use its clock for
+                            // both the note window and the playhead, including across schedule changes.
+                            val audibleFrame = sink.playedFrames().coerceIn(0L, renderer.frame)
+                            while (visualTimeline.size > 1 && visualTimeline[1].start <= audibleFrame) {
+                                visualTimeline.removeAt(0)
+                            }
+                            val visible = visualTimeline.lastOrNull { it.start <= audibleFrame }
+                            if (visible != null && (audibleFrame-lastVisualFrame >= rate/30 || lastVisualFrame < 0)) {
+                                val clock = ScoreClock(visible.start, visible.bar*visible.config.meter.ticks,
+                                    visible.barFrames, visible.config.meter.ticks)
+                                val tick = clock.tickAt(audibleFrame.toDouble())
+                                val events = visualTimeline.flatMapIndexed { index, t ->
+                                    val cutoff = visualTimeline.getOrNull(index+1)?.start ?: t.end
+                                    val sourceClock = ScoreClock(t.start, t.bar*t.config.meter.ticks,
+                                        t.barFrames, t.config.meter.ticks)
+                                    t.segment.events.filter { e ->
+                                        (if (e.drum != null) t.config.drumsEnabled else e.voice in t.config.enabledLayers) &&
+                                            sourceClock.frameAt(e.start) < cutoff
+                                    }.map { e ->
+                                        val eventFrame = sourceClock.frameAt(e.start)
+                                        val endFrame = minOf(cutoff.toDouble(), sourceClock.frameAt(e.start+e.duration))
+                                        e.copy(start = clock.tickAt(eventFrame).toLong(),
+                                            duration = (clock.tickAt(endFrame)-clock.tickAt(eventFrame)).toInt().coerceAtLeast(1))
+                                    }
+                                }
+                                mutable.update { it.copy(playTick = tick, liveEvents = events, activeConfig = visible.config) }
+                                lastVisualFrame = audibleFrame
+                            }
+                        } else {
+                            val audibleFrame = sink.playedFrames().coerceIn(0L, renderer.frame)
+                            while (visualTimeline.size > 1 && visualTimeline[1].start <= audibleFrame) {
+                                visualTimeline.removeAt(0)
+                            }
+                            lastVisualFrame = -rate.toLong()
                         }
                         if (mutable.value.bar != bar || mutable.value.degree != degree || mutable.value.activeConfig != playing.config ||
                             mutable.value.preview !== playing.segment.events) {
-                            mutable.update { it.copy(bar = bar, degree = degree, activeConfig = playing.config,
+                            mutable.update { it.copy(bar = bar, degree = degree, activeConfig = if (visualEnabled.value) it.activeConfig else playing.config,
                                 chords = playing.segment.chords.map { mark -> mark.second }, preview = playing.segment.events) }
                         }
                         renderer.render(buffer)
