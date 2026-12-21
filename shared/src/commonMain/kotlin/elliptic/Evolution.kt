@@ -28,7 +28,7 @@ import kotlin.math.abs
     MelodyFeedback(EvolutionGroup.Effects,0.0,0.85), BassFeedback(EvolutionGroup.Effects,0.0,0.85),
     HarmonyFeedback(EvolutionGroup.Effects,0.0,0.85), DrumFeedback(EvolutionGroup.Effects,0.0,0.85),
     MelodyRoom(EvolutionGroup.Effects), BassRoom(EvolutionGroup.Effects), HarmonyRoom(EvolutionGroup.Effects),
-    DrumRoom(EvolutionGroup.Effects), Warmth(EvolutionGroup.Effects), Noise(EvolutionGroup.Effects), Flutter(EvolutionGroup.Effects),
+    DrumRoom(EvolutionGroup.Effects), ChorusMix(EvolutionGroup.Effects), ReverbSend(EvolutionGroup.Effects), DelaySend(EvolutionGroup.Effects), Warmth(EvolutionGroup.Effects), Noise(EvolutionGroup.Effects), Flutter(EvolutionGroup.Effects),
     Tempo(EvolutionGroup.Tempo,40.0,240.0), HarmonyChange(EvolutionGroup.Harmony)
 }
 
@@ -59,7 +59,9 @@ import kotlin.math.abs
                 high = if (low != null && high != null) maxOf(low,high) else high)
         }, roleRules = roleRules.mapValues { validateRules(it.value) }, melodySets = melodySets.take(16), bassSets = bassSets.take(16), harmonySets = harmonySets.take(16))
     fun forTrack(track: MusicTrack) = copy(rules = rules + roleRules[track.role].orEmpty() + track.evolutionRules)
-    fun rule(key: EvolutionKey) = rules[key] ?: EvolutionRule()
+    fun rule(key: EvolutionKey) = rules[key] ?: EvolutionRule(
+        if (key in setOf(EvolutionKey.DrumGrooveChoice,EvolutionKey.BassPatternChoice,
+            EvolutionKey.BassSound,EvolutionKey.BassPan,EvolutionKey.Tempo)) EvolutionMode.Fixed else EvolutionMode.Evolving)
     fun permits(key: EvolutionKey, inactive: Boolean = false): Boolean =
         enabled && key.group !in fixedGroups && rule(key).mode == EvolutionMode.Evolving &&
             (!inactive || rule(key).allowInactive)
@@ -130,7 +132,7 @@ object EvolutionValues {
         EvolutionKey.Rest,EvolutionKey.Syncopation,EvolutionKey.Swing,EvolutionKey.Ornament,EvolutionKey.ChordTension,
         EvolutionKey.ChordWeight,EvolutionKey.DrumLevel,EvolutionKey.DrumVariation,EvolutionKey.DrumTone,
         EvolutionKey.DrumEcho,EvolutionKey.DrumReverb,
-        EvolutionKey.Warmth,EvolutionKey.Noise,EvolutionKey.Flutter,EvolutionKey.Tempo) + extraEffects.keys).toList()
+        EvolutionKey.Warmth,EvolutionKey.Noise,EvolutionKey.Flutter,EvolutionKey.Tempo,EvolutionKey.ChorusMix) + extraEffects.keys).toList()
     private fun inst(c: GenerationConfig, v: Voice, i: Instrument) = when(v) {
         Voice.Melody -> c.copy(melody = i)
         Voice.Bass -> c.copy(bass = i)
@@ -158,6 +160,7 @@ object EvolutionValues {
             EvolutionKey.DrumTone -> c.drumTone
             EvolutionKey.DrumEcho -> c.drumEffects.echo
             EvolutionKey.DrumReverb -> c.drumEffects.reverb
+            EvolutionKey.ChorusMix -> c.melody.chorus.mix
             EvolutionKey.Warmth -> c.loFi.warmth
             EvolutionKey.Noise -> c.loFi.noise
             EvolutionKey.Flutter -> c.loFi.flutter
@@ -195,6 +198,7 @@ object EvolutionValues {
             EvolutionKey.DrumTone -> c.copy(drumTone = x)
             EvolutionKey.DrumEcho -> c.copy(drumEffects = c.drumEffects.copy(echo = x))
             EvolutionKey.DrumReverb -> c.copy(drumEffects = c.drumEffects.copy(reverb = x))
+            EvolutionKey.ChorusMix -> c.copy(melody = c.melody.copy(chorus = c.melody.chorus.copy(mix = x)))
             EvolutionKey.Warmth -> c.copy(loFi = c.loFi.copy(warmth = x))
             EvolutionKey.Noise -> c.copy(loFi = c.loFi.copy(noise = x))
             EvolutionKey.Flutter -> c.copy(loFi = c.loFi.copy(flutter = x))

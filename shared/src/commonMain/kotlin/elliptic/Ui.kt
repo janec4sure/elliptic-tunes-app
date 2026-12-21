@@ -131,7 +131,8 @@ private val editors = listOf(
     EditorSection("Structure", "Cells, motifs, phrases and seed", "▤"),
     EditorSection("Instruments", "Sounds, drums, layers and effects", "≋"),
     EditorSection("Evolution", "Long-term sound changes and permissions", "↗"),
-    EditorSection("Tracks", "Add and arrange independent musical parts", "≡")
+    EditorSection("Tracks", "Add and arrange independent musical parts", "≡"),
+    EditorSection("Mix", "Shape stereo space, delay and room depth", "◈")
 )
 
 private fun scaleLabelForSynth(t: SynthTimbre) = t.name.replace(Regex("([a-z])([A-Z])"), "$1 $2")
@@ -380,7 +381,7 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                             Heading("Theory Playground")
                             Text("Configure each layer and the musical rules.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            listOf(6,4,0,1,2,3,5).forEach { index -> SectionCard(editors[index]) { section = index } }
+                            listOf(6,7,4,0,1,2,3,5).forEach { index -> SectionCard(editors[index]) { section = index } }
                         } else {
                             Heading(editors[selected].title)
                             Text(editors[selected].description, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -647,6 +648,7 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                 }
                 4 -> InstrumentEditor(c) { controller.configure(it) }
                 6 -> TrackEditor(c) { controller.configure(it) }
+                7 -> SpatialMixEditor(c) { controller.configure(it) }
                 5 -> {
                     EvolutionEditor(c) { controller.configure(it) }
                     Text("Grid · brighter teal means a larger change from the preset. Pixels flip when their color changes. Blue means evolving, gray fixed, dark off.",
@@ -780,6 +782,44 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
     } else if (i.sample == null) {
         SliderSetting("Synth spread",i.synthSpread,0f..1f) { change(i.copy(synthSpread = it)) }
         SubControls { Text("Detuned voices widen the synth above the low bass range.",style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+@Composable private fun SpatialMixEditor(c: GenerationConfig, change: (GenerationConfig) -> Unit) {
+    val mix = c.trackMix
+    Text("Moving a simple control applies a combination of settings. You can fine tune the effects below.",
+        style = MaterialTheme.typography.bodySmall)
+    SliderSetting("Space",mix.spatialMacros.space,0f..1f) { change(c.withSpatialMacro("Space",it)) }
+    SliderSetting("Width",mix.spatialMacros.width,0f..1f) { change(c.withSpatialMacro("Width",it)) }
+    SliderSetting("Depth",mix.spatialMacros.depth,0f..1f) { change(c.withSpatialMacro("Depth",it)) }
+    AdvancedControls("shared room and delay") {
+        SubControls {
+            val room = mix.roomSettings
+            val delay = mix.delaySettings
+            fun room(next: Effects) = change(c.copy(trackMix = mix.copy(roomSettings = next)))
+            fun delay(next: Effects) = change(c.copy(trackMix = mix.copy(delaySettings = next)))
+            FieldLabel("Room")
+            SliderSetting("Room size",room.room,0f..1f) { room(room.copy(room = it)) }
+            SliderSetting("Early reflections",room.early,0f..1f) { room(room.copy(early = it)) }
+            SliderSetting("Pre delay (ms)",room.preDelayMs,0f..150f) { room(room.copy(preDelayMs = it)) }
+            SliderSetting("Damping",room.damping,0f..1f) { room(room.copy(damping = it)) }
+            SliderSetting("Wet width",room.wetWidth,0f..1f) { room(room.copy(wetWidth = it)) }
+            FieldLabel("Delay routing")
+            Choices { DelayMode.entries.forEach { mode -> Choice(mode.name,delay.delayMode == mode) {
+                delay(delay.copy(delayMode = mode))
+            } } }
+            Toggle("Tempo sync",delay.syncBeats > 0) { delay(delay.copy(syncBeats = if (it) 0.75 else 0.0)) }
+            if (delay.syncBeats > 0) SubControls {
+                Choices { listOf(0.25,0.5,0.75,1.0,1.5,2.0).forEach { beats ->
+                    Choice("$beats beats",delay.syncBeats == beats) { delay(delay.copy(syncBeats = beats)) }
+                } }
+            } else SubControls {
+                SliderSetting("Time (ms)",delay.delayMs,40f..1500f) { delay(delay.copy(delayMs = it)) }
+            }
+            SliderSetting("Feedback",delay.feedback,0f..0.85f) { delay(delay.copy(feedback = it)) }
+            SliderSetting("Room return",mix.reverbReturn,0f..1f) { change(c.copy(trackMix = mix.copy(reverbReturn = it))) }
+            SliderSetting("Delay return",mix.delayReturn,0f..1f) { change(c.copy(trackMix = mix.copy(delayReturn = it))) }
+        }
     }
 }
 
@@ -1275,7 +1315,8 @@ private fun evolutionLabel(key: EvolutionKey) =
             update(e.copy(fixedGroups = if (it) e.fixedGroups-group else e.fixedGroups+group))
         }
         if (group !in e.fixedGroups) SubControls {
-            EvolutionKey.entries.filter { it.group == group }.forEach { key ->
+            EvolutionKey.entries.filter { it.group == group && it !in setOf(EvolutionKey.ChorusMix,
+                EvolutionKey.ReverbSend,EvolutionKey.DelaySend) }.forEach { key ->
                 val rule = e.rule(key)
                 fun setRule(next: EvolutionRule) = update(e.copy(rules = e.rules + (key to next)))
                 FieldLabel(evolutionLabel(key))
@@ -1577,7 +1618,28 @@ private fun evolutionLabel(key: EvolutionKey) =
           }
         }
     }
-    EffectsEditor(t.instrument.effects,{ update(t.copy(instrument = t.instrument.copy(effects = it))) })
+    if (t.instrument.effects.echo > 0 || t.instrument.effects.reverb > 0) {
+        AdvancedControls("existing track effects") {
+            SubControls {
+                Text("These effects are saved with this track. Shared sends are available below.",
+                    style = MaterialTheme.typography.bodySmall)
+                EffectsEditor(t.instrument.effects,{ update(t.copy(instrument = t.instrument.copy(effects = it))) })
+            }
+        }
+    }
+    if (t.role != TrackRole.Drums) {
+        SliderSetting("Chorus mix",t.instrument.chorus.mix,0f..1f) {
+            update(t.copy(instrument = t.instrument.copy(chorus = t.instrument.chorus.copy(mix = it))))
+        }
+        if (t.instrument.chorus.mix > 0) SubControls {
+            SliderSetting("Rate (Hz)",t.instrument.chorus.rateHz,0.1f..5f) {
+                update(t.copy(instrument = t.instrument.copy(chorus = t.instrument.chorus.copy(rateHz = it))))
+            }
+            SliderSetting("Depth (ms)",t.instrument.chorus.depthMs,0.1f..8f) {
+                update(t.copy(instrument = t.instrument.copy(chorus = t.instrument.chorus.copy(depthMs = it))))
+            }
+        }
+    }
     FieldLabel("Shared effects sends")
     SubControls {
         SliderSetting("Reverb send",t.reverbSend,0f..1f) { update(t.copy(reverbSend = it)) }
@@ -1599,7 +1661,8 @@ private fun evolutionLabel(key: EvolutionKey) =
             TrackRole.Harmony,TrackRole.Atmosphere -> listOf(EvolutionKey.HarmonyGain,EvolutionKey.HarmonyPan,EvolutionKey.HarmonyCutoff,EvolutionKey.HarmonySound)
             else -> listOf(EvolutionKey.MelodyGain,EvolutionKey.MelodyPan,EvolutionKey.MelodyCutoff,EvolutionKey.MelodySound)
         }
-        (keys + trackEffectKeys(t.role)).forEach { key ->
+        (keys + trackEffectKeys(t.role) + listOf(EvolutionKey.ReverbSend,EvolutionKey.DelaySend) +
+            listOfNotNull(EvolutionKey.ChorusMix.takeIf { t.role != TrackRole.Drums })).forEach { key ->
             val rules = if (roleDefaults) roleRules else t.evolutionRules
             val rule = rules[key]
             fun setRule(value: EvolutionRule?) {
@@ -1611,7 +1674,8 @@ private fun evolutionLabel(key: EvolutionKey) =
             Text(key.name,style = MaterialTheme.typography.labelMedium)
             Choices {
                 Choice("Inherit",rule == null) { setRule(null) }
-                val modes = if (key in EvolutionValues.switchable) EvolutionMode.entries
+                val modes = if (key in EvolutionValues.switchable || key in setOf(EvolutionKey.ChorusMix,
+                    EvolutionKey.ReverbSend,EvolutionKey.DelaySend)) EvolutionMode.entries
                     else listOf(EvolutionMode.Evolving,EvolutionMode.Fixed)
                 modes.forEach { mode ->
                     Choice(mode.name,rule?.mode == mode) { setRule((rule ?: EvolutionRule()).copy(mode = mode)) }

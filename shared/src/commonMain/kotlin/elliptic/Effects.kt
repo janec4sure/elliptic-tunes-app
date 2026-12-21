@@ -72,6 +72,41 @@ class LoFiProcessor(private val rate: Int) {
     }
 }
 
+/** A stereo modulated delay. The dry signal remains centered in the mix. */
+class ChorusProcessor(private val rate: Int) {
+    private val left = FloatArray((rate*0.035).toInt()+4)
+    private val right = FloatArray(left.size)
+    private var position = 0
+    private var phase = 0.0
+    private var mix = 0.0
+    private var speed = 0.8
+    private var depth = 3.0
+    var settings = ChorusSettings()
+    var outputL = 0.0
+    var outputR = 0.0
+
+    private fun read(buffer: FloatArray, delay: Double): Double {
+        var p = position-delay
+        if (p < 0) p += buffer.size
+        val a = p.toInt()
+        val f = p-a
+        return buffer[a]*(1-f)+buffer[(a+1)%buffer.size]*f
+    }
+
+    fun process(l: Double, r: Double) {
+        mix += (settings.mix-mix)*0.0015
+        speed += (settings.rateHz-speed)*0.0015
+        depth += (settings.depthMs-depth)*0.0015
+        left[position] = l.toFloat(); right[position] = r.toFloat()
+        val dl = rate*(0.012+depth*0.001*sin(phase))
+        val dr = rate*(0.012+depth*0.001*sin(phase+PI))
+        outputL = l*(1-mix*0.5)+read(left,dl)*mix*0.5
+        outputR = r*(1-mix*0.5)+read(right,dr)*mix*0.5
+        position = (position+1)%left.size
+        phase = (phase+2*PI*speed/rate)%(2*PI)
+    }
+}
+
 /** Parallel stereo feedback delay and damped, parallel-comb room reverb. */
 class LayerEffects(private val rate: Int, private val wetOnly: Boolean = false) {
     private val delayL = FloatArray((rate*1.5).toInt()+2)
@@ -95,12 +130,19 @@ class LayerEffects(private val rate: Int, private val wetOnly: Boolean = false) 
     var outputL = 0.0
     var outputR = 0.0
     private var active = false
+    private var spatialHistory: FloatArray? = null
+    private var historyPos = 0
+    private var early = 0.0
+    private var preDelay = 0.0
+    private var damping = 0.45
+    private var width = 1.0
 
     fun reset() {
         delayL.fill(0f); delayR.fill(0f); delayPos = 0
         combL.forEach { it.fill(0f) }; combR.forEach { it.fill(0f) }
         positionsL.fill(0); positionsR.fill(0); dampL.fill(0.0); dampR.fill(0.0)
         active = false
+        spatialHistory?.fill(0f); historyPos = 0
     }
 
     private fun delayed(buffer: FloatArray): Double {
@@ -130,31 +172,54 @@ class LayerEffects(private val rate: Int, private val wetOnly: Boolean = false) 
         }
         if (!active) { delayFrames = (rate*e.delayMs/1000).coerceIn(1.0,(delayL.size-2).toDouble()); active = true }
         delayFrames += ((rate*e.delayMs/1000).coerceIn(1.0,(delayL.size-2).toDouble())-delayFrames)*0.001
+        early += (e.early-early)*smoothing
+        preDelay += (e.preDelayMs-preDelay)*smoothing
+        damping += (e.damping-damping)*smoothing
+        width += (e.wetWidth-width)*smoothing
         val dl = if (wetEcho > 0) delayed(delayL) else 0.0
         val dr = if (wetEcho > 0) delayed(delayR) else 0.0
-        delayL[delayPos] = (l+dr*feedback).toFloat()
-        delayR[delayPos] = (r+dl*feedback).toFloat()
+        val cross = e.delayMode == DelayMode.PingPong
+        delayL[delayPos] = (l+(if (cross) dr else dl)*feedback).toFloat()
+        delayR[delayPos] = (r+(if (cross) dl else dr)*feedback).toFloat()
         delayPos = (delayPos+1)%delayL.size
         var rl = 0.0
         var rr = 0.0
         if (wetRoom > 0) {
             val feedback = 0.52+0.43*room
-            val send = (l+r)*0.25
+            var roomInput = (l+r)*0.25
+            var earlyL = 0.0
+            var earlyR = 0.0
+            if (e.early > 0 || e.preDelayMs > 0 || spatialHistory != null) {
+                val history = spatialHistory ?: FloatArray((rate*0.23).toInt()+4).also { spatialHistory = it }
+                history[historyPos] = ((l+r)*0.5).toFloat()
+                fun tap(ms: Double): Double {
+                    val offset = (rate*ms/1000).toInt().coerceIn(0,history.size-1)
+                    return history[(historyPos-offset+history.size)%history.size].toDouble()
+                }
+                roomInput = tap(preDelay)*0.5
+                earlyL = (tap(preDelay+11)+0.5*tap(preDelay+23))*early*0.35
+                earlyR = (tap(preDelay+17)+0.5*tap(preDelay+29))*early*0.35
+                historyPos = (historyPos+1)%history.size
+            }
             for (i in 0..3) {
                 val pl = positionsL[i]
                 val pr = positionsR[i]
                 val vl = combL[i][pl].toDouble()
                 val vr = combR[i][pr].toDouble()
-                dampL[i] += (vl-dampL[i])*0.55
-                dampR[i] += (vr-dampR[i])*0.55
-                combL[i][pl] = (send+dampL[i]*feedback).toFloat()
-                combR[i][pr] = (send+dampR[i]*feedback).toFloat()
+                dampL[i] += (vl-dampL[i])*(1.0-damping).coerceAtLeast(0.05)
+                dampR[i] += (vr-dampR[i])*(1.0-damping).coerceAtLeast(0.05)
+                combL[i][pl] = (roomInput+dampL[i]*feedback).toFloat()
+                combR[i][pr] = (roomInput+dampR[i]*feedback).toFloat()
                 positionsL[i] = (pl+1)%combL[i].size
                 positionsR[i] = (pr+1)%combR[i].size
                 rl += vl*0.35
                 rr += vr*0.35
             }
+            rl += earlyL; rr += earlyR
         }
+        val mid = (rl+rr)*0.5
+        rl = mid+(rl-mid)*width
+        rr = mid+(rr-mid)*width
         outputL = (if (wetOnly) 0.0 else l)+dl*wetEcho+rl*wetRoom
         outputR = (if (wetOnly) 0.0 else r)+dr*wetEcho+rr*wetRoom
     }

@@ -5,7 +5,9 @@ import kotlinx.serialization.json.Json
 
 class EvolutionTest {
     @Test fun plansAreReproducibleAndDoNotMutateThePreset() {
-        val base = FactoryPresets.all.getValue("Pop")
+        val preset = FactoryPresets.all.getValue("Pop")
+        val base = preset.copy(evolution = preset.evolution.copy(rules = preset.evolution.rules +
+            (EvolutionKey.Tempo to EvolutionRule(EvolutionMode.Evolving))))
         val original = Json.encodeToString(GenerationConfig.serializer(),base)
         fun run(): List<EvolutionScene> {
             val planner = EvolutionPlanner()

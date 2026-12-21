@@ -38,12 +38,24 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
     val unit: Int get() = QUARTER * 4 / denominator
 }
 @Serializable data class Envelope(val attack: Double = 0.08, val decay: Double = 0.2, val sustain: Double = 0.7, val release: Double = 0.25)
+@Serializable enum class DelayMode { Stereo, PingPong }
+@Serializable data class ChorusSettings(
+    val mix: Double = 0.0, val rateHz: Double = 0.8, val depthMs: Double = 3.0
+) {
+    fun validated() = copy(mix = mix.coerceIn(0.0,1.0), rateHz = rateHz.coerceIn(0.1,5.0),
+        depthMs = depthMs.coerceIn(0.1,8.0))
+}
 @Serializable data class Effects(
     val echo: Double = 0.0, val delayMs: Double = 320.0, val feedback: Double = 0.35,
-    val reverb: Double = 0.0, val room: Double = 0.6
+    val reverb: Double = 0.0, val room: Double = 0.6,
+    val delayMode: DelayMode = DelayMode.PingPong, val syncBeats: Double = 0.0,
+    val early: Double = 0.0, val preDelayMs: Double = 0.0, val damping: Double = 0.45,
+    val wetWidth: Double = 1.0
 ) {
     fun validated() = copy(echo = echo.coerceIn(0.0,1.0), delayMs = delayMs.coerceIn(40.0,1500.0),
-        feedback = feedback.coerceIn(0.0,0.85), reverb = reverb.coerceIn(0.0,1.0), room = room.coerceIn(0.0,1.0))
+        feedback = feedback.coerceIn(0.0,0.85), reverb = reverb.coerceIn(0.0,1.0), room = room.coerceIn(0.0,1.0),
+        syncBeats = syncBeats.coerceIn(0.0,2.0), early = early.coerceIn(0.0,1.0),
+        preDelayMs = preDelayMs.coerceIn(0.0,150.0), damping = damping.coerceIn(0.0,1.0), wetWidth = wetWidth.coerceIn(0.0,1.0))
 }
 @Serializable data class LoFiEffects(
     val warmth: Double = 0.0, val noise: Double = 0.0, val flutter: Double = 0.0
@@ -58,7 +70,8 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
     val octave: Int = 0, val cutoff: Double = 16000.0, val resonance: Double = 0.707,
     val effects: Effects = Effects(), val timbre: SynthTimbre = SynthTimbre.Basic,
     val harmonicContent: Double = 0.5,
-    val stereoWidth: Double = 1.0, val synthSpread: Double = 0.0
+    val stereoWidth: Double = 1.0, val synthSpread: Double = 0.0,
+    val chorus: ChorusSettings = ChorusSettings()
 )
 @Serializable data class WeightedDuration(val ticks: Int, val weight: Double = 1.0)
 @Serializable data class GenerationConfig(
@@ -108,7 +121,7 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
             harmonicContent = i.harmonicContent.coerceIn(0.0,1.0),
             stereoWidth = i.stereoWidth.coerceIn(0.0,1.0), synthSpread = i.synthSpread.coerceIn(0.0,1.0),
             octave = i.octave.coerceIn(-2,2), cutoff = i.cutoff.coerceIn(40.0,20000.0), resonance = i.resonance.coerceIn(0.5,8.0),
-            effects = i.effects.validated(),
+            effects = i.effects.validated(), chorus = i.chorus.validated(),
             envelope = i.envelope.let { Envelope(it.attack.coerceIn(0.001,5.0), it.decay.coerceIn(0.001,5.0), it.sustain.coerceIn(0.0,1.0), it.release.coerceIn(0.005,5.0)) })
         val lo = lowOctave.coerceIn(1,6)
         return copy(tracks = validTracks(), trackMix = trackMix.validated(), arrangement = arrangement.validated(), mixing = mixing.validated(), evolution = evolution.validated(), tonic = ((tonic % 12)+12)%12, bpm = bpm.coerceIn(40,240), meter = safeMeter,

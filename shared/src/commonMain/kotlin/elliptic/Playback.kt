@@ -198,7 +198,12 @@ object FactoryPresets {
     }.let { presets ->
         val featured = listOf("Liquid DnB","Deep House","Japanese Chill Hop")
         (featured.associateWith { presets.getValue(it) } + presets).mapValues { (name, config) ->
-            if (name == "Liquid DnB") liquidTracks(config) else config.expandFactoryTracks(name)
+            val tracks = if (name == "Liquid DnB") liquidTracks(config) else config.expandFactoryTracks(name)
+            val defaults = tracks.evolution
+            val stable = listOf(EvolutionKey.DrumGrooveChoice,EvolutionKey.BassPatternChoice,
+                EvolutionKey.BassSound,EvolutionKey.BassPan,EvolutionKey.Tempo)
+            tracks.copy(evolution = defaults.copy(rules = defaults.rules +
+                stable.associateWith { EvolutionRule(EvolutionMode.Fixed) })).withFactorySpatial(name)
         }
     }
 }

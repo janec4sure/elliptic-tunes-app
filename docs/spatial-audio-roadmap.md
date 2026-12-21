@@ -1,6 +1,6 @@
 # Spatial audio and mix roadmap
 
-Work through these stages in order, starting with the track foundation. Each stage should ship with automated tests and a headphone listening check before starting the next. Stage 1 is implemented from v0.7.33 with selectable stereo piano and vibraphone. Broader sample replacement remains in Stage 4. Stage 0 implementation is recorded in [the completion plan](stage-0-completion-plan.md). The user reported device verification complete. Quantitative device profiling remains unrecorded. Later stages are planned.
+Work through these stages in order, starting with the track foundation. Each stage should ship with automated tests and a headphone listening check before starting the next. Stage 1 is implemented from v0.7.33 with selectable stereo piano and vibraphone. Broader sample replacement remains in Stage 4. Stage 0 implementation is recorded in [the completion plan](stage-0-completion-plan.md). The user reported device verification complete. Quantitative device profiling remains unrecorded. Stage 2 is implemented in v0.7.35. Later stages are planned.
 
 ## Current signal path
 
@@ -99,3 +99,20 @@ additional oscillator per side for Supersaw and CloudPad spread.
 Android JVM and iOS simulator tests and builds passed. Physical device CPU and
 memory measurements remain unrecorded and should be captured during Stage 2
 performance checks. Stage 1 is ready for Stage 2.
+
+## Stage 2 verification
+
+Playground **Mix** provides Space, Width and Depth controls. Moving one applies
+a combination of track sends, width, chorus or room settings. Expand shared
+room and delay for early reflections, pre delay, damping, wet width, delay
+routing, tempo sync and feedback. Track settings expose chorus and sends.
+
+Factory presets use curated spatial settings. Saved custom presets retain their
+sound and explicit Evolution choices. Inherited Evolution settings protect
+grooves, bass sound and pan, and tempo by default. Active settings can vary
+within their limits. Zero or disabled effects require permission to activate.
+
+Automated checks cover delay routing, room timing and mono width, deterministic
+chorus, preset round trips and factory permissions. Android and iOS simulator
+builds and tests cover the shared implementation. Headphone listening and
+physical device performance checks remain for device verification.

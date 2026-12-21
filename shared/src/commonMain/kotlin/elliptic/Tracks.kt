@@ -50,12 +50,21 @@ fun TrackRole.voice(): Voice = when(this) {
     else -> Voice.Melody
 }
 
+@Serializable data class SpatialMacros(
+    val space: Double = 0.5, val width: Double = 1.0, val depth: Double = 0.5
+)
 @Serializable data class TrackMixSettings(
     val roleGains: Map<TrackRole,Double> = emptyMap(),
-    val reverbReturn: Double = 1.0, val delayReturn: Double = 1.0
+    val reverbReturn: Double = 1.0, val delayReturn: Double = 1.0,
+    val roomSettings: Effects = Effects(reverb = 1.0),
+    val delaySettings: Effects = Effects(echo = 1.0, feedback = 0.32),
+    val spatialMacros: SpatialMacros = SpatialMacros()
 ) {
     fun validated() = copy(roleGains = roleGains.mapValues { it.value.coerceIn(0.0,1.5) },
-        reverbReturn = reverbReturn.coerceIn(0.0,1.0), delayReturn = delayReturn.coerceIn(0.0,1.0))
+        reverbReturn = reverbReturn.coerceIn(0.0,1.0), delayReturn = delayReturn.coerceIn(0.0,1.0),
+        roomSettings = roomSettings.validated(), delaySettings = delaySettings.validated(),
+        spatialMacros = spatialMacros.copy(space = spatialMacros.space.coerceIn(0.0,1.0),
+            width = spatialMacros.width.coerceIn(0.0,1.0),depth = spatialMacros.depth.coerceIn(0.0,1.0)))
 }
 
 const val MAX_TRACKS = 16
@@ -99,7 +108,7 @@ internal fun GenerationConfig.validTracks(): List<MusicTrack>? {
                 stereoWidth = t.instrument.stereoWidth.coerceIn(0.0,1.0),
                 synthSpread = t.instrument.synthSpread.coerceIn(0.0,1.0), cutoff = t.instrument.cutoff.coerceIn(40.0,20000.0),
                 sample = t.instrument.sample?.takeIf { InstrumentCatalog.find(it) != null },
-                effects = t.instrument.effects.validated()))
+                effects = t.instrument.effects.validated(), chorus = t.instrument.chorus.validated()))
     }
 }
 
@@ -129,7 +138,10 @@ internal fun GenerationConfig.applyTrackMutes(): GenerationConfig {
         if (rules.rule(keys[1]).mode == EvolutionMode.Off) fx = fx.copy(reverb = 0.0)
         t.copy(instrument = t.instrument.copy(
             gain = if (rules.rule(t.gainKey()).mode == EvolutionMode.Off) 0.0 else t.instrument.gain,
-            effects = fx))
+            effects = fx,chorus = if (rules.rule(EvolutionKey.ChorusMix).mode == EvolutionMode.Off)
+                t.instrument.chorus.copy(mix = 0.0) else t.instrument.chorus),
+            delaySend = if (rules.rule(EvolutionKey.DelaySend).mode == EvolutionMode.Off) 0.0 else t.delaySend,
+            reverbSend = if (rules.rule(EvolutionKey.ReverbSend).mode == EvolutionMode.Off) 0.0 else t.reverbSend)
     })
 }
 
@@ -154,7 +166,7 @@ internal fun evolveTracks(base: GenerationConfig, phrase: Long, previous: List<M
     val result = tracks.map { t ->
         val old = previous?.firstOrNull { it.id == t.id }
         if (old == null || t.evolution == TrackEvolution.Fixed || t.participation == TrackParticipation.Off)
-            t else t.copy(instrument = old.instrument)
+            t else t.copy(instrument = old.instrument,reverbSend = old.reverbSend,delaySend = old.delaySend)
     }.toMutableList()
     val eligible = result.indices.filter {
         val t = result[it]
@@ -193,11 +205,25 @@ internal fun evolveTracks(base: GenerationConfig, phrase: Long, previous: List<M
     val choices = (if (t.role == TrackRole.Drums) listOf(panKey,gainKey) else listOf(panKey,gainKey,cutoffKey,soundKey)).filter {
         allowed(it, (it == gainKey && original.gain == 0.0) || (it == panKey && original.pan == 0.0) ||
             (it == cutoffKey && original.cutoff == 0.0) || (it == soundKey && original.gain == 0.0))
-    } + effectChoices
+    } + effectChoices + listOf(EvolutionKey.ChorusMix,EvolutionKey.ReverbSend,EvolutionKey.DelaySend).filter {
+        val value = when(it) {
+            EvolutionKey.ChorusMix -> original.chorus.mix
+            EvolutionKey.ReverbSend -> t.reverbSend
+            else -> t.delaySend
+        }
+        (it != EvolutionKey.ChorusMix || t.role != TrackRole.Drums) && allowed(it,value == 0.0)
+    }
     if (choices.isEmpty()) return result
     val i = t.instrument
     val key = choices[(hash(3).toLong()%choices.size).toInt()]
+    if (key == EvolutionKey.ReverbSend || key == EvolutionKey.DelaySend) {
+        val originalValue = if (key == EvolutionKey.ReverbSend) tracks[index].reverbSend else tracks[index].delaySend
+        val value = bounded(key,originalValue+d*0.3)
+        result[index] = if (key == EvolutionKey.ReverbSend) t.copy(reverbSend = value) else t.copy(delaySend = value)
+        return result
+    }
     val sound = when(key) {
+        EvolutionKey.ChorusMix -> i.copy(chorus = i.chorus.copy(mix = bounded(key,original.chorus.mix+d*0.3)))
         panKey -> i.copy(pan = bounded(key,original.pan+d*0.5))
         gainKey -> {
             val gain = if (original.gain == 0.0 && trackSettings.rule(key).allowInactive) {
@@ -267,7 +293,65 @@ fun GenerationConfig.migrateTrackMix(): GenerationConfig {
 
 /** Spatial controls can be applied to sounding voices without rebuilding the score. */
 internal fun GenerationConfig.withoutSpatialControls(): GenerationConfig {
-    fun plain(i: Instrument) = i.copy(pan = 0.0,stereoWidth = 1.0,synthSpread = 0.0)
+    fun plain(i: Instrument) = i.copy(pan = 0.0,stereoWidth = 1.0,synthSpread = 0.0,chorus = ChorusSettings())
     return copy(melody = plain(melody),bass = plain(bass),harmony = plain(harmony),
-        tracks = tracks?.map { it.copy(instrument = plain(it.instrument)) })
+        trackMix = trackMix.copy(roomSettings = TrackMixSettings().roomSettings,
+            delaySettings = TrackMixSettings().delaySettings, spatialMacros = SpatialMacros()),
+        tracks = tracks?.map { it.copy(instrument = plain(it.instrument),reverbSend = 0.0,delaySend = 0.0) })
+}
+
+/** Simple controls apply a reproducible set of related settings. */
+fun GenerationConfig.withSpatialMacro(control: String, value: Double): GenerationConfig {
+    val x = value.coerceIn(0.0,1.0)
+    val m = trackMix
+    val macros = m.spatialMacros
+    return when (control) {
+        "Space" -> copy(trackMix = m.copy(spatialMacros = macros.copy(space = x),
+            roomSettings = m.roomSettings.copy(room = 0.2+0.75*x,early = 0.15+0.45*x)),
+            tracks = resolvedTracks().map { t ->
+                val send = when(t.role) { TrackRole.Bass -> 0.0; TrackRole.Drums -> 0.12*x
+                    TrackRole.Atmosphere -> 0.55*x; else -> 0.38*x }
+                t.copy(reverbSend = send)
+            })
+        "Width" -> copy(trackMix = m.copy(spatialMacros = macros.copy(width = x),
+            roomSettings = m.roomSettings.copy(wetWidth = x)),
+            tracks = resolvedTracks().map { t ->
+                val mix = if (t.role in setOf(TrackRole.Harmony,TrackRole.Atmosphere)) 0.45*x else 0.0
+                t.copy(instrument = t.instrument.copy(stereoWidth = x,
+                    synthSpread = if (t.role in setOf(TrackRole.Harmony,TrackRole.Atmosphere)) x*0.3 else 0.0,
+                    chorus = t.instrument.chorus.copy(mix = mix)))
+            })
+        "Depth" -> copy(trackMix = m.copy(spatialMacros = macros.copy(depth = x),
+            roomSettings = m.roomSettings.copy(preDelayMs = 5+45*x),
+            delaySettings = m.delaySettings.copy(feedback = 0.12+0.48*x)),
+            tracks = resolvedTracks().map { t ->
+                val send = when(t.role) { TrackRole.Bass,TrackRole.Drums -> 0.0
+                    TrackRole.Melody,TrackRole.FX -> 0.30*x; else -> 0.12*x }
+                t.copy(delaySend = send)
+            })
+        else -> this
+    }
+}
+
+/** Give factory sounds a room and echo suited to their musical character. */
+fun GenerationConfig.withFactorySpatial(name: String): GenerationConfig {
+    val space = when(name) {
+        "Ambient","Cinematic","Reflective" -> 0.85
+        "Liquid DnB","Deep House","Electronic Dance" -> 0.53
+        "Rock","Pop","Latin Dance" -> 0.32
+        else -> 0.58
+    }
+    val depth = when(name) { "Liquid DnB","Deep House" -> 0.55
+        "Ambient","Cinematic" -> 0.78; else -> 0.38 }
+    val base = withSpatialMacro("Space",space).withSpatialMacro("Width",0.8)
+        .withSpatialMacro("Depth",depth)
+    return base.copy(trackMix = base.trackMix.copy(
+        delaySettings = base.trackMix.delaySettings.copy(syncBeats = if (name in setOf("Liquid DnB","Deep House","Electronic Dance")) 0.75 else 0.0,
+            delayMs = 320.0,delayMode = DelayMode.PingPong)),
+        tracks = base.tracks?.map { t ->
+            // Factory spatial effects use the shared returns to avoid doubling the room.
+            t.copy(instrument = t.instrument.copy(effects = t.instrument.effects.copy(echo = 0.0,reverb = 0.0)),
+                reverbSend = if (t.role == TrackRole.Bass) 0.0 else t.reverbSend,
+                delaySend = if (t.role == TrackRole.Melody) t.delaySend else 0.0)
+        }).validated()
 }
