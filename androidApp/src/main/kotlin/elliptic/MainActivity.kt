@@ -33,6 +33,11 @@ class MainActivity : ComponentActivity() {
             val mode = if (window.decorView.display?.isHdr == true) ActivityInfo.COLOR_MODE_HDR
                 else ActivityInfo.COLOR_MODE_DEFAULT
             if (window.colorMode != mode) window.colorMode = mode
+            if (Build.VERSION.SDK_INT >= 35) {
+                // Limit requested HDR headroom without changing the app's SDR colors.
+                val headroom = if (mode == ActivityInfo.COLOR_MODE_HDR) HighlightBrightness.maxGain else 0f
+                if (window.desiredHdrHeadroom != headroom) window.desiredHdrHeadroom = headroom
+            }
         }
     }
     override fun onStart() {

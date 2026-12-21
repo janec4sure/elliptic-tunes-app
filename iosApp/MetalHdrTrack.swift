@@ -61,7 +61,11 @@ private final class MetalTrackView: UIView {
         metal.colorspace = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)
         metal.wantsExtendedDynamicRangeContent = true
         metal.framebufferOnly = true
+        NotificationCenter.default.addObserver(self, selector: #selector(screenBrightnessChanged),
+            name: UIScreen.brightnessDidChangeNotification, object: nil)
     }
+    deinit { NotificationCenter.default.removeObserver(self) }
+    @objc private func screenBrightnessChanged() { render() }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func setNotes(_ notes: [HighlightNote]) {
@@ -81,7 +85,7 @@ private final class MetalTrackView: UIView {
         guard let screen = window?.screen, bounds.width > 0, bounds.height > 0, !notes.isEmpty else { return }
         let scale = screen.scale
         metal.drawableSize = CGSize(width: bounds.width * scale, height: bounds.height * scale)
-        let gain = Float(min(1.6, max(1, screen.currentEDRHeadroom)))
+        let gain = HighlightBrightness.shared.gainFor(headroom: Float(screen.currentEDRHeadroom))
         func linear(_ value: UInt32) -> Float {
             let v = Float(value) / 255
             return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
@@ -89,8 +93,9 @@ private final class MetalTrackView: UIView {
         var vertices: [TrackVertex] = []
         vertices.reserveCapacity(notes.count * 6)
         for note in notes {
-            let rgb = UInt32(bitPattern: note.rgb)
-            let boost: Float = note.glow ? gain : 1
+            let useSdrGlow = note.glow && gain <= 1.01
+            let rgb = UInt32(bitPattern: useSdrGlow ? note.sdrRgb : note.rgb)
+            let boost: Float = note.glow && !useSdrGlow ? gain : 1
             let color = SIMD4<Float>(linear((rgb >> 16) & 255) * boost,
                 linear((rgb >> 8) & 255) * boost, linear(rgb & 255) * boost, 1)
             func vertex(_ x: Float, _ y: Float) -> TrackVertex {
