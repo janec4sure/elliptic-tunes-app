@@ -97,8 +97,10 @@ private val editors = listOf(
     EditorSection("Rhythm", "Tempo, meter, note lengths and swing", "◷"),
     EditorSection("Melody", "Contour, range, leaps and resolution", "♫"),
     EditorSection("Structure", "Cells, motifs, phrases and seed", "▤"),
-    EditorSection("Instruments", "Sounds, layers, envelopes and filters", "≋")
+    EditorSection("Instruments", "Sounds, drums, layers and effects", "≋")
 )
+
+private fun scaleLabelForSynth(t: SynthTimbre) = t.name.replace(Regex("([a-z])([A-Z])"), "$1 $2")
 
 private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"), "$1 $2")
 
@@ -314,22 +316,6 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
                 }
                 1 -> {
                     SliderSetting("Tempo (BPM)",c.bpm.toDouble(),40f..240f) { controller.configure(c.copy(bpm = it.roundToInt())) }
-                    FieldLabel("Drum groove")
-                    Choices { DrumGroove.entries.forEach {
-                        Choice(it.name,c.drumGroove == it) { controller.configure(c.copy(drumGroove = it)) }
-                    } }
-                    if (c.drumGroove != DrumGroove.Off) {
-                        SliderSetting("Drum level",c.drumLevel,0f..1f) { controller.configure(c.copy(drumLevel = it)) }
-                        if (c.drumGroove == DrumGroove.ChillHop) {
-                            SliderSetting("Drum variation",c.drumVariation,0f..1f) { controller.configure(c.copy(drumVariation = it)) }
-                            SliderSetting("Drum reverb",c.drumEffects.reverb,0f..1f) {
-                                controller.configure(c.copy(drumEffects = c.drumEffects.copy(reverb = it)))
-                            }
-                            if (c.drumEffects.reverb > 0) SliderSetting("Drum room size",c.drumEffects.room,0f..1f) {
-                                controller.configure(c.copy(drumEffects = c.drumEffects.copy(room = it)))
-                            }
-                        }
-                    }
                     FieldLabel("Time signature")
                     Choices { meters.forEach { m -> Choice("${m.numerator}/${m.denominator}",c.meter == m) { controller.configure(c.copy(meter = m)) } } }
                     if (c.meter.numerator == 7 || c.meter.numerator == 5) {
@@ -411,18 +397,36 @@ private fun scaleLabel(scale: Scale) = scale.name.replace(Regex("([a-z])([A-Z])"
     })
     val controller = Tunes.controller
     val player by controller.state.collectAsState()
+    FieldLabel("Drum groove")
+    Choices { DrumGroove.entries.forEach {
+        Choice(it.name,c.drumGroove == it) { controller.configure(c.copy(drumGroove = it)) }
+    } }
+    if (c.drumGroove != DrumGroove.Off) {
+        SliderSetting("Drum level",c.drumLevel,0f..1f) { controller.configure(c.copy(drumLevel = it)) }
+        if (c.drumGroove == DrumGroove.ChillHop) {
+            SliderSetting("Drum variation",c.drumVariation,0f..1f) { controller.configure(c.copy(drumVariation = it)) }
+            SliderSetting("Drum reverb",c.drumEffects.reverb,0f..1f) {
+                controller.configure(c.copy(drumEffects = c.drumEffects.copy(reverb = it)))
+            }
+            if (c.drumEffects.reverb > 0) SliderSetting("Drum room size",c.drumEffects.room,0f..1f) {
+                controller.configure(c.copy(drumEffects = c.drumEffects.copy(room = it)))
+            }
+        }
+    }
     FieldLabel("Musical layer")
     Choices { Voice.entries.forEach { Choice(it.name,voice == it) { voice = it } } }
-    FieldLabel("Synth waveform")
-    Choices {
-        Wave.entries.forEach { Choice(it.name,i.sample == null && i.timbre == SynthTimbre.Basic && i.wave == it) {
-            update(i.copy(wave = it,sample = null,timbre = SynthTimbre.Basic))
-        } }
-    }
-    FieldLabel("Synth timbre")
-    Choices { SynthTimbre.entries.forEach { Choice(it.name,i.sample == null && i.timbre == it) {
+    Heading("Synthesizer")
+    FieldLabel("Sound engine")
+    Choices { SynthTimbre.entries.forEach { Choice(scaleLabelForSynth(it),i.sample == null && i.timbre == it) {
         update(i.copy(sample = null,timbre = it))
     } } }
+    if (i.sample == null && i.timbre == SynthTimbre.Basic) {
+        FieldLabel("Waveform")
+        Choices { Wave.entries.forEach { Choice(it.name,i.wave == it) { update(i.copy(wave = it)) } } }
+    }
+    if (i.sample == null && i.timbre in listOf(SynthTimbre.Supersaw,SynthTimbre.Pluck,SynthTimbre.CloudPad)) {
+        SliderSetting("Brightness",i.harmonicContent,0f..1f) { update(i.copy(harmonicContent = it)) }
+    }
     if (i.sample == null && i.timbre == SynthTimbre.WarmBass) {
         SliderSetting("Bass harmonics",i.harmonicContent,0f..1f) { update(i.copy(harmonicContent = it)) }
     }

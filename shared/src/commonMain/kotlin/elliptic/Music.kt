@@ -51,7 +51,7 @@ enum class Drum { Kick, Clap, Hat, ClosedHat, Snare, Rim, OpenHat }
     fun validated() = copy(warmth = warmth.coerceIn(0.0,1.0), noise = noise.coerceIn(0.0,1.0),
         flutter = flutter.coerceIn(0.0,1.0))
 }
-@Serializable enum class SynthTimbre { Basic, ElectricPiano, WarmBass }
+@Serializable enum class SynthTimbre { Basic, ElectricPiano, WarmBass, Supersaw, Pluck, CloudPad }
 @Serializable data class Instrument(
     val wave: Wave = Wave.Triangle, val sample: String? = null,
     val envelope: Envelope = Envelope(), val gain: Double = 0.6, val pan: Double = 0.0,
@@ -89,7 +89,7 @@ enum class Drum { Kick, Clap, Hat, ClosedHat, Snare, Rim, OpenHat }
     val melody: Instrument = Instrument(),
     val bass: Instrument = Instrument(Wave.Sine, envelope = Envelope(0.02,0.15,0.7,0.12)),
     val harmony: Instrument = Instrument(Wave.Sine, envelope = Envelope(0.15,0.3,0.65,0.35)),
-    val volume: Double = 0.65,
+    val volume: Double = 1.0,
     val loFi: LoFiEffects = LoFiEffects(), val drumEffects: Effects = Effects(),
     val drumVariation: Double = 0.35, val fluteResponses: Boolean = false,
     val pentatonicMelody: Boolean = false, val ornamentChance: Double = 0.0

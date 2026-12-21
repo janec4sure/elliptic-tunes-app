@@ -27,7 +27,11 @@ data class PlayerState(val status: PlayStatus = PlayStatus.Stopped, val config: 
     val presets: Map<String,GenerationConfig> = emptyMap())
 object FactoryPresets {
     val all = mapOf(
-        "Ambient" to GenerationConfig(),
+        "Ambient" to GenerationConfig(texture = Texture.Blocks,
+            melody = Instrument(timbre = SynthTimbre.CloudPad, gain = 0.42,
+                envelope = Envelope(0.35,0.6,0.7,0.8), effects = Effects(reverb = 0.35)),
+            harmony = Instrument(timbre = SynthTimbre.CloudPad, gain = 0.3,
+                envelope = Envelope(0.6,0.8,0.65,1.0), cutoff = 2400.0)),
         "Pop" to GenerationConfig(tonic = 0, scale = Scale.Major, bpm = 108,
             progression = listOf(0,4,5,3), texture = Texture.Blocks, bassPattern = BassPattern.RootFifth,
             drumGroove = DrumGroove.Backbeat, drumLevel = 0.55, restChance = 0.25,
@@ -56,7 +60,8 @@ object FactoryPresets {
         "Electronic Dance" to GenerationConfig(tonic = 9, scale = Scale.NaturalMinor, bpm = 128,
             progression = listOf(0,5,2,6), texture = Texture.Arpeggio, bassPattern = BassPattern.House,
             drumGroove = DrumGroove.DeepHouse, drumLevel = 0.9, arpUnit = 240, restChance = 0.3,
-            melody = Instrument(Wave.Saw, gain = 0.38, cutoff = 4800.0, effects = Effects(echo = 0.15, reverb = 0.2)),
+            melody = Instrument(timbre = SynthTimbre.Supersaw, gain = 0.42, cutoff = 4800.0,
+                envelope = Envelope(0.015,0.2,0.75,0.18), effects = Effects(echo = 0.15, reverb = 0.2)),
             harmony = Instrument(Wave.Triangle, gain = 0.45),
             bass = Instrument(timbre = SynthTimbre.WarmBass, gain = 0.85)),
         "Reflective" to GenerationConfig(tonic = 2, bpm = 68, texture = Texture.Blocks, contour = Contour.Descending,
@@ -102,8 +107,10 @@ object FactoryPresets {
             drumEffects = Effects(reverb = 0.08, room = 0.3),
             loFi = LoFiEffects(warmth = 0.18, noise = 0.025, flutter = 0.015)),
         "Playful" to GenerationConfig(tonic = 0, bpm = 125, scale = Scale.Major, progression = listOf(0,4,5,3),
-            swing = 0.22, variation = 0.45, restChance = 0.08, melody = Instrument(sample = "marimba"))
-    )
+            swing = 0.22, variation = 0.45, restChance = 0.18,
+            melody = Instrument(timbre = SynthTimbre.Pluck, gain = 0.48,
+                envelope = Envelope(0.005,0.18,0.25,0.18), effects = Effects(echo = 0.12, reverb = 0.15)))
+    ).mapValues { (_, config) -> config.copy(volume = 1.0) }
 }
 class PlaybackController {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }

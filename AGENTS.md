@@ -7,8 +7,9 @@
 - Run `./gradlew :shared:testDebugUnitTest :androidApp:assembleRelease` for
   application changes. Run the iOS simulator tests and build on macOS when
   shared code or iOS behavior changes.
-- Commit completed changes with a descriptive message and push to `main` when
-  publishing the requested work. Never force-push or include unrelated edits.
+- By default, commit completed changes, push to `main` and publish a release
+  after each task unless the user explicitly requests otherwise. Never
+  force-push or include unrelated edits.
 - Keep `.codex-attachments/`, local build outputs, and signing material out of Git.
 
 ## Versions and releases

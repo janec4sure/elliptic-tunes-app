@@ -105,8 +105,8 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
     private var index = 0
     var frame = 0L
         private set
-    var volume = 0.65
-    private var smoothedVolume = 0.65
+    var volume = 1.0
+    private var smoothedVolume = 1.0
     fun enqueue(events: List<RenderEvent>) {
         pending = pending.drop(index) + events
         pending = pending.sortedBy { it.frame }
@@ -183,7 +183,8 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         if (drum == Drum.Kick) {
             // A falling pitch and amplitude create a short analogue-style kick.
             val phase = 2*PI*(48*t + 110*0.025*(1-exp(-t/0.025)))
-            return sin(phase)*exp(-t/0.085)*minOf(1.0,t/0.001)
+            return (sin(phase)+0.3*sin(2*phase)*exp(-t/0.045)+0.14*sin(3*phase)*exp(-t/0.025))*
+                exp(-t/0.085)*minOf(1.0,t/0.001)
         }
         var x = s.noise
         x = x xor (x shl 13); x = x xor (x shr 17); x = x xor (x shl 5)
@@ -268,6 +269,27 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                             fun partial(n: Int) = if (s.step*n < 0.45) sin(2*PI*p*n) else 0.0
                             val color = s.inst.harmonicContent*2
                             (partial(1)+color*(0.22*partial(2)+0.08*partial(3)))*0.85
+                        }
+                        SynthTimbre.Supersaw, SynthTimbre.CloudPad -> {
+                            val spread = 0.001+0.009*s.inst.harmonicContent
+                            fun saw(ratio: Double): Double {
+                                val dt = (s.step*ratio).coerceAtMost(0.45)
+                                val phase = (s.age*dt)%1.0
+                                return 2*phase-1.0-blep(phase,dt)
+                            }
+                            if (s.inst.timbre == SynthTimbre.Supersaw)
+                                (saw(1.0)+saw(1.0-spread)+saw(1.0+spread))/3
+                            else {
+                                val t = s.age.toDouble()/rate
+                                val a = 2*PI*s.age*s.step
+                                (sin(a)+0.5*sin(a*(1-spread))+0.5*sin(a*(1+spread)))*
+                                    (0.8+0.2*sin(2*PI*0.4*t))*0.5
+                            }
+                        }
+                        SynthTimbre.Pluck -> {
+                            val t = s.age.toDouble()/rate
+                            val brightness = (0.2+0.8*s.inst.harmonicContent)*exp(-t/0.12)
+                            sin(2*PI*p)+if (s.step*2 < 0.45) brightness*0.5*sin(4*PI*p) else 0.0
                         }
                         SynthTimbre.Basic -> when(s.inst.wave) {
                         Wave.Sine -> sin(2*PI*p)
