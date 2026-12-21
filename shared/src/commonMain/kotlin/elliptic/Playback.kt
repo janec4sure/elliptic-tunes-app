@@ -118,14 +118,27 @@ object FactoryPresets {
             evolution = EvolutionSettings(rules = mapOf(
                 EvolutionKey.DrumGrooveChoice to EvolutionRule(EvolutionMode.Fixed),
                 EvolutionKey.BassPatternChoice to EvolutionRule(EvolutionMode.Fixed)))),
-        "Deep House" to GenerationConfig(tonic = 2, scale = Scale.NaturalMinor, bpm = 122,
-            progression = listOf(0,3,5,4), chordSize = 4, texture = Texture.Stabs,
-            bassPattern = BassPattern.House, drumGroove = DrumGroove.DeepHouse, swing = 0.12,
-            restChance = 0.65, variation = 0.2, lowOctave = 4, highOctave = 5,
-            melody = Instrument(sample = "vibraphone", gain = 0.38, envelope = Envelope(0.005,0.18,0.35,0.18)),
-            bass = Instrument(Wave.Sine, gain = 0.9, envelope = Envelope(0.005,0.12,0.65,0.06)),
-            harmony = Instrument(Wave.Triangle, gain = 0.65, envelope = Envelope(0.005,0.12,0.35,0.12),
-                cutoff = 2600.0)),
+        "Deep House" to GenerationConfig(tonic = 2, scale = Scale.Dorian, bpm = 122,
+            progression = listOf(0,3,1,0), chordSize = 4, smoothVoicing = true,
+            texture = Texture.Metered, bassPattern = BassPattern.House,
+            drumGroove = DrumGroove.DeepHouse, drumLevel = 0.82, drumVariation = 0.45,
+            swing = 0.08, restChance = 0.48, density = 0.34, syncopation = 0.48,
+            chordWeight = 0.86, harmonicTension = 0.46, variation = 0.16,
+            motifBars = 2, phraseBars = 4, periodPhrases = 2, lowOctave = 4, highOctave = 5,
+            stepWeight = 0.86, maxLeap = 7, gate = 0.83,
+            durations = listOf(WeightedDuration(480),WeightedDuration(960,2.0),WeightedDuration(1920)),
+            harmonyRhythm = LayerRhythm(durations = listOf(WeightedDuration(240),WeightedDuration(480,2.0),WeightedDuration(960)),
+                restDurations = listOf(WeightedDuration(480,2.0),WeightedDuration(960)),
+                restChance = 0.42, density = 0.48, syncopation = 0.65),
+            evolution = EvolutionSettings(amount = 0.10, phrasesPerChange = 16,
+                rules = mapOf(EvolutionKey.DrumGrooveChoice to EvolutionRule(EvolutionMode.Fixed),
+                    EvolutionKey.BassPatternChoice to EvolutionRule(EvolutionMode.Fixed),
+                    EvolutionKey.TextureChoice to EvolutionRule(EvolutionMode.Fixed)),
+                melodySets = listOf(InstrumentSet("House leads",listOf(
+                    Instrument(timbre = SynthTimbre.DrawbarOrgan,envelope = Envelope(0.012,0.12,0.72,0.12)),
+                    Instrument(timbre = SynthTimbre.MutedGuitar,envelope = Envelope(0.005,0.28,0.2,0.12)),
+                    Instrument(timbre = SynthTimbre.ElectricPiano,envelope = Envelope(0.006,0.55,0.38,0.24))))),
+                melodySet = "House leads")),
         "Koto Dawn" to GenerationConfig(tonic = 2, scale = Scale.Hirajoshi, bpm = 72,
             fixedChord = true, progression = listOf(0), texture = Texture.Blocks,
             melody = Instrument(sample = "koto", envelope = InstrumentCatalog.find("koto")!!.envelope),
@@ -133,7 +146,7 @@ object FactoryPresets {
         "Bamboo Night" to GenerationConfig(tonic = 4, scale = Scale.InSen, bpm = 64,
             fixedChord = true, progression = listOf(0), texture = Texture.Off,
             melody = Instrument(sample = "shakuhachi", envelope = InstrumentCatalog.find("shakuhachi")!!.envelope)),
-        "Japanese Lo-Fi Hip-Hop" to GenerationConfig(
+        "Japanese Chill Hop" to GenerationConfig(
             tonic = 2, scale = Scale.NaturalMinor, bpm = 74, progression = listOf(0,5,3,4),
             chordSize = 4, texture = Texture.Metered, bassPattern = BassPattern.ChillHop,
             drumGroove = DrumGroove.ChillHop, drumLevel = 0.72, drumVariation = 0.45, swing = 0.18,
@@ -168,7 +181,7 @@ object FactoryPresets {
             "Pop" -> voiced.copy(drumPartEffects = mapOf(Drum.Snare to Effects(reverb = 0.12, room = 0.3)))
             "R&B Soul" -> voiced.copy(drumTone = 0.36)
             else -> voiced
-        }.refineFactorySound(name).copy(volume = 1.0, arrangement = if (name == "Liquid DnB") {
+        }.refineFactorySound(name).copy(volume = 1.0, arrangement = if (name == "Liquid DnB" || name == "Deep House") {
             fun part(type: SectionType, phrases: Int, energy: Double) =
                 ArrangementSection(type,phrases,energy,Voice.entries.toSet(),true)
             ArrangementSettings(style = ArrangementStyle.Dance,automatic = false,sections = listOf(
@@ -182,6 +195,9 @@ object FactoryPresets {
                 "Electronic Dance", "Deep House", "Latin Dance", "Liquid DnB" -> ArrangementStyle.Dance
                 else -> ArrangementStyle.Groove
             }))
+    }.let { presets ->
+        val featured = listOf("Liquid DnB","Deep House","Japanese Chill Hop")
+        featured.associateWith { presets.getValue(it) } + presets
     }
 }
 class PlaybackController {

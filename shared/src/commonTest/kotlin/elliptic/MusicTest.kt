@@ -22,7 +22,7 @@ class MusicTest {
         assertEquals(91,old.current.bpm)
         assertEquals(LoFiEffects(),old.current.loFi)
         assertEquals(SynthTimbre.Basic,old.current.harmony.timbre)
-        val preset = FactoryPresets.all.getValue("Japanese Lo-Fi Hip-Hop").copy(arrangement = ArrangementSettings(enabled = false))
+        val preset = FactoryPresets.all.getValue("Japanese Chill Hop").copy(arrangement = ArrangementSettings(enabled = false))
         val saved = SavedSettings(current = preset, presets = mapOf("My beat" to preset))
         assertEquals(saved,json.decodeFromString<SavedSettings>(json.encodeToString(SavedSettings.serializer(),saved)))
     }
@@ -115,7 +115,7 @@ class MusicTest {
         }
     }
     @Test fun japaneseChillHopHarmonyAndGroove() {
-        val preset = FactoryPresets.all.getValue("Japanese Lo-Fi Hip-Hop").copy(arrangement = ArrangementSettings(enabled = false))
+        val preset = FactoryPresets.all.getValue("Japanese Chill Hop").copy(arrangement = ArrangementSettings(enabled = false))
         val engine = CompositionEngine()
         val first = engine.generate(preset,engine.initial(preset.seed))
         assertEquals(first,engine.generate(preset,engine.initial(preset.seed)))

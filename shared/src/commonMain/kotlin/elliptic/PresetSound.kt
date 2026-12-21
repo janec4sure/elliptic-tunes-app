@@ -69,9 +69,13 @@ internal fun GenerationConfig.refineFactorySound(name: String): GenerationConfig
             bass = Instrument(Wave.Sine,gain = 0.88,cutoff = 420.0,
                 envelope = Envelope(0.008,0.12,0.78,0.065)))
         "Deep House" -> copy(
-            melody = sample("vibraphone",0.34,-0.18,5000.0,Effects(echo = 0.14, delayMs = 369.0, reverb = 0.22)),
-            harmony = synth(SynthTimbre.ElectricPiano,0.42,Envelope(0.006,0.20,0.28,0.12),2300.0,0.22,smallRoom),
-            bass = warmBass.copy(gain = 0.82, cutoff = 700.0, harmonicContent = 0.28))
+            melody = synth(SynthTimbre.DrawbarOrgan,0.30,Envelope(0.012,0.12,0.72,0.12),4200.0,-0.14,
+                Effects(echo = 0.12, delayMs = 369.0, feedback = 0.28, reverb = 0.20, room = 0.42),0.62),
+            harmony = synth(SynthTimbre.ElectricPiano,0.37,Envelope(0.006,0.42,0.30,0.19),3800.0,0.24,
+                Effects(reverb = 0.20, room = 0.42)),
+            bass = warmBass.copy(gain = 0.77, cutoff = 620.0, harmonicContent = 0.38,
+                envelope = Envelope(0.008,0.12,0.76,0.065)),
+            drumEffects = Effects(reverb = 0.06, room = 0.25))
         "Koto Dawn" -> copy(enabledLayers = setOf(Voice.Melody,Voice.Harmony),
             texture = Texture.Arpeggio, arpUnit = 960, density = 0.32, restChance = 0.38,
             stepWeight = 0.88, variation = 0.18, ornamentChance = 0.12,
@@ -81,7 +85,7 @@ internal fun GenerationConfig.refineFactorySound(name: String): GenerationConfig
             crossBarTies = true, tieChance = 0.65, variation = 0.12, ornamentChance = 0.08,
             durations = listOf(WeightedDuration(960),WeightedDuration(1920,2.0),WeightedDuration(3840)),
             melody = sample("shakuhachi",0.50,0.0,6000.0,Effects(reverb = 0.36, room = 0.82)))
-        "Japanese Lo-Fi Hip-Hop" -> copy(
+        "Japanese Chill Hop" -> copy(
             drumPartEffects = drumPartEffects + (Drum.Rim to Effects(echo = 0.09, delayMs = 240.0, feedback = 0.2)))
         "Playful" -> copy(texture = Texture.Arpeggio, arpUnit = 480, bassPattern = BassPattern.RootFifth,
             bassUnit = 960, density = 0.62, restChance = 0.18, ornamentChance = 0.14,

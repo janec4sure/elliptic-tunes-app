@@ -362,6 +362,19 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                             fun partial(n: Int) = if (s.step*n < 0.45) sin(2*PI*p*n) else 0.0
                             (partial(1)+brightness*(0.32*partial(2)+0.19*partial(3)+0.10*partial(4)))*0.8
                         }
+                        SynthTimbre.DrawbarOrgan -> {
+                            fun partial(n: Int) = if (s.step*n < 0.45) sin(2*PI*p*n) else 0.0
+                            val color = s.inst.harmonicContent
+                            (partial(1)+0.32*partial(2)+0.22*partial(3)+
+                                color*(0.22*partial(4)+0.12*partial(6)))*0.62
+                        }
+                        SynthTimbre.MutedGuitar -> {
+                            val t = s.age.toDouble()/rate
+                            fun partial(n: Int) = if (s.step*n < 0.45) sin(2*PI*p*n) else 0.0
+                            val pick = exp(-t/(0.025+0.09*s.inst.harmonicContent))
+                            (partial(1)+0.48*partial(2)*exp(-t/0.13)+
+                                pick*(0.35*partial(3)+0.22*partial(4)+0.12*partial(5)))*0.75
+                        }
                         SynthTimbre.WarmBass -> {
                             fun partial(n: Int) = if (s.step*n < 0.45) sin(2*PI*p*n) else 0.0
                             val color = s.inst.harmonicContent*2

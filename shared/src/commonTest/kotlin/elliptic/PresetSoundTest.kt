@@ -16,6 +16,16 @@ class PresetSoundTest {
         }
     }
 
+    @Test fun featuredPresetsAndHousePalette() {
+        assertEquals(listOf("Liquid DnB","Deep House","Japanese Chill Hop"),FactoryPresets.all.keys.take(3))
+        assertFalse("Japanese Lo-Fi Hip-Hop" in FactoryPresets.all)
+        val house = FactoryPresets.all.getValue("Deep House")
+        assertEquals(SynthTimbre.DrawbarOrgan,house.melody.timbre)
+        assertEquals(SynthTimbre.ElectricPiano,house.harmony.timbre)
+        assertEquals(EvolutionMode.Fixed,house.evolution.rule(EvolutionKey.DrumGrooveChoice).mode)
+        assertTrue(EvolutionSounds.selected(house.evolution,Voice.Melody).any { it.timbre == SynthTimbre.MutedGuitar })
+    }
+
     @Test fun sparseAndDensePresetsUseDifferentLayers() {
         val presets = FactoryPresets.all
         assertEquals(setOf(Voice.Melody), presets.getValue("Bamboo Night").enabledLayers)

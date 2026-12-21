@@ -738,7 +738,7 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
             FieldLabel("Waveform")
             Choices { Wave.entries.forEach { Choice(it.name,i.wave == it) { update(i.copy(wave = it)) } } }
         }
-        if (i.timbre in listOf(SynthTimbre.Supersaw,SynthTimbre.Pluck,SynthTimbre.CloudPad)) {
+        if (i.timbre in listOf(SynthTimbre.Supersaw,SynthTimbre.Pluck,SynthTimbre.CloudPad,SynthTimbre.DrawbarOrgan,SynthTimbre.MutedGuitar)) {
             SliderSetting("Brightness",i.harmonicContent,0f..1f) { update(i.copy(harmonicContent = it)) }
         }
         if (i.timbre == SynthTimbre.WarmBass) {
