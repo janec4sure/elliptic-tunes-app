@@ -24,8 +24,9 @@ zones at playback.
 The [candidate inventory](rkhive-candidates.json) records 242 archive links
 listed by RKhive. Links are candidates, including banks and non-instrument
 material. They do not establish rights to underlying recordings. RKhive's
-[legal page](https://rkhive.com/legal.html) describes CC0. Check the specific
-archive notice and original recording provenance before public distribution.
+[legal page](https://rkhive.com/legal.html) describes CC0. Record the specific
+archive notice and original recording provenance. Experimental releases may
+include unverified sources under the policy below.
 
 Download a candidate to a local directory and inspect it with
 `python3 tools/import_soundfont.py SOURCE.zip`. Convert a preset with
@@ -35,7 +36,7 @@ zone mappings. Keep unapproved conversions outside the repository. The
 converter supports one SF2 per ZIP and reports unsupported tuning or stereo
 pairs. Large banks may require splitting or manual work.
 
-After listening and rights review, prepare a JSON array with `conversion`
+After listening and recording source details, prepare a JSON array with `conversion`
 (path to conversion JSON), `family` (Keys, Bass, Strings, Winds, Synths,
 Percussion or Voices), `uses` (Melody, Bass, Harmony, Texture), `source`,
 `license` (CC0-1.0 or CC-BY-4.0), `credit` and `rightsEvidence`.
@@ -45,12 +46,22 @@ and modification notices in release documentation. The existing release
 workflow uploads registered packs separately from the APK. Set the release tag
 to the version that actually hosts those packs.
 
-The locally tested J-Rhodes archive produced a roughly 72 MB pack. Its archive
+The J-Rhodes archive produces a roughly 72 MB optional pack. Its archive
 contains a general RKhive CC0 notice, and original recording provenance remains
-unverified. It is excluded from public releases pending clearance. No RKhive
-recordings are included in this release.
+unverified. It is included in experimental releases and marked for review
+before App Store submission.
 
 The optional Pipe organ pack adds quiet and full pipe-organ recordings from
 VCSL under CC0. It is available from the browser and eligible for melody and
 harmony Evolution after installation. Rebuild it with
 `python3 tools/import_pipe_organ.py`.
+
+## Experimental releases
+
+Unverified sources may be registered with `--allow-unverified` and
+`license: "Unverified"`. They remain marked for review in
+`docs/imported-soundfont-credits.json`. The J-Rhodes Clean pack is experimental
+and its original recording rights remain unverified. It is downloadable from
+GitHub Releases. Before App Store submission, review source ownership and
+redistribution rights for every marked sound. Replace or remove anything that
+cannot be cleared. See the repository's App Store submission rule.

@@ -45,3 +45,7 @@ The separate Stereo grand piano patch uses a Kawai grand.
 The optional Pipe organ pack uses Versilian Studios VCSL recordings under
 CC0 1.0. The recordings were resampled and trimmed. Source URLs and hashes
 are recorded in `SAMPLE_LICENSES.json`.
+
+The optional J-Rhodes Clean experimental pack comes from RKhive. The archive
+includes a CC0 notice, but original recording ownership remains unverified.
+See `docs/imported-soundfont-credits.json` for provenance and review status.

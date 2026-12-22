@@ -50,6 +50,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("review",type=pathlib.Path)
     parser.add_argument("--release-tag",required=True)
+    parser.add_argument("--allow-unverified",action="store_true",
+                        help="Include experimental sounds pending app-store licensing review")
     args = parser.parse_args()
     if not args.release_tag.startswith("v") or not all(c.isalnum() or c in ".-_" for c in args.release_tag):
         parser.error("Invalid release tag")
@@ -59,8 +61,11 @@ def main():
     for item in items:
         if item["family"] not in FAMILIES or not item["uses"] or not set(item["uses"]) <= USES:
             raise ValueError("Invalid family or uses")
-        if item["license"] not in ("CC0-1.0","CC-BY-4.0") or not all(item.get(k) for k in ("source","credit","rightsEvidence")):
-            raise ValueError("Explicit redistribution evidence and credit required")
+        verified = item["license"] in ("CC0-1.0","CC-BY-4.0") and bool(item.get("rightsEvidence"))
+        experimental = args.allow_unverified and item["license"] == "Unverified"
+        if not (verified or experimental) or not all(item.get(k) for k in ("source","credit")):
+            raise ValueError("License evidence or explicit experimental approval and source credit required")
+        item["reviewBeforeAppStore"] = experimental
         meta_path = pathlib.Path(item["conversion"])
         meta = json.loads(meta_path.read_text())
         raw = meta_path.with_suffix(".etpack").read_bytes()

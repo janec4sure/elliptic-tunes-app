@@ -18,5 +18,9 @@
   "organ-keys": {
     "bytes": 2647101,
     "sha256": "861f6d2214d2299d6ebb279eb8ca15d048ac0174fb06ffcffff636ae92d87ef9"
+  },
+  "rk-keys": {
+    "bytes": 75741662,
+    "sha256": "f1f9270c88531eccd3c31e6f3f37db9014bb3d491a9fa03146c0cfe8207c39be"
   }
 }

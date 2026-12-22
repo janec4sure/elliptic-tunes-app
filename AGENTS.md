@@ -40,3 +40,11 @@
   forcing playback and muting. Keep the selected state visible.
 - Apply this convention to new and revised Playground controls, including
   advanced controls when expanded.
+
+## App Store submission sound review
+
+Before submitting to either app store, review every sound in
+`docs/imported-soundfont-credits.json` marked `reviewBeforeAppStore`. Verify
+the original recording's ownership and redistribution license, record evidence
+and required attribution, and replace or remove sounds that cannot be cleared.
+This review includes downloadable GitHub packs and bundled resources.
