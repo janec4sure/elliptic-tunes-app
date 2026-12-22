@@ -129,7 +129,6 @@ private val editors = listOf(
     EditorSection("Rhythm", "Tempo, meter, note lengths and swing", "◷"),
     EditorSection("Melody", "Contour, range, leaps and resolution", "♫"),
     EditorSection("Structure", "Cells, motifs, phrases and seed", "▤"),
-    EditorSection("Instruments", "Sounds, drums, layers and effects", "≋"),
     EditorSection("Evolution", "Long-term sound changes and permissions", "↗"),
     EditorSection("Tracks", "Add and arrange independent musical parts", "≡"),
     EditorSection("Mix", "Shape stereo space, delay and room depth", "◈"),
@@ -394,7 +393,7 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                             Heading("Theory Playground")
                             Text("Configure each layer and the musical rules.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            listOf(6,7,4,8,0,1,2,3,5).forEach { index -> SectionCard(editors[index]) { section = index } }
+                            listOf(5,6,7,0,1,2,3,4).forEach { index -> SectionCard(editors[index]) { section = index } }
                         } else {
                             Heading(editors[selected].title)
                             Text(editors[selected].description, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -689,11 +688,10 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                         }
                     }
                 }
-                4 -> InstrumentEditor(c) { controller.configure(it) }
-                6 -> TrackEditor(c) { controller.configure(it) }
-                8 -> SoundLibraryEditor()
-                7 -> SpatialMixEditor(c, state) { controller.configure(it) }
-                5 -> {
+                5 -> TrackEditor(c) { controller.configure(it) }
+                7 -> SoundLibraryEditor()
+                6 -> SpatialMixEditor(c, state) { controller.configure(it) }
+                4 -> {
                     EvolutionEditor(c) { controller.configure(it) }
                     Text("Grid · brighter teal means a larger change from the preset. Pixels flip when their color changes. Blue means evolving, gray fixed, dark off.",
                         style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -702,129 +700,6 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
             }
 }
 
-@Composable private fun InstrumentEditor(c: GenerationConfig, change: (GenerationConfig)->Unit) {
-    var voice by remember { mutableStateOf(Voice.Melody) }
-    val i = c.instrument(voice)
-    fun update(v: Instrument) = change(when(voice) {
-        Voice.Melody -> c.copy(melody = v)
-        Voice.Bass -> c.copy(bass = v)
-        Voice.Harmony -> c.copy(harmony = v)
-    })
-    val controller = Tunes.controller
-    val player by controller.state.collectAsState()
-    var drumsSelected by remember { mutableStateOf(false) }
-    var drumPart by remember { mutableStateOf(Drum.Clap) }
-    Heading("Layer mixer")
-    Choices {
-        Voice.entries.forEach { Choice(it.name,!drumsSelected && voice == it) { voice = it; drumsSelected = false } }
-        Choice("Drums",drumsSelected) { drumsSelected = true }
-    }
-    if (drumsSelected) {
-        Toggle("Drums enabled", c.drumsEnabled) { change(c.copy(drumsEnabled = it)) }
-        if (c.drumsEnabled) SubControls {
-            FieldLabel("Drum sound")
-            Choices { DrumKit.entries.forEach { kit ->
-                Choice(kit.name,c.drumKit == kit) { change(c.copy(drumKit = kit)) }
-            } }
-        }
-        FieldLabel("Drum groove")
-        Choices { DrumGroove.entries.forEach {
-            Choice(it.name,c.drumGroove == it) { controller.configure(c.withDrumVoicing(it)) }
-        } }
-        if (c.drumGroove != DrumGroove.Off) {
-            SliderSetting("Drum level",c.drumLevel,0f..1f) { controller.configure(c.copy(drumLevel = it)) }
-            SliderSetting("Percussion brightness",c.drumTone,0f..1f) { controller.configure(c.copy(drumTone = it)) }
-            FieldLabel("Solo percussion")
-            Choices {
-                Choice("All",c.soloDrum == null) { controller.configure(c.copy(soloDrum = null)) }
-                Drum.entries.forEach { d ->
-                    Choice(d.name,c.soloDrum == d) { controller.configure(c.copy(soloDrum = d)) }
-                }
-            }
-            AdvancedControls("individual drum levels") {
-                Drum.entries.forEach { d ->
-                    SliderSetting(d.name,c.drumLevels[d] ?: 1.0,0f..1f) {
-                        controller.configure(c.copy(drumLevels = c.drumLevels + (d to it)))
-                    }
-                }
-            }
-            if (c.drumGroove != DrumGroove.Off) {
-                SliderSetting("Drum variation",c.drumVariation,0f..1f) { controller.configure(c.copy(drumVariation = it)) }
-            }
-            EffectsEditor(c.drumEffects, { change(c.copy(drumEffects = it)) }, prefix = "Drum ")
-        }
-        Heading("Percussion effects")
-        Text("Choose a sound to edit its effects before the drum mix bus.")
-        Choices { Drum.entries.forEach { d -> Choice(d.name,drumPart == d) { drumPart = d } } }
-        val fx = c.drumPartEffects[drumPart] ?: Effects()
-        fun updatePart(value: Effects) = change(c.copy(drumPartEffects = c.drumPartEffects + (drumPart to value)))
-        EffectsEditor(fx, ::updatePart)
-        return
-    }
-    Toggle("${voice.name} enabled", voice in c.enabledLayers) { enabled ->
-        change(c.copy(enabledLayers = if (enabled) c.enabledLayers + voice else c.enabledLayers - voice))
-    }
-    FieldLabel("Sound source")
-    var menu by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton(onClick = { menu = true }) {
-            Text((InstrumentCatalog.find(i.sample)?.label ?: "Synth · ${scaleLabelForSynth(i.timbre)}") + "  ▾")
-        }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            Text("Synth engines", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-            SynthTimbre.entries.forEach { timbre ->
-                DropdownMenuItem(text = { Text(scaleLabelForSynth(timbre)) }, onClick = {
-                    update(i.copy(sample = null, timbre = timbre)); menu = false
-                })
-            }
-            Text("Sampled instruments", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-            InstrumentCatalog.patches.forEach { patch ->
-                DropdownMenuItem(text = { Text(patch.label + (patch.program?.let { " · GM " + (it+1) } ?: "") +
-                    (patch.pack?.let { " · Pack" } ?: "")) },
-                    onClick = { update(InstrumentCatalog.instrument(patch,i)); menu = false })
-            }
-        }
-    }
-    if (i.sample == null) SubControls {
-        if (i.timbre == SynthTimbre.ElectricPiano) {
-            Text("Electric Piano uses a synthesized tone. Sampled pianos are available in the same menu.",
-                style = MaterialTheme.typography.bodySmall)
-        }
-        if (i.timbre == SynthTimbre.Basic) {
-            FieldLabel("Waveform")
-            Choices { Wave.entries.forEach { Choice(it.name,i.wave == it) { update(i.copy(wave = it)) } } }
-        }
-        if (i.timbre in listOf(SynthTimbre.Supersaw,SynthTimbre.Pluck,SynthTimbre.CloudPad,SynthTimbre.DrawbarOrgan,SynthTimbre.MutedGuitar)) {
-            SliderSetting("Brightness",i.harmonicContent,0f..1f) { update(i.copy(harmonicContent = it)) }
-        }
-        if (i.timbre == SynthTimbre.WarmBass) {
-            SliderSetting("Bass harmonics",i.harmonicContent,0f..1f) { update(i.copy(harmonicContent = it)) }
-        }
-    }
-    OutlinedButton(onClick = { controller.preview(i) }, enabled = player.status in listOf(PlayStatus.Stopped,PlayStatus.Playing,PlayStatus.Error)) {
-        Text("Preview sound · C4")
-    }
-    SliderSetting("Gain",i.gain,0f..1f) { update(i.copy(gain = it)) }
-    Heading("Layer effects")
-    Text("Effects apply to the selected musical layer.", style = MaterialTheme.typography.bodySmall)
-    EffectsEditor(i.effects) { update(i.copy(effects = it)) }
-    Heading("Master lo-fi effects")
-    SliderSetting("Warmth",c.loFi.warmth,0f..1f) { change(c.copy(loFi = c.loFi.copy(warmth = it))) }
-    SliderSetting("Noise",c.loFi.noise,0f..1f) { change(c.copy(loFi = c.loFi.copy(noise = it))) }
-    SliderSetting("Flutter",c.loFi.flutter,0f..1f) { change(c.copy(loFi = c.loFi.copy(flutter = it))) }
-    AdvancedControls("sound shaping") {
-      SubControls {
-        SpatialSoundControls(i,{ update(it) })
-        SliderSetting("Octave shift",i.octave.toDouble(),-2f..2f) { update(i.copy(octave = it.roundToInt())) }
-        SliderSetting("Low-pass Hz",i.cutoff,40f..20000f) { update(i.copy(cutoff = it)) }
-        SliderSetting("Filter resonance",i.resonance,0.5f..8f) { update(i.copy(resonance = it)) }
-        SliderSetting("Attack seconds",i.envelope.attack,0.001f..5f) { update(i.copy(envelope = i.envelope.copy(attack = it))) }
-        SliderSetting("Decay seconds",i.envelope.decay,0.001f..5f) { update(i.copy(envelope = i.envelope.copy(decay = it))) }
-        SliderSetting("Sustain",i.envelope.sustain,0f..1f) { update(i.copy(envelope = i.envelope.copy(sustain = it))) }
-        SliderSetting("Release seconds",i.envelope.release,0.005f..5f) { update(i.copy(envelope = i.envelope.copy(release = it))) }
-      }
-    }
-}
 @Composable private fun SpatialSoundControls(i: Instrument, change: (Instrument)->Unit) {
     SliderSetting("Pan",i.pan,-1f..1f) { change(i.copy(pan = it)) }
     if (InstrumentCatalog.find(i.sample)?.stereo == true) {
@@ -974,6 +849,27 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
 @Composable private fun SpatialMixEditor(c: GenerationConfig, state: PlayerState, change: (GenerationConfig) -> Unit) {
     val mix = c.trackMix
     MixingEditor(c, state, change)
+    AdvancedControls("drum processing") {
+        SubControls {
+            Text("Drum bus and percussion effects are shared by all drum tracks.")
+            EffectsEditor(c.drumEffects,{ change(c.copy(drumEffects = it)) },prefix = "Drum ")
+            var part by remember { mutableStateOf(Drum.Clap) }
+            FieldLabel("Percussion effects")
+            Choices { Drum.entries.forEach { d -> Choice(d.name,part == d) { part = d } } }
+            SubControls {
+                EffectsEditor(c.drumPartEffects[part] ?: Effects(), {
+                    change(c.copy(drumPartEffects = c.drumPartEffects + (part to it)))
+                })
+            }
+        }
+    }
+    AdvancedControls("master lo-fi") {
+        SubControls {
+            SliderSetting("Warmth",c.loFi.warmth,0f..1f) { change(c.copy(loFi = c.loFi.copy(warmth = it))) }
+            SliderSetting("Noise",c.loFi.noise,0f..1f) { change(c.copy(loFi = c.loFi.copy(noise = it))) }
+            SliderSetting("Flutter",c.loFi.flutter,0f..1f) { change(c.copy(loFi = c.loFi.copy(flutter = it))) }
+        }
+    }
     Text("Moving a simple control applies a combination of settings. You can fine tune the effects below.",
         style = MaterialTheme.typography.bodySmall)
     SliderSetting("Space",mix.spatialMacros.space,0f..1f) { change(c.withSpatialMacro("Space",it)) }
@@ -1669,6 +1565,30 @@ private fun evolutionLabel(key: EvolutionKey) =
     val t = tracks.firstOrNull { it.id == selected }
     if (t == null) {
         Text("Tracks can share a role and play independently.")
+        AdvancedControls("shared drum sound") {
+            SubControls {
+                Text("These settings apply to all drum tracks.")
+                FieldLabel("Drum kit")
+                Choices { DrumKit.entries.forEach { kit ->
+                    Choice(kit.name,c.drumKit == kit) { change(c.copy(drumKit = kit)) }
+                } }
+                SliderSetting("Percussion brightness",c.drumTone,0f..1f) { change(c.copy(drumTone = it)) }
+                SliderSetting("Drum variation",c.drumVariation,0f..1f) { change(c.copy(drumVariation = it)) }
+                if (c.soloDrum != null) {
+                    Text("This preset has a legacy percussion solo enabled.")
+                    TextButton(onClick = { change(c.copy(soloDrum = null)) }) { Text("Clear solo") }
+                }
+                AdvancedControls("legacy drum levels") {
+                    SubControls {
+                        Drum.entries.forEach { part ->
+                            SliderSetting(part.name,c.drumLevels[part] ?: 1.0,0f..1f) {
+                                change(c.copy(drumLevels = c.drumLevels + (part to it)))
+                            }
+                        }
+                    }
+                }
+            }
+        }
         AdvancedControls("role buses and shared returns") {
             SubControls {
                 TrackRole.entries.forEach { role ->
@@ -1790,6 +1710,7 @@ private fun evolutionLabel(key: EvolutionKey) =
                 }) }
             }
         }
+        OutlinedButton(onClick = { Tunes.controller.preview(t.instrument) }) { Text("Preview sound · C4") }
     } else Text("Synthesized drum kit")
     SliderSetting("Gain",t.instrument.gain,0f..1f) { update(t.copy(instrument = t.instrument.copy(gain = it))) }
     if (t.role == TrackRole.Drums)
@@ -1799,6 +1720,14 @@ private fun evolutionLabel(key: EvolutionKey) =
         AdvancedControls("sound shaping") {
           SubControls {
             SpatialSoundControls(t.instrument,{ update(t.copy(instrument = it)) })
+            if (t.instrument.sample == null && t.instrument.timbre == SynthTimbre.Basic) {
+                FieldLabel("Waveform")
+                Choices { Wave.entries.forEach { wave ->
+                    Choice(wave.name,t.instrument.wave == wave) {
+                        update(t.copy(instrument = t.instrument.copy(wave = wave)))
+                    }
+                } }
+            }
             SliderSetting("Octave",t.instrument.octave.toDouble(),-2f..2f) { update(t.copy(instrument = t.instrument.copy(octave = it.roundToInt()))) }
             SliderSetting("Harmonic content",t.instrument.harmonicContent,0f..1f) { update(t.copy(instrument = t.instrument.copy(harmonicContent = it))) }
             SliderSetting("Attack",t.instrument.envelope.attack,0.001f..2f) { update(t.copy(instrument = t.instrument.copy(envelope = t.instrument.envelope.copy(attack = it)))) }
