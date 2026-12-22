@@ -294,9 +294,11 @@ internal fun GenerationConfig.withLegacyTrackSwitches(base: GenerationConfig): G
     })
 }
 
-/** Track labels are presentation metadata and must never invalidate scheduled audio. */
+/** Labels and evolution permissions do not change the currently scheduled audio. */
 internal fun GenerationConfig.audioSettings(): GenerationConfig =
-    copy(volume = 1.0, tracks = resolvedTracks().map { it.copy(name = "") })
+    copy(volume = 1.0, evolution = EvolutionSettings(), tracks = resolvedTracks().map {
+        it.copy(name = "",evolution = TrackEvolution.Evolving,evolutionRules = emptyMap())
+    })
 
 /** Adopt the shared mix once for legacy presets. Explicit track mixes are preserved. */
 fun GenerationConfig.migrateTrackMix(): GenerationConfig {

@@ -546,6 +546,9 @@ class PlaybackController {
                             nextFrame = renderer.frame
                             lastRebuild = renderer.frame
                         } else if (!musicalChange) {
+                            // Evolution permissions affect future scenes. Keep the current
+                            // schedule and sounding voices while using the new rules next time.
+                            config = requested
                             lastRequested = requested
                         }
                         if (current != null && !renderer.blending && evolutionRevision.value != appliedEvolution &&

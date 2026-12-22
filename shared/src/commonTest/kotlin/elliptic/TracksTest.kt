@@ -6,6 +6,14 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 
 class TracksTest {
+    @Test fun evolutionEditsLeaveScheduledAudioIntact() {
+        val base = FactoryPresets.all.getValue("Deep House")
+        val edited = base.copy(evolution = base.evolution.copy(enabled = false,amount = 0.7),
+            tracks = base.tracks!!.map { it.copy(evolution = TrackEvolution.Fixed,
+                evolutionRules = mapOf(EvolutionKey.MelodyGain to EvolutionRule(EvolutionMode.Fixed))) })
+        assertEquals(base.audioSettings(),edited.audioSettings())
+        assertNotEquals(base,edited)
+    }
     private val engine = CompositionEngine()
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 

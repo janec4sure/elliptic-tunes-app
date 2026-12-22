@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.lerp
@@ -307,8 +308,8 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                                 }
                             }
                             PlayerArrangement(state, displayConfig,controller)
-                            EvolutionIndicator(state,displayConfig, { page = 2; section = 5 }, { controller.requestEvolution() })
-                            TrackView(state, displayConfig)
+                            EvolutionIndicator(state,displayConfig, { page = 2; section = 4 }, { controller.requestEvolution() })
+                            TrackView(state, displayConfig) { page = 2; section = 5 }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Symbol(Glyph.Volume, MaterialTheme.colorScheme.onSurfaceVariant)
                                 Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
@@ -966,78 +967,8 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
     }
 }
 
-@Composable private fun TrackView(state: PlayerState, config: GenerationConfig) {
-    if (config.tracks != null || state.config.tracks != null) {
-        DynamicTrackView(state,config.copy(tracks = config.tracks ?: state.config.tracks))
-        return
-    }
-    val lanes = listOf("Melody", "Bass", "Harmony", "Drums")
-    val colors = listOf(AppColors.primary, AppColors.bass, AppColors.harmony, AppColors.drums)
-    val bar = config.meter.ticks.toDouble()
-    val span = bar*3
-    val start = state.playTick-span*0.25
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        lanes.forEachIndexed { lane, label ->
-            val notes = state.liveEvents.mapNotNull { e ->
-                val belongs = if (lane == 3) e.drum != null else e.drum == null && e.voice.ordinal == lane
-                if (!belongs || e.start+e.duration <= start || e.start >= start+span) return@mapNotNull null
-                val rows = if (lane == 3) Drum.entries.size else 36
-                val pitch = when (lane) {
-                    0 -> e.pitch-48
-                    1 -> e.pitch-24
-                    2 -> e.pitch-42
-                    else -> e.drum!!.ordinal
-                }.coerceIn(0,rows-1)
-                val row = 1f/rows
-                val y = if (lane == 3) (pitch+0.5f)*row else (rows-pitch-0.5f)*row
-                val height = maxOf(row, 2.5f/54f).coerceAtMost(1f)
-                val top = (y-height/2).coerceIn(0f,1f-height)
-                val (left,right) = noteWindowBounds(e.start,e.duration,start,span) ?: return@mapNotNull null
-                val bounds = HighlightNote(left,top,right,top+height,colors[lane].toArgb())
-                val sounding = state.status == PlayStatus.Playing &&
-                    e.start <= state.playTick && state.playTick < e.start+e.duration
-                bounds to (sounding to (0.82 + 0.18*e.velocity).toFloat().coerceIn(0.82f,1f))
-            }
-            // Native HDR surfaces draw the complete track on iOS and Android.
-            // The Compose canvas remains available on displays without HDR.
-            val hdrNotes = buildList {
-                add(HighlightNote(0f,0f,1f,1f,AppColors.plotBackground.toArgb()))
-                notes.forEach { (bounds, status) ->
-                    val (sounding, opacity) = status
-                    val color = if (sounding) colors[lane] else lerp(AppColors.plotBackground, colors[lane], opacity)
-                    add(bounds.copy(rgb = color.toArgb(), glow = sounding))
-                }
-                barDividers(start,bar,span).forEach { x ->
-                    add(HighlightNote(x,0f,(x+0.004f).coerceAtMost(1f),1f,AppColors.plotBarGrid.toArgb()))
-                }
-                state.liveSections.filter { it.begins && it.start.toDouble() in start..(start+span) }.forEach {
-                    val x = ((it.start-start)/span).toFloat()
-                    add(HighlightNote(x,0f,(x+0.005f).coerceAtMost(1f),1f,
-                        lerp(sectionColor(it.type),AppColors.onSurface,0.4f).toArgb()))
-                }
-                add(HighlightNote(0.248f,0f,0.252f,1f,AppColors.cursorLight.toArgb()))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Canvas(Modifier.size(7.dp)) { drawCircle(colors[lane]) }
-                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Box(Modifier.fillMaxWidth().height(54.dp).clip(MaterialTheme.shapes.small).background(AppColors.plotBackground)) {
-              Canvas(Modifier.matchParentSize()) {
-                val width = size.width
-                notes.forEach { (note, status) ->
-                    val (sounding, opacity) = status
-                    val color = if (sounding) lerp(colors[lane], AppColors.cursorLight, 0.22f)
-                        else colors[lane].copy(alpha = opacity)
-                    drawRect(color, Offset(note.left*width,note.top*size.height),
-                        Size((note.right-note.left)*width, (note.bottom-note.top)*size.height))
-                }
-                drawTimeDividers(start,bar,span,state.liveSections)
-                drawLine(AppColors.cursorLight, Offset(width*0.25f,0f), Offset(width*0.25f,size.height), 2f)
-              }
-              HdrHighlights(Modifier.matchParentSize(), hdrNotes)
-            }
-        }
-    }
+@Composable private fun TrackView(state: PlayerState, config: GenerationConfig, open: () -> Unit) {
+    DynamicTrackView(state,config.copy(tracks = config.tracks ?: state.config.tracks),open)
 }
 
 @Composable private fun PianoRoll(events: List<ScoreEvent>) {
@@ -1558,39 +1489,105 @@ private fun evolutionLabel(key: EvolutionKey) =
         dismissButton = { TextButton(onClick = { dialog = false }) { Text("Cancel") } })
 }
 
-@Composable private fun DynamicTrackView(state: PlayerState, config: GenerationConfig) {
+private fun trackColor(role: TrackRole): Color = when (role) {
+    TrackRole.Melody -> AppColors.primary
+    TrackRole.Bass -> AppColors.bass
+    TrackRole.Harmony -> AppColors.harmony
+    TrackRole.Drums -> AppColors.drums
+    TrackRole.Atmosphere -> AppColors.secondary
+    TrackRole.FX -> AppColors.curve
+}
+
+@Composable private fun DynamicTrackView(state: PlayerState, config: GenerationConfig, open: () -> Unit) {
     var expanded by remember { mutableStateOf(setOf<TrackRole>()) }
     val names = state.config.tracks.orEmpty().associate { it.id to it.name }
     val tracks = config.resolvedTracks().map { it.copy(name = names[it.id] ?: it.name) }
-    val span = config.meter.ticks*3.0
+    val bar = config.meter.ticks.toDouble()
+    val span = bar*3
     val start = state.playTick-span*0.25
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        TrackRole.entries.forEach { role ->
+    val playing = state.status == PlayStatus.Playing
+    val order = listOf(TrackRole.Melody,TrackRole.Bass,TrackRole.Harmony,TrackRole.Drums,
+        TrackRole.Atmosphere,TrackRole.FX)
+    Column(Modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        order.forEach { role ->
             val group = tracks.filter { it.role == role }
-            if (group.isNotEmpty()) {
-                Text("${if (role in expanded) "▾" else "▸"} ${role.name} · ${group.size}",
-                    Modifier.clickable { expanded = if (role in expanded) expanded-role else expanded+role },
-                    style = MaterialTheme.typography.labelLarge)
-                val rows = if (role in expanded) group.map { it.id to it.name } else listOf(null to role.name)
-                rows.forEach { (id,label) ->
-                    if (id != null) Text(label,style = MaterialTheme.typography.labelSmall)
-                    Canvas(Modifier.fillMaxWidth().height(44.dp).clip(MaterialTheme.shapes.small).background(AppColors.plotBackground)) {
-                        val notes = state.liveEvents.filter { e ->
-                            (id?.let { target -> e.trackId == target || (e.trackId == null &&
-                                group.any { it.id == target && it.legacy && if (it.role == TrackRole.Drums) e.drum != null
-                                    else e.drum == null && e.voice == it.role.voice() }) }
-                                ?: group.any { it.id == e.trackId || (e.trackId == null && it.legacy &&
-                                    if (it.role == TrackRole.Drums) e.drum != null else e.drum == null && e.voice == it.role.voice()) }) &&
-                                e.start+e.duration > start && e.start < start+span
+            if (group.isEmpty()) return@forEach
+            val color = trackColor(role)
+            Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
+                Text(if (role in expanded) "▾" else "▸",
+                    Modifier.clickable { expanded = if (role in expanded) expanded-role else expanded+role }
+                        .padding(horizontal = 8.dp,vertical = 3.dp),
+                    color = color,style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.weight(1f).clickable(onClick = open),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Canvas(Modifier.size(8.dp)) { drawCircle(color) }
+                    Text("${role.name} · ${group.size}",style = MaterialTheme.typography.labelLarge,
+                        color = AppColors.onSurface)
+                }
+            }
+            val rows = if (role in expanded) group.map { it.id to it.name } else listOf(null to role.name)
+            rows.forEach { (id,label) ->
+                if (id != null) Text(label,Modifier.clickable(onClick = open),
+                    style = MaterialTheme.typography.labelSmall,color = color)
+                val notes = state.liveEvents.filter { e ->
+                    group.any { t ->
+                        (id == null || t.id == id) && (e.trackId == t.id || (e.trackId == null && t.legacy &&
+                            if (t.role == TrackRole.Drums) e.drum != null
+                            else e.drum == null && e.voice == t.role.voice()))
+                    } && e.start+e.duration > start && e.start < start+span
+                }
+                Canvas(Modifier.fillMaxWidth().height(if (id == null) 60.dp else 48.dp)
+                    .clip(MaterialTheme.shapes.medium).background(AppColors.plotBackground)
+                    .clickable(onClick = open)
+                    .semantics { contentDescription = "${role.name} track visualization. Open Tracks" }) {
+                    val w = size.width
+                    val h = size.height
+                    if (playing) {
+                        val currentBar = kotlin.math.floor(state.playTick/bar)*bar
+                        val left = ((currentBar-start)/span).toFloat().coerceIn(0f,1f)*w
+                        val right = ((currentBar+bar-start)/span).toFloat().coerceIn(0f,1f)*w
+                        if (right > left) drawRect(color.copy(alpha = 0.09f),Offset(left,0f),Size(right-left,h))
+                    }
+                    // Beat lines and bar lines share the same score clock as the notes.
+                    val firstBeat = kotlin.math.floor(start/QUARTER).toLong()
+                    val lastBeat = kotlin.math.ceil((start+span)/QUARTER).toLong()
+                    for (beat in firstBeat..lastBeat) {
+                        val x = ((beat*QUARTER-start)/span).toFloat()*w
+                        if (x < 0f || x > w) continue
+                        val isBar = (beat*QUARTER) % config.meter.ticks == 0L
+                        drawLine(if (isBar) AppColors.plotBarGrid else AppColors.plotGrid,
+                            Offset(x,0f),Offset(x,h),if (isBar) 1.5.dp.toPx() else 0.7.dp.toPx())
+                    }
+                    for (e in notes) {
+                        val (left,right) = noteWindowBounds(e.start,e.duration,start,span) ?: continue
+                        val fraction = if (role == TrackRole.Drums) {
+                            (e.drum?.ordinal ?: 0).toFloat()/Drum.entries.size
+                        } else {
+                            val range = if (role == TrackRole.Bass) 24..60 else 48..88
+                            (range.last-e.pitch).toFloat()/(range.last-range.first)
+                        }.coerceIn(0f,1f)
+                        val height = (if (role == TrackRole.Drums) 5.dp else 7.dp).toPx().coerceAtMost(h)
+                        val y = (fraction*(h-height)).coerceIn(0f,h-height)
+                        val x = left*w
+                        val width = ((right-left)*w).coerceAtLeast(0f)
+                        if (width <= 0f) continue
+                        val sounding = playing && e.start <= state.playTick && state.playTick < e.start+e.duration
+                        val radius = CornerRadius(minOf(height/2,width/2))
+                        val strength = (0.58f+0.36f*e.velocity.toFloat()).coerceIn(0.58f,0.98f)
+                        if (sounding) {
+                            drawRoundRect(color.copy(alpha = 0.28f),Offset((x-2.dp.toPx()).coerceAtLeast(0f),(y-2.dp.toPx()).coerceAtLeast(0f)),
+                                Size((width+4.dp.toPx()).coerceAtMost(w-x+2.dp.toPx()),(height+4.dp.toPx()).coerceAtMost(h-y+2.dp.toPx())),
+                                CornerRadius(height/2))
                         }
-                        notes.forEach { e ->
-                            val (left,right) = noteWindowBounds(e.start,e.duration,start,span) ?: return@forEach
-                            val y = ((127-e.pitch)/127f*size.height).coerceIn(0f,size.height-3f)
-                            drawRect(AppColors.primary,Offset(left*size.width,y),
-                                Size((right-left)*size.width,3f))
-                        }
-                        drawTimeDividers(start,config.meter.ticks.toDouble(),span,state.liveSections)
-                        drawLine(AppColors.cursorLight,Offset(size.width*0.25f,0f),Offset(size.width*0.25f,size.height),2f)
+                        drawRoundRect(Brush.verticalGradient(listOf(
+                            if (sounding) AppColors.cursorLight else color.copy(alpha = strength),
+                            color.copy(alpha = if (sounding) 1f else 0.7f)),startY = y,endY = y+height),
+                            Offset(x,y),Size(width,height),radius)
+                    }
+                    if (playing) {
+                        val x = w*0.25f
+                        drawLine(AppColors.cursorLight,Offset(x,0f),Offset(x,h),1.5.dp.toPx())
                     }
                 }
             }
