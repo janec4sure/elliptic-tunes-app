@@ -36,3 +36,8 @@ PCM. Source files are pinned through the
 [VocalSet voicebank mirror](https://github.com/mblackman/vocalset-vowel-voicebanks).
 Individual source URLs and checksums are in `SAMPLE_LICENSES.json`.
 Rebuild with `python3 tools/import_atmospheric_voices.py` and ffmpeg.
+
+The Steinway B grand uses stereo VCSL close recordings under CC0 1.0.
+The bundled C and F-sharp samples in octaves 3–5 are resampled to 22.05 kHz and trimmed
+to six seconds. Rebuild with `python3 tools/import_steinway.py` and ffmpeg.
+The separate Stereo grand piano patch uses a Kawai grand.

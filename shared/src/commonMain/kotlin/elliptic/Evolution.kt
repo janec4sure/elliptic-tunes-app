@@ -73,7 +73,7 @@ import kotlin.math.abs
 object EvolutionSounds {
     private fun sampled(id: String) = Instrument(sample = id, envelope = InstrumentCatalog.find(id)!!.envelope)
     fun curated(voice: Voice): List<Instrument> = when(voice) {
-        Voice.Melody -> listOf(sampled("piano"),sampled("vibraphone"),sampled("koto"),sampled("flute"),
+        Voice.Melody -> listOf(sampled("steinway-grand"),sampled("stereo-piano"),sampled("stereo-vibraphone"),sampled("koto"),sampled("flute"),
             Instrument(timbre = SynthTimbre.Pluck),Instrument(timbre = SynthTimbre.CloudPad))
         Voice.Bass -> listOf(Instrument(timbre = SynthTimbre.WarmBass),Instrument(Wave.Sine),sampled("cello"))
         Voice.Harmony -> listOf(sampled("electric-piano"),sampled("harp"),sampled("piano"),

@@ -737,5 +737,59 @@
     "sha256": "ec140fafe4622044e5f537706efad414ee144b79870ff4c8ad6ff739bfec39e7",
     "credit": "Wilkins, Seetharaman, Wahl and Pardo, VocalSet (ISMIR 2018)",
     "modifications": "Selected m2 vowel e; trimmed, tuned to C4, converted to mono 22050 Hz PCM16."
+  },
+  {
+    "file": "steinway-grand-C3.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_C3_vl3_rr1.wav",
+    "source_sha256": "9910a6e13c4572d78ed336f053132b3b806fa0483cc32a52730fdf18b4e72489",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL, Grand Piano Steinway B",
+    "sha256": "9fb40be0793d16add2a95145728faff784ae0d4905451cf54872b239f7fcf555",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 6 seconds; stereo retained."
+  },
+  {
+    "file": "steinway-grand-Fs3.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_F%233_vl3_rr1.wav",
+    "source_sha256": "f818d885b914206b932aff898d3c5eeedc2d53515b266fb44041c8ea0d441cd5",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL, Grand Piano Steinway B",
+    "sha256": "2919edf9c7e8a2068756ead918698ef3c55631dd237e6b43dbd672bcf888bf6b",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 6 seconds; stereo retained."
+  },
+  {
+    "file": "steinway-grand-C4.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_C4_vl3_rr1.wav",
+    "source_sha256": "1e7ec3baf2c9bb784d5c5bc1e3ff2a2dff70ceb2a9c887281a89b6a5df5a2e88",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL, Grand Piano Steinway B",
+    "sha256": "f69007dac19e869b6800e8d2cc82ca974ee375995e8fec52c22b3c28ffdb0ba6",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 6 seconds; stereo retained."
+  },
+  {
+    "file": "steinway-grand-Fs4.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_F%234_vl3_rr1.wav",
+    "source_sha256": "f1e94953958c04dd9768977581e94e1c55a4898cf68d5af09f9bc6f3b8dd9432",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL, Grand Piano Steinway B",
+    "sha256": "30fc7dcd163e131e3295c93bb0e1aadbe546615abf1d89e94b146b852d968679",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 6 seconds; stereo retained."
+  },
+  {
+    "file": "steinway-grand-C5.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_C5_vl3_rr1.wav",
+    "source_sha256": "c1251ce77aac2a28d475f12ccd7d183e427ac79950cb8776187a0ccd79f1328e",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL, Grand Piano Steinway B",
+    "sha256": "09c8e9fb2836f205d6424aa31cd989ff69265289bd7ac37ce873a49eafd1e0b3",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 6 seconds; stereo retained."
+  },
+  {
+    "file": "steinway-grand-Fs5.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_F%235_vl3_rr1.wav",
+    "source_sha256": "30ae5b3b74fe543e3f4dcf8f6df9cc1228285bf9f34810d5c511de1da5249f98",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL, Grand Piano Steinway B",
+    "sha256": "1b5b50176af6236ac560049ba612275c7e989312b3c03775f4792f3bcc3b00ad",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 6 seconds; stereo retained."
   }
 ]

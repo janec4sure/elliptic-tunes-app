@@ -11,7 +11,7 @@ because installed app versions reference their original pack release.
 
 Atmospheric Liquid DnB requires Atmospheric Voices. Its sustained air, lower
 harmony and distant echoes use distinct VocalSet singers. The main hook uses
-a synthesized drawbar organ. The pack contains mono
+the stereo Steinway B grand. The pack contains mono
 source recordings positioned and reverberated in the stereo mix. Credits and
 license links appear in Sound credits and in CREDITS.md. See
 SAMPLE_LICENSES.json for source and modification details.

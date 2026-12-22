@@ -14,8 +14,8 @@ class AtmosphericLiquidTest {
         val voices = c.tracks.mapNotNull { it.instrument.sample }.filter { it.startsWith("voice-") }
         assertEquals(setOf("voice-bloom","voice-velvet","voice-echo"),voices.toSet())
         val hook = c.tracks.first { it.id == "chop" }
-        assertNull(hook.instrument.sample)
-        assertEquals(SynthTimbre.DrawbarOrgan,hook.instrument.timbre)
+        assertEquals("steinway-grand",hook.instrument.sample)
+        assertTrue(InstrumentCatalog.find(hook.instrument.sample)!!.stereo)
         val fx = c.tracks.first { it.id == "spark" }
         assertEquals(setOf(SectionType.Build,SectionType.Return),fx.sections.filterValues { it }.keys)
         assertTrue(voices.all { InstrumentCatalog.find(it)?.pack == "atmospheric-voices" })
