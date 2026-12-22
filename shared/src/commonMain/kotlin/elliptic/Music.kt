@@ -27,6 +27,7 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
 @Serializable enum class Texture { Blocks, Arpeggio, Off, Stabs, Metered }
 @Serializable enum class BassPattern { Root, RootFifth, Walking, House, Metered, ChillHop, DrumAndBass }
 @Serializable enum class DrumGroove { Off, DeepHouse, ChillHop, Backbeat, Latin, DrumAndBass }
+@Serializable enum class DrumKit { Synth, Liquid, House, Dusty, Studio }
 @Serializable enum class Drum { Kick, Clap, Hat, ClosedHat, Snare, Rim, OpenHat }
 @Serializable enum class ArpPattern { Up, Down, UpDown }
 @Serializable enum class PhraseRelation { Repeat, Vary, Contrast }
@@ -112,7 +113,8 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
     val enabledLayers: Set<Voice> = Voice.entries.toSet(), val drumsEnabled: Boolean = true,
     val trackMix: TrackMixSettings = TrackMixSettings(),
     val arrangement: ArrangementSettings = ArrangementSettings(), val mixing: MixingSettings = MixingSettings(),
-    val evolution: EvolutionSettings = EvolutionSettings(), val tracks: List<MusicTrack>? = null
+    val evolution: EvolutionSettings = EvolutionSettings(), val tracks: List<MusicTrack>? = null,
+    val drumKit: DrumKit = DrumKit.Synth
 ) {
     fun validated(): GenerationConfig {
         val m = meter.takeIf { it.numerator in 1..12 && it.denominator in listOf(2,4,8,16) } ?: Meter()

@@ -63,7 +63,7 @@ data class MixVisual(val outgoing: GenerationConfig, val outgoingBar: Double, va
 data class PlayerState(val status: PlayStatus = PlayStatus.Stopped, val config: GenerationConfig = GenerationConfig(),
     val activeConfig: GenerationConfig = GenerationConfig(), val bar: Long = 0, val degree: Int = 0,
     val chords: List<Int> = emptyList(), val preview: List<ScoreEvent> = emptyList(), val error: String? = null,
-    val meter: MixMeter = MixMeter(), val playTick: Double = 0.0, val liveEvents: List<ScoreEvent> = emptyList(),
+    val missingPacks: Set<String> = emptySet(), val meter: MixMeter = MixMeter(), val playTick: Double = 0.0, val liveEvents: List<ScoreEvent> = emptyList(),
     val liveSections: List<VisibleSection> = emptyList(), val mixVisual: MixVisual? = null,
     val scene: SceneVisual? = null, val upcomingScene: String? = null, val mixCountdownSeconds: Int? = null, val nextMixDelaySeconds: Int = 1)
 @Serializable data class SavedSettings(val version: Int = 2, val current: GenerationConfig = GenerationConfig(),
@@ -211,7 +211,7 @@ object FactoryPresets {
             val stable = listOf(EvolutionKey.DrumGrooveChoice,EvolutionKey.BassPatternChoice,
                 EvolutionKey.BassSound,EvolutionKey.BassPan,EvolutionKey.Tempo)
             tracks.copy(seed = seeds[name] ?: config.seed, evolution = defaults.copy(rules = defaults.rules +
-                stable.associateWith { EvolutionRule(EvolutionMode.Fixed) })).withFactorySpatial(name).withFactoryDynamics(name)
+                stable.associateWith { EvolutionRule(EvolutionMode.Fixed) })).withFactorySpatial(name).withFactoryDynamics(name).withStageFourSound(name)
         }
     }
 }
@@ -257,7 +257,33 @@ class PlaybackController {
     }
     private fun persist() = store.write(json.encodeToString(SavedSettings(current = mutable.value.config,
         presets = presetFlow.value, bluetoothDelayMs = delayFlow.value, randomizeFactorySeed = randomizeSeedFlow.value)))
+    private var pendingPackConfig: GenerationConfig? = null
+    private var playAfterPacks = false
+    private fun missing(config: GenerationConfig): Set<String> {
+        SoundPacks.refresh()
+        return config.requiredPacks()-SoundPacks.status.value.installed
+    }
+    private fun requestPacks(config: GenerationConfig, packs: Set<String>, playAfter: Boolean) {
+        pendingPackConfig = config; playAfterPacks = playAfter
+        mutable.update { it.copy(missingPacks = packs) }
+    }
+    fun dismissPacks() {
+        pendingPackConfig = null; playAfterPacks = false
+        mutable.update { it.copy(missingPacks = emptySet()) }
+    }
+    fun completePacks() {
+        val next = pendingPackConfig ?: return
+        if (mutable.value.missingPacks.any { it !in SoundPacks.status.value.installed } || missing(next).isNotEmpty()) return
+        val start = playAfterPacks
+        dismissPacks()
+        if (next != mutable.value.config) { configure(next); presetRevision.value += 1 }
+        if (start) play()
+    }
     fun configure(config: GenerationConfig) {
+        if (mutable.value.status == PlayStatus.Playing || mutable.value.status == PlayStatus.Paused) {
+            val absent = missing(config)
+            if (absent.isNotEmpty()) { requestPacks(config,absent,false); return }
+        }
         val old = mutable.value.config
         var edited = config
         if (old.tracks != null && config.tracks == old.tracks) {
@@ -290,7 +316,7 @@ class PlaybackController {
         } else factory ?: presetFlow.value[name]
         selected?.let {
             configure(it)
-            presetRevision.value += 1
+            if (mutable.value.missingPacks.isEmpty()) presetRevision.value += 1
         }
     }
     fun importPreset(name: String, config: GenerationConfig): Boolean {
@@ -321,6 +347,12 @@ class PlaybackController {
         persist()
     }
     fun preview(instrument: Instrument) {
+        val pack = InstrumentCatalog.find(instrument.sample)?.pack
+        SoundPacks.refresh()
+        if (pack != null && pack !in SoundPacks.status.value.installed) {
+            requestPacks(mutable.value.config,setOf(pack),false)
+            return
+        }
         when (mutable.value.status) {
             PlayStatus.Playing -> previews.trySend(instrument)
             PlayStatus.Stopped, PlayStatus.Error -> {
@@ -328,7 +360,7 @@ class PlaybackController {
                 audition = scope.launch {
                     var sink: PlatformOutput? = null
                     try {
-                        val bank = withContext(Dispatchers.Default) { loadSamples() }
+                        val bank = withContext(Dispatchers.Default) { loadSamples(preview = instrument) }
                         val out = PlatformOutput(44100)
                         sink = out
                         out.start()
@@ -356,6 +388,8 @@ class PlaybackController {
         playbackStatusChanged(s)
     }
     fun play() {
+        val absent = missing(mutable.value.config)
+        if (absent.isNotEmpty()) { requestPacks(mutable.value.config,absent,true); return }
         if (mutable.value.status == PlayStatus.Playing || mutable.value.status == PlayStatus.Loading) return
         if (mutable.value.status == PlayStatus.Paused) {
             output?.start(); status(PlayStatus.Playing); return
@@ -365,7 +399,7 @@ class PlaybackController {
             var owned: PlatformOutput? = null
             try {
                 audition?.cancelAndJoin()
-                val bank = withContext(Dispatchers.Default) { loadSamples() }
+                val bank = withContext(Dispatchers.Default) { loadSamples(mutable.value.config) }
                 ensureActive()
                 val rate = 44100
                 val sink = PlatformOutput(rate)
@@ -410,6 +444,7 @@ class PlaybackController {
                     while (isActive) {
                         if (mutable.value.status == PlayStatus.Paused) { delay(20); continue }
                         val requested = mutable.value.config
+                        if (requested != lastRequested) withContext(Dispatchers.Default) { ensurePackedSamples(bank,requested) }
                         renderer.volume = requested.volume
                         while (timeline.size > 1 && timeline[0].end <= renderer.frame) timeline.removeAt(0)
                         val current = timeline.firstOrNull()
@@ -494,6 +529,7 @@ class PlaybackController {
                             appliedEvolution = evolutionRevision.value
                         }
                         previews.tryReceive().getOrNull()?.let { instrument ->
+                            withContext(Dispatchers.Default) { ensurePackedSamples(bank,preview = instrument) }
                             renderer.enqueue(listOf(RenderEvent(renderer.frame+512,rate.toLong(),60,0.8,instrument)))
                         }
                         val lookahead = (rate*60.0/config.bpm * config.meter.ticks/QUARTER *

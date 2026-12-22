@@ -132,7 +132,8 @@ private val editors = listOf(
     EditorSection("Instruments", "Sounds, drums, layers and effects", "≋"),
     EditorSection("Evolution", "Long-term sound changes and permissions", "↗"),
     EditorSection("Tracks", "Add and arrange independent musical parts", "≡"),
-    EditorSection("Mix", "Shape stereo space, delay and room depth", "◈")
+    EditorSection("Mix", "Shape stereo space, delay and room depth", "◈"),
+    EditorSection("Sound library", "Download and manage optional sounds", "♫")
 )
 
 private fun scaleLabelForSynth(t: SynthTimbre) = t.name.replace(Regex("([a-z])([A-Z])"), "$1 $2")
@@ -260,6 +261,8 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
     LaunchedEffect(page, section) { controller.showVisualization(page == 0 || (page == 2 && section == 7)) }
     DisposableEffect(Unit) { onDispose { controller.showVisualization(false) } }
     var name by remember { mutableStateOf("") }
+    val packs by SoundPacks.status.collectAsState()
+    LaunchedEffect(Unit) { SoundPacks.refresh() }
     val c = state.config
     val displayConfig = if (state.status == PlayStatus.Stopped || state.status == PlayStatus.Error) c else state.activeConfig
     PlatformBackHandler(page != 0) {
@@ -391,7 +394,7 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                             Heading("Theory Playground")
                             Text("Configure each layer and the musical rules.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            listOf(6,7,4,0,1,2,3,5).forEach { index -> SectionCard(editors[index]) { section = index } }
+                            listOf(6,7,4,8,0,1,2,3,5).forEach { index -> SectionCard(editors[index]) { section = index } }
                         } else {
                             Heading(editors[selected].title)
                             Text(editors[selected].description, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -451,6 +454,30 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                 }) { Text("Import") } },
                 dismissButton = { TextButton(onClick = { PresetFiles.clear() }) { Text("Cancel") } })
         }
+        if (state.missingPacks.isNotEmpty()) AlertDialog(
+            onDismissRequest = { controller.dismissPacks() },
+            title = { Text("Sound pack required") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Download the required sounds before continuing.")
+                    state.missingPacks.forEach { id ->
+                        PackCatalog.find(id)?.let { spec ->
+                            Text("${spec.title} · ${spec.bytes/1024} KB")
+                            if (id in packs.installed) Text("Installed",color = MaterialTheme.colorScheme.secondary)
+                            else if (packs.busy == id) LinearProgressIndicator(progress = {
+                                (packs.receivedBytes.toFloat()/spec.bytes).coerceIn(0f,1f)
+                            },modifier = Modifier.fillMaxWidth())
+                            else Button(onClick = { SoundPacks.download(id) }, enabled = packs.busy == null) {
+                                Text(if (packs.busy == id) "Downloading…" else "Download")
+                            }
+                        }
+                    }
+                    packs.message?.let { Text(it,style = MaterialTheme.typography.bodySmall) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { controller.completePacks() },
+                enabled = state.missingPacks.all { it in packs.installed }) { Text("Continue") } },
+            dismissButton = { TextButton(onClick = { controller.dismissPacks() }) { Text("Cancel") } })
         if (fileError != null) AlertDialog(onDismissRequest = { PresetFiles.dismissError() },
             title = { Text("Preset file") }, text = { Text("Could not read or write this preset file.") },
             confirmButton = { TextButton(onClick = { PresetFiles.dismissError() }) { Text("Close") } })
@@ -478,7 +505,7 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
             AlertDialog(onDismissRequest = { creditsDialog = false }, title = { Text("Sound credits") },
                 text = {
                     Column {
-                        Text("Piano, marimba and bowed psaltery · Versilian Community Sample Library, CC0.")
+                        Text("Piano, marimba, bowed psaltery, digital keys, bells and drum recordings · Versilian Community Sample Library, CC0.")
                         TextButton(onClick = { links.openUri("https://versilian-studios.com/vcsl/") }) { Text("Versilian Studios") }
                         Text("Additional GM sounds · FluidR3 GM by Frank Wen and contributors, via MIDI.js Soundfonts. Samples were trimmed and converted to mono.")
                         TextButton(onClick = { links.openUri("https://github.com/gleitz/midi-js-soundfonts") }) { Text("MIDI.js Soundfonts") }
@@ -664,6 +691,7 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                 }
                 4 -> InstrumentEditor(c) { controller.configure(it) }
                 6 -> TrackEditor(c) { controller.configure(it) }
+                8 -> SoundLibraryEditor()
                 7 -> SpatialMixEditor(c, state) { controller.configure(it) }
                 5 -> {
                     EvolutionEditor(c) { controller.configure(it) }
@@ -693,6 +721,12 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
     }
     if (drumsSelected) {
         Toggle("Drums enabled", c.drumsEnabled) { change(c.copy(drumsEnabled = it)) }
+        if (c.drumsEnabled) SubControls {
+            FieldLabel("Drum sound")
+            Choices { DrumKit.entries.forEach { kit ->
+                Choice(kit.name,c.drumKit == kit) { change(c.copy(drumKit = kit)) }
+            } }
+        }
         FieldLabel("Drum groove")
         Choices { DrumGroove.entries.forEach {
             Choice(it.name,c.drumGroove == it) { controller.configure(c.withDrumVoicing(it)) }
@@ -745,7 +779,8 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
             }
             Text("Sampled instruments", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             InstrumentCatalog.patches.forEach { patch ->
-                DropdownMenuItem(text = { Text(patch.label + (patch.program?.let { " · GM " + (it+1) } ?: "")) },
+                DropdownMenuItem(text = { Text(patch.label + (patch.program?.let { " · GM " + (it+1) } ?: "") +
+                    (patch.pack?.let { " · Pack" } ?: "")) },
                     onClick = { update(InstrumentCatalog.instrument(patch,i)); menu = false })
             }
         }
@@ -798,6 +833,47 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
     } else if (i.sample == null) {
         SliderSetting("Synth spread",i.synthSpread,0f..1f) { change(i.copy(synthSpread = it)) }
         SubControls { Text("Detuned voices widen the synth above the low bass range.",style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+@Composable private fun SoundLibraryEditor() {
+    val status by SoundPacks.status.collectAsState()
+    var mirror by remember(status.mirror) { mutableStateOf(status.mirror) }
+    Text("Bundled instruments are available offline. Optional packs can be downloaded and removed here.")
+    FieldLabel("Bundled sounds")
+    Text(InstrumentCatalog.patches.filter { it.pack == null }.joinToString { it.label },
+        style = MaterialTheme.typography.bodySmall)
+    FieldLabel("Optional packs")
+    PackCatalog.packs.forEach { pack ->
+        Text("${pack.title} · ${pack.bytes/1024} KB",style = MaterialTheme.typography.titleSmall)
+        Text(InstrumentCatalog.patches.filter { it.pack == pack.id }.joinToString { it.label },
+            style = MaterialTheme.typography.bodySmall)
+        if (status.busy == pack.id) LinearProgressIndicator(progress = {
+            (status.receivedBytes.toFloat()/pack.bytes).coerceIn(0f,1f)
+        },modifier = Modifier.fillMaxWidth())
+        if (pack.id in status.installed) {
+            TextButton(onClick = { SoundPacks.remove(pack.id) },enabled = status.busy == null) { Text("Remove pack") }
+        } else {
+            Choices {
+                Choice(if (status.busy == pack.id) "Downloading…" else "Download from GitHub",false) {
+                    if (status.busy == null) SoundPacks.download(pack.id)
+                }
+                if (status.mirror.isNotEmpty()) Choice("Download from mirror",false) {
+                    if (status.busy == null) SoundPacks.download(pack.id,true)
+                }
+            }
+        }
+        HorizontalDivider()
+    }
+    status.message?.let { Text(it,style = MaterialTheme.typography.bodySmall) }
+    AdvancedControls("HTTPS mirror") {
+        SubControls {
+            OutlinedTextField(value = mirror,onValueChange = { mirror = it },label = { Text("Mirror base URL") },
+                singleLine = true,modifier = Modifier.fillMaxWidth())
+            Text("The mirror must serve the same pack files. Downloads are checked against the bundled hashes.",
+                style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = { SoundPacks.setMirror(mirror) }) { Text("Save mirror") }
+        }
     }
 }
 
@@ -1496,7 +1572,10 @@ private fun evolutionLabel(key: EvolutionKey) =
             }) { Text("Create set") }
             val custom = sets.firstOrNull { it.name == selected && it.name != "Curated" }
             if (custom != null) {
-                val options = (EvolutionSounds.curated(voice)+listOf(c.instrument(voice))+custom.sounds).distinct()
+                val installed = SoundPacks.status.value.installed
+                val library = InstrumentCatalog.patches.filter { it.pack == null || it.pack in installed }
+                    .map { Instrument(sample = it.id,envelope = it.envelope) }
+                val options = (EvolutionSounds.curated(voice)+library+listOf(c.instrument(voice))+custom.sounds).distinct()
                 Choices { options.forEachIndexed { index, sound ->
                     Choice(InstrumentCatalog.find(sound.sample)?.label ?: sound.timbre.name + " ${index+1}",
                         sound in custom.sounds) {

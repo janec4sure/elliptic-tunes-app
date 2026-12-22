@@ -165,3 +165,22 @@ using the device presentation clock and the configured Bluetooth visual delay.
 The musical playhead separately accounts for limiter lookahead. Player and Mix
 show a −60 to 0 dBFS scale. The stereo peak markers hold for one second and
 decay at 12 dB/s.
+
+## Stage 4 verification
+
+Stage 4 adds genre drum blends using bundled CC0 one-shots, clavisynth and
+glockenspiel accents, and curated role EQ. Liquid DnB, Deep House and Japanese
+Chill Hop are the featured profiles. Other factory presets retain their
+individual arrangements and receive sound profiles.
+
+Playground → Sound library manages the Digital Keys and Bells and Mallets
+and Organic Colors packs. Bundled sounds work offline. Optional packs use versioned GitHub release
+assets or a configurable HTTPS mirror and are verified against bundled hashes.
+The app asks before playing a preset requiring a missing pack. Evolution uses
+installed sounds only.
+
+Automated checks cover sample decoding, pack integrity, factory offline
+availability, mono fold-down, transient timing and clipping. See the
+[listening guide](stage-4-listening.md) for reference tracks and device checks.
+Listening on physical devices remains to be verified. Quantitative profiling
+remains deferred.

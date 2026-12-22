@@ -5,6 +5,7 @@ import android.content.Intent
 import android.media.*
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
 
 private lateinit var appContext: Context
 fun initializeAndroid(context: Context) { appContext = context.applicationContext }
@@ -89,3 +90,39 @@ actual class PlatformOutput actual constructor(private val rate: Int) {
     }
     actual fun close() { runCatching { track.pause(); track.flush(); track.release() } }
 }
+
+internal actual fun soundStoragePath(): String = appContext.noBackupFilesDir.absolutePath
+
+internal actual suspend fun fetchSoundPack(url: String, maxBytes: Int, progress: (Int) -> Unit): ByteArray =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        var current = java.net.URL(url)
+        repeat(8) {
+            require(current.protocol == "https")
+            val connection = current.openConnection() as java.net.HttpURLConnection
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = 15000
+            connection.readTimeout = 30000
+            try {
+                val code = connection.responseCode
+                if (code in 300..399) {
+                    current = java.net.URL(current, requireNotNull(connection.getHeaderField("Location")))
+                } else {
+                    require(code == 200 && connection.contentLengthLong <= maxBytes)
+                    return@withContext connection.inputStream.use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            require(out.size()+n <= maxBytes)
+                            out.write(buffer,0,n)
+                            progress(out.size())
+                        }
+                        out.toByteArray()
+                    }
+                }
+            } finally { connection.disconnect() }
+        }
+        error("Too many redirects")
+    }

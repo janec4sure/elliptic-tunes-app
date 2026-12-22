@@ -1,0 +1,14 @@
+{
+  "organic-colors": {
+    "bytes": 2740120,
+    "sha256": "dc0ec44191af5fed0f542f5d86f3fb5136363d2c9e6aa841f8b65756aeca9bf6"
+  },
+  "digital-keys": {
+    "bytes": 794433,
+    "sha256": "d42ed3a2a88ea6dac48d043cd8c5a290e359cb84d377be3019c99d3c554e0489"
+  },
+  "bells-and-mallets": {
+    "bytes": 1058830,
+    "sha256": "f2d5ca5a6e510b6c1b119a1c710074e31af0ab62a6ad841df29b9aec849a83f1"
+  }
+}

@@ -91,7 +91,9 @@ object EvolutionSounds {
             Voice.Bass -> settings.bassSet
             Voice.Harmony -> settings.harmonySet
         }
-        return sets(settings,voice).firstOrNull { it.name == name }?.sounds ?: curated(voice)
+        val sounds = sets(settings,voice).firstOrNull { it.name == name }?.sounds ?: curated(voice)
+        val installed = SoundPacks.status.value.installed
+        return sounds.filter { sound -> InstrumentCatalog.find(sound.sample)?.pack?.let { it in installed } ?: true }
     }
 }
 

@@ -3,11 +3,21 @@ package elliptic
 /** GM program numbers are zero-based internally. */
 data class SamplePatch(val id: String, val label: String, val program: Int?, val roots: Map<String,Int>,
     val sustained: Boolean = false, val envelope: Envelope = Envelope(0.004,0.12,1.0,0.18),
-    val stereo: Boolean = false)
+    val stereo: Boolean = false, val pack: String? = null)
 
 object InstrumentCatalog {
     private val cRoots = mapOf("C3" to 48,"C4" to 60,"C5" to 72)
     val patches = listOf(
+        SamplePatch("clavisynth","Clavisynth",null,cRoots),
+        SamplePatch("glockenspiel","Glockenspiel",null,mapOf("G4" to 67,"G5" to 79)),
+        SamplePatch("upright-piano","Upright piano",null,cRoots,pack = "organic-colors"),
+        SamplePatch("tenor-sax","Tenor sax",null,cRoots,true,Envelope(0.04,0.12,0.9,0.2),pack = "organic-colors"),
+        SamplePatch("harpsichord","Harpsichord",null,cRoots,pack = "organic-colors"),
+        SamplePatch("xylophone","Xylophone",null,mapOf("C4" to 60,"C5" to 72),pack = "organic-colors"),
+        SamplePatch("fm-piano","FM piano",null,cRoots,pack = "digital-keys"),
+        SamplePatch("digital-piano","Digital piano",null,cRoots,pack = "digital-keys"),
+        SamplePatch("hard-vibes","Hard mallet vibes",null,mapOf("C3" to 48,"C5" to 72),pack = "bells-and-mallets"),
+        SamplePatch("tubular-bells","Tubular bells",null,mapOf("C3" to 48,"C4" to 60),pack = "bells-and-mallets"),
         SamplePatch("stereo-piano","Stereo grand piano",0,cRoots,stereo = true),
         SamplePatch("stereo-vibraphone","Stereo vibraphone",11,mapOf("C3" to 48,"C5" to 72),stereo = true),
         SamplePatch("piano","Piano",0,cRoots),

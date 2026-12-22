@@ -5,10 +5,27 @@ import kotlin.math.abs
 import kotlin.test.*
 
 class SampleBankTest {
+    @Test fun optionalPacksMatchCatalogAndDecode() {
+        val dir = listOf(File("sound-packs"),File("../sound-packs")).first { it.isDirectory }
+        for (spec in PackCatalog.packs) {
+            val bytes = File(dir,spec.asset).readBytes()
+            verifyPack(spec,bytes)
+            val files = unpackSoundPack(bytes,spec.id)
+            for (patch in InstrumentCatalog.patches.filter { it.pack == spec.id })
+                for ((label,root) in patch.roots) {
+                    val sample = decodeWave(files.getValue("${patch.id}-$label.wav"),root)
+                    assertTrue(sample.pcm.any { abs(it) > 0.001f })
+                }
+            val corrupt = bytes.copyOf()
+            corrupt[corrupt.lastIndex] = (corrupt.last().toInt() xor 1).toByte()
+            assertFails { verifyPack(spec,corrupt) }
+        }
+    }
+
     @Test fun everyBundledPatchProducesSignal() {
         val relative = "src/commonMain/composeResources/files/samples"
         val dir = listOf(File(relative), File("shared/$relative")).first { it.isDirectory }
-        for (patch in InstrumentCatalog.patches) {
+        for (patch in InstrumentCatalog.patches.filter { it.pack == null }) {
             val samples = patch.roots.map { (label, root) ->
                 decodeWave(File(dir,"${patch.id}-$label.wav").readBytes(),root)
             }

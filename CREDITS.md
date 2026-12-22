@@ -15,3 +15,14 @@ See [SAMPLE_LICENSES.json](SAMPLE_LICENSES.json) for individual sources and chec
 The stereo grand piano and vibraphone retain the original left and right channels.
 They are resampled to 22050 Hz and trimmed to four seconds. Reimport with
 `python3 tools/import_stereo_samples.py` and ffmpeg.
+
+Stage 4 adds Clavisynth, glockenspiel and drum one-shots from the Versilian
+Community Sample Library under CC0. The optional Digital Keys and Bells and
+Mallets packs contain FM piano, digital piano, hard mallet vibraphone and
+tubular bells. Organic Colors adds upright piano, tenor sax, harpsichord and
+xylophone from the same source. See `SAMPLE_LICENSES.json` for pinned
+source links, hashes and modifications.
+
+Rebuild the Stage 4 assets with `python3 tools/import_stage4_sounds.py`
+and ffmpeg. If the pack bytes change, update the hashes and sizes in
+`PackCatalog.kt` and publish the packs with the corresponding release.

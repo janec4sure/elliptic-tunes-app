@@ -53,4 +53,4 @@ jobs:
           tag="v$version"
           gh release create "$tag" --target "$GITHUB_SHA" --title "Elliptic Tunes $tag" \
             --notes "Universal Android release APK, signed with the persistent Elliptic Tunes release key. Older builds signed with temporary keys require one uninstall before switching. Future releases can update in place." \
-            release/*.apk release/SHA256SUMS
+            release/*.apk release/SHA256SUMS sound-packs/*.etpack sound-packs/manifest.json

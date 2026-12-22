@@ -10,16 +10,41 @@ data class Sample(val root: Int, val rate: Int, val pcm: FloatArray,
 }
 typealias SampleBank = Map<String, List<Sample>>
 
+private fun prepareSample(bytes: ByteArray, patch: SamplePatch, root: Int): Sample {
+    val sample = decodeWave(bytes,root)
+    return if (patch.sustained && sample.pcm.size > sample.rate)
+        sample.copy(loopStart = (sample.rate*0.35).toInt(), loopEnd = (sample.pcm.size*0.8).toInt())
+    else sample
+}
+
 @OptIn(ExperimentalResourceApi::class)
-suspend fun loadSamples(): SampleBank {
-    return InstrumentCatalog.patches.associate { patch ->
-        val samples = patch.roots.map { (label, root) ->
-            val sample = decodeWave(Res.readBytes("files/samples/${patch.id}-$label.wav"), root)
-            if (patch.sustained && sample.pcm.size > sample.rate) {
-                sample.copy(loopStart = (sample.rate*0.35).toInt(), loopEnd = (sample.pcm.size*0.8).toInt())
-            } else sample
+suspend fun loadSamples(config: GenerationConfig? = null, preview: Instrument? = null): MutableMap<String,List<Sample>> {
+    val bank = mutableMapOf<String,List<Sample>>()
+    for (patch in InstrumentCatalog.patches.filter { it.pack == null }) {
+        bank[patch.id] = normalizeSamples(patch.roots.map { (label,root) ->
+            prepareSample(Res.readBytes("files/samples/${patch.id}-$label.wav"),patch,root)
+        })
+    }
+    for (id in listOf("kit-kick","kit-snare","kit-hat","kit-shaker")) {
+        bank[id] = normalizeSamples(listOf(decodeWave(Res.readBytes("files/samples/$id-C4.wav"),60)))
+    }
+    ensurePackedSamples(bank,config,preview)
+    return bank
+}
+
+/** Called on a worker before a new selection reaches the renderer. */
+fun ensurePackedSamples(bank: MutableMap<String,List<Sample>>, config: GenerationConfig? = null, preview: Instrument? = null) {
+    val instruments = if (config == null) listOfNotNull(preview)
+        else listOf(config.melody,config.bass,config.harmony)+config.tracks.orEmpty().map { it.instrument }+
+            Voice.entries.flatMap { EvolutionSounds.selected(config.evolution,it) }+listOfNotNull(preview)
+    val patches = instruments.mapNotNull { InstrumentCatalog.find(it.sample) }.filter { it.pack != null && it.id !in bank }
+    for ((pack, selected) in patches.groupBy { it.pack!! }) {
+        val files = SoundPacks.read(pack)
+        for (patch in selected.distinctBy { it.id }) {
+            bank[patch.id] = normalizeSamples(patch.roots.map { (label,root) ->
+                prepareSample(requireNotNull(files["${patch.id}-$label.wav"]),patch,root)
+            })
         }
-        patch.id to normalizeSamples(samples)
     }
 }
 
@@ -160,6 +185,8 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
     private val drumPartBuses = arrayOfNulls<LayerEffects>(Drum.entries.size)
     private var drumLevels: Map<Drum,Double> = emptyMap()
     private var soloDrum: Drum? = null
+    private var drumKit = DrumKit.Synth
+    private val kitSamples = listOf("kit-kick","kit-snare","kit-hat","kit-shaker").map { samples[it]?.firstOrNull() }
     private var drumTone = 0.45
     private var drumLowL = 0.0
     private var drumLowR = 0.0
@@ -221,6 +248,7 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
             else if (bus.effects != null && bus.effectsOffAt == null) bus.effectsOffAt = frame+rate*8L
         }
         setDrumEffects(scene.config.drumEffects)
+        drumKit = scene.config.drumKit
         setDrumParts(scene.config.drumLevels,scene.config.soloDrum,scene.config.drumTone,scene.config.drumPartEffects)
         setLoFi(scene.config.loFi)
         val section = scene.config.arrangement.timeline()[scene.config.arrangement.position(scene.bar,scene.config.phraseBars).section]
@@ -421,6 +449,30 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         else -> 0.0
     }
     private fun drumSignal(s: Slot, drum: Drum): Double {
+        val synthetic = syntheticDrumSignal(s,drum)
+        if (drumKit == DrumKit.Synth) return synthetic
+        val index = when (drum) {
+            Drum.Kick -> 0
+            Drum.Snare, Drum.Clap -> 1
+            Drum.Hat, Drum.ClosedHat, Drum.OpenHat -> 2
+            Drum.Rim -> 3
+        }
+        val sample = kitSamples[index] ?: return synthetic
+        val speed = when (drum) { Drum.Clap -> 1.18; Drum.OpenHat -> 0.78; Drum.Rim -> 1.25; else -> 1.0 }
+        val pos = s.age*sample.rate.toDouble()/rate*speed
+        val n = pos.toInt()
+        if (n+1 >= sample.pcm.size) return synthetic
+        val wet = sample.pcm[n]+(sample.pcm[n+1]-sample.pcm[n])*(pos-n)
+        val blend = when (drumKit) {
+            DrumKit.Liquid -> when (drum) { Drum.Kick -> 0.22; Drum.Snare -> 0.52; else -> 0.38 }
+            DrumKit.House -> when (drum) { Drum.Kick -> 0.12; Drum.Clap, Drum.Snare -> 0.42; else -> 0.52 }
+            DrumKit.Dusty -> 0.58
+            DrumKit.Studio -> 0.42
+            DrumKit.Synth -> 0.0
+        }
+        return synthetic*(1-blend)+wet*blend
+    }
+    private fun syntheticDrumSignal(s: Slot, drum: Drum): Double {
         val t = s.age.toDouble()/rate
         if (drum == Drum.Kick) {
             // A falling pitch and amplitude create a short analogue-style kick.
