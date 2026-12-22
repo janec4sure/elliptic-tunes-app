@@ -36,7 +36,11 @@ class StageFourTest {
 
     @Test fun factoryProfilesStayOfflineAndRespectTrackBudget() {
         for ((name, config) in FactoryPresets.all) {
-            assertEquals(if (name == "Atmospheric Liquid DnB") setOf("atmospheric-voices") else emptySet(),
+            assertEquals(when {
+                name in keyboardPresetNames -> setOf("rk-keys","organ-keys")
+                name == "Atmospheric Liquid DnB" -> setOf("atmospheric-voices")
+                else -> emptySet()
+            },
                 config.requiredPacks(),name)
             assertTrue(config.tracks.orEmpty().size <= MAX_TRACKS,name)
         }

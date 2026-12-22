@@ -224,18 +224,20 @@ object FactoryPresets {
                         it.copy(melodyPart = MelodyPart.Flow) else it })
             }
             linkedMapOf("Atmospheric Liquid DnB" to atmosphericLiquidDnb(),
+                keyboardPresetNames[0] to keyboardPreset(true),
                 "Dancefloor DnB" to modernDnb("Dancefloor DnB"),
                 "Neuro DnB" to modernDnb("Neuro DnB"),
                 "Dance DnB" to modernDnb("Dance DnB"),
                 "Dancehall DnB" to modernDnb("Dancehall DnB"),
                 "Deep House" to modernDeepHouse(),
+                keyboardPresetNames[1] to keyboardPreset(false),
                 "Japanese Chill Hop" to preserved.getValue("Japanese Chill Hop"),
                 "Liquid DnB (Legacy)" to liquid) +
                 preserved.filterKeys { it !in setOf("Liquid DnB (Legacy)","Japanese Chill Hop") }
         }
     }
 
-    fun isLegacy(name: String): Boolean = name in all && name !in (setOf("Deep House","Atmospheric Liquid DnB") + modernDnbNames)
+    fun isLegacy(name: String): Boolean = name in all && name !in (setOf("Deep House","Atmospheric Liquid DnB") + modernDnbNames + keyboardPresetNames)
 }
 class PlaybackController {
     private val visualEnabled = MutableStateFlow(false)
