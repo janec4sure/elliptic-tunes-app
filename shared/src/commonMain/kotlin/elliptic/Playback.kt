@@ -476,7 +476,7 @@ class PlaybackController {
                     while (isActive) {
                         if (mutable.value.status == PlayStatus.Paused) { delay(20); continue }
                         val requested = mutable.value.config
-                        if (requested != lastRequested) withContext(Dispatchers.Default) { ensurePackedSamples(bank,requested) }
+                        if (requested != lastRequested) withContext(Dispatchers.Default) { loadRequiredSamples(bank,requested) }
                         renderer.volume = requested.volume
                         while (timeline.size > 1 && timeline[0].end <= renderer.frame) timeline.removeAt(0)
                         val current = timeline.firstOrNull()
@@ -562,7 +562,7 @@ class PlaybackController {
                             appliedEvolution = evolutionRevision.value
                         }
                         previews.tryReceive().getOrNull()?.let { instrument ->
-                            withContext(Dispatchers.Default) { ensurePackedSamples(bank,preview = instrument) }
+                            withContext(Dispatchers.Default) { loadRequiredSamples(bank,preview = instrument) }
                             instrument.sample?.let { previewRetainUntil[it] = renderer.frame+rate*2L }
                             renderer.enqueue(listOf(RenderEvent(renderer.frame+512,rate.toLong(),60,0.8,instrument)))
                         }
@@ -624,7 +624,7 @@ class PlaybackController {
                             appliedEvolution = evolutionRevision.value
                             evolutionMemory = memory
                             val effective = scene.config
-                            withContext(Dispatchers.Default) { ensurePackedSamples(bank,effective) }
+                            withContext(Dispatchers.Default) { loadRequiredSamples(bank,effective) }
                             // Keep both decks on the same tempo throughout a blend.
                             val targetTempo = if (renderer.blending) tempo else
                                 tempo+(effective.bpm-tempo).coerceIn(-2.0,2.0)
@@ -684,7 +684,7 @@ class PlaybackController {
                                 listOf(c.melody,c.bass,c.harmony) + c.tracks.orEmpty().map { it.instrument }
                             }.mapNotNull { it.sample }.toSet()
                             previewRetainUntil.entries.removeAll { it.value < renderer.frame }
-                            bank.keys.removeAll { id -> InstrumentCatalog.find(id)?.pack != null &&
+                            bank.keys.removeAll { id -> InstrumentCatalog.find(id) != null && id != "shakuhachi" &&
                                 id !in retained && id !in previewRetainUntil }
                             visualTimeline.removeAll { it.start >= entry.start }
                             visualTimeline += entry

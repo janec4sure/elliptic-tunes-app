@@ -22,29 +22,31 @@ private fun prepareSample(bytes: ByteArray, patch: SamplePatch, root: Int, label
     else sample
 }
 
-@OptIn(ExperimentalResourceApi::class)
 suspend fun loadSamples(config: GenerationConfig? = null, preview: Instrument? = null): MutableMap<String,List<Sample>> {
     val bank = mutableMapOf<String,List<Sample>>()
-    for (patch in InstrumentCatalog.patches.filter { it.pack == null && !InstrumentLibrary.isRetired(it.id) }) {
+    loadRequiredSamples(bank,config,preview)
+    return bank
+}
+
+/** Load only the instruments needed by the current and queued scenes. */
+@OptIn(ExperimentalResourceApi::class)
+suspend fun loadRequiredSamples(bank: MutableMap<String,List<Sample>>, config: GenerationConfig? = null,
+    preview: Instrument? = null) {
+    for (id in listOf("kit-kick","kit-snare","kit-hat","kit-shaker")) {
+        if (id !in bank) bank[id] = normalizeSamples(listOf(decodeWave(Res.readBytes("files/samples/$id-C4.wav"),60)))
+    }
+    val instruments = if (config == null) listOfNotNull(preview)
+        else listOf(config.melody,config.bass,config.harmony)+config.tracks.orEmpty().map { it.instrument }+listOfNotNull(preview)
+    val patches = (instruments.mapNotNull { InstrumentCatalog.find(it.sample) } +
+        listOfNotNull(InstrumentCatalog.find("shakuhachi"))).distinctBy { it.id }.filter { it.id !in bank }
+    for (patch in patches.filter { it.pack == null }) {
         bank[patch.id] = normalizeSamples(patch.roots.map { (label,root) ->
             prepareSample(Res.readBytes("files/samples/${patch.id}-$label.wav"),patch,root,label)
         })
     }
-    for (id in listOf("kit-kick","kit-snare","kit-hat","kit-shaker")) {
-        bank[id] = normalizeSamples(listOf(decodeWave(Res.readBytes("files/samples/$id-C4.wav"),60)))
-    }
-    ensurePackedSamples(bank,config,preview)
-    return bank
-}
-
-/** Called on a worker before a new selection reaches the renderer. */
-fun ensurePackedSamples(bank: MutableMap<String,List<Sample>>, config: GenerationConfig? = null, preview: Instrument? = null) {
-    val instruments = if (config == null) listOfNotNull(preview)
-        else listOf(config.melody,config.bass,config.harmony)+config.tracks.orEmpty().map { it.instrument }+listOfNotNull(preview)
-    val patches = instruments.mapNotNull { InstrumentCatalog.find(it.sample) }.filter { it.pack != null && it.id !in bank }
-    for ((pack, selected) in patches.groupBy { it.pack!! }) {
-        val files = SoundPacks.read(pack)
-        for (patch in selected.distinctBy { it.id }) {
+    for ((pack, selected) in patches.filter { it.pack != null }.groupBy { it.pack!! }) {
+        val files = SoundPacks.read(pack,selected)
+        for (patch in selected) {
             bank[patch.id] = normalizeSamples(patch.roots.map { (label,root) ->
                 prepareSample(requireNotNull(files["${patch.id}-$label.wav"]),patch,root,label)
             })

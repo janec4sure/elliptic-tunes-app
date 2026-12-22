@@ -1,5 +1,6 @@
 package elliptic
 
+import okio.Buffer
 import java.io.File
 import kotlin.math.abs
 import kotlin.test.*
@@ -20,6 +21,20 @@ class SampleBankTest {
             corrupt[corrupt.lastIndex] = (corrupt.last().toInt() xor 1).toByte()
             assertFails { verifyPack(spec,corrupt) }
         }
+    }
+
+    @Test fun streamingReadKeepsOnlyRequestedSamples() {
+        val dir = listOf(File("sound-packs"),File("../sound-packs")).first { it.isDirectory }
+        val spec = requireNotNull(PackCatalog.find("rk-keys"))
+        val bytes = File(dir,spec.asset).readBytes()
+        val all = unpackSoundPack(bytes,spec.id)
+        val wanted = setOf(all.keys.first())
+        val selected = readSelectedPack(Buffer().write(bytes),spec,all.keys,wanted)
+        assertEquals(wanted,selected.keys)
+        assertTrue(selected.values.first().contentEquals(all.getValue(wanted.first())))
+        val corrupted = bytes.copyOf()
+        corrupted[corrupted.lastIndex] = (corrupted.last().toInt() xor 1).toByte()
+        assertFails { readSelectedPack(Buffer().write(corrupted),spec,all.keys,wanted) }
     }
 
     @Test fun atmosphericVoicesRenderWithStereoAndMonoEnergy() {

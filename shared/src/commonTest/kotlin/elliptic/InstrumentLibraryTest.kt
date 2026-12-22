@@ -24,4 +24,11 @@ class InstrumentLibraryTest {
         assertEquals(0..49,piano.velocityBands["C4_v2"])
         assertEquals(95..127,piano.velocityBands["C4_v4"])
     }
+    @Test fun rhodesPackFitsMobileBudget() {
+        val patch = InstrumentCatalog.find("rk-jrhodes-clean")!!
+        val pack = PackCatalog.find(patch.pack!!)!!
+        assertTrue(pack.bytes < 8_000_000)
+        assertTrue(patch.roots.size <= 36)
+        assertEquals(3,patch.velocityBands.values.distinct().size)
+    }
 }

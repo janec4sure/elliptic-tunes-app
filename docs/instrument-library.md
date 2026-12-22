@@ -46,7 +46,8 @@ and modification notices in release documentation. The existing release
 workflow uploads registered packs separately from the APK. Set the release tag
 to the version that actually hosts those packs.
 
-The J-Rhodes archive produces a roughly 72 MB optional pack. Its archive
+The J-Rhodes archive is reduced to a roughly 5.7 MB mobile pack using
+`tools/compact_soundfont.py`, with representative roots and three velocity layers. Its archive
 contains a general RKhive CC0 notice, and original recording provenance remains
 unverified. It is included in experimental releases and marked for review
 before App Store submission.
@@ -65,3 +66,11 @@ and its original recording rights remain unverified. It is downloadable from
 GitHub Releases. Before App Store submission, review source ownership and
 redistribution rights for every marked sound. Replace or remove anything that
 cannot be cleared. See the repository's App Store submission rule.
+
+## Mobile memory
+
+Pack verification streams from disk. Playback loads the instruments used by
+queued scenes and releases unused sample banks. The compact Rhodes pack uses
+representative roots and three velocity layers. Devices with the earlier
+72 MB Rhodes pack must download the replacement when selecting a Rhodes
+preset. The original version remains available to older app releases.

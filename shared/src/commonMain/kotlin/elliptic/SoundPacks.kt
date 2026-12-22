@@ -2,6 +2,10 @@ package elliptic
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import okio.Source
+import okio.HashingSource
+import okio.buffer
+import okio.blackholeSink
 import okio.Buffer
 import okio.FileSystem
 import okio.Path
@@ -26,7 +30,7 @@ object SoundPacks {
         if (initialized) return
         runCatching {
             val installed = PackCatalog.packs.filter { spec ->
-                runCatching { verifyPack(spec,fs.read(file(spec.id)) { readByteArray() }); true }.getOrDefault(false)
+                runCatching { verifyStoredPack(spec); true }.getOrDefault(false)
             }.map { it.id }.toSet()
             val mirrorFile = directory / "mirror.txt"
             val mirror = if (fs.exists(mirrorFile)) fs.read(mirrorFile) { readUtf8() } else ""
@@ -81,12 +85,48 @@ object SoundPacks {
                 .onFailure { mutable.update { it.copy(message = "Could not remove pack.") } }
         }
     }
-    internal fun read(id: String): Map<String,ByteArray> {
-        val spec = requireNotNull(PackCatalog.find(id))
-        val bytes = fs.read(file(id)) { readByteArray() }
-        verifyPack(spec,bytes)
-        return unpackSoundPack(bytes,id)
+    private fun verifyStoredPack(spec: PackSpec) {
+        val path = file(spec.id)
+        require(fs.metadata(path).size == spec.bytes.toLong())
+        val hashing = HashingSource.sha256(fs.source(path))
+        val input = hashing.buffer()
+        try { input.readAll(blackholeSink()) } finally { input.close() }
+        require(hashing.hash.hex() == spec.sha256)
     }
+
+    /** Read only requested WAVs. Large packs must never be copied into a single byte array. */
+    internal fun read(id: String, patches: List<SamplePatch>): Map<String,ByteArray> {
+        val spec = requireNotNull(PackCatalog.find(id))
+        val expected = InstrumentCatalog.patches.filter { it.pack == id }.flatMap { p ->
+            p.roots.keys.map { "${p.id}-$it.wav" }
+        }.toSet()
+        val wanted = patches.flatMap { p -> p.roots.keys.map { "${p.id}-$it.wav" } }.toSet()
+        return readSelectedPack(fs.source(file(id)),spec,expected,wanted)
+    }
+}
+
+internal fun readSelectedPack(source: Source, spec: PackSpec, expected: Set<String>,
+    wanted: Set<String>): Map<String,ByteArray> {
+    require(wanted.all { it in expected })
+    val result = mutableMapOf<String,ByteArray>()
+    val seen = mutableSetOf<String>()
+    val hashing = HashingSource.sha256(source)
+    val input = hashing.buffer()
+    try {
+        require(input.readUtf8(8) == "ETPACK1\n" && input.readInt() == expected.size)
+        repeat(expected.size) {
+            val length = input.readInt()
+            require(length in 1..128)
+            val name = input.readUtf8(length.toLong())
+            val size = input.readInt()
+            require(name in expected && seen.add(name) && size in 44..16_000_000)
+            if (name in wanted) result[name] = input.readByteArray(size.toLong())
+            else input.skip(size.toLong())
+        }
+        require(input.exhausted())
+    } finally { input.close() }
+    require(hashing.hash.hex() == spec.sha256 && result.keys == wanted)
+    return result
 }
 
 internal fun verifyPack(spec: PackSpec, bytes: ByteArray) {

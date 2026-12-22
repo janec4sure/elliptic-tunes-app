@@ -14,6 +14,6 @@
     "id": "rk-jrhodes-clean",
     "archiveSha256": "f16a60eeb7beb3a9dfdf2e9cd83fc9356565004a19b725b73299ddc28c04ff1d",
     "sf2Sha256": "f3e8b3ee7785ccc77a6c1ed566f4841bcfe98cda532366e8cb1da8298469f188",
-    "conversionCommand": "python3 tools/import_soundfont.py jrhodes3b-stereo.zip --preset 0 --id rk-jrhodes-clean --output CONVERSIONS"
+    "conversionCommand": "Import jrhodes3b-stereo.zip with tools/import_soundfont.py, then run tools/compact_soundfont.py on its JSON."
   }
 ]
