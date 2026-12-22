@@ -215,13 +215,17 @@ object FactoryPresets {
         }.let { legacy ->
             val preserved = legacy.mapKeys { (name, _) -> if (name == "Deep House") "Deep House (Legacy)" else name }
             linkedMapOf("Deep House" to modernDeepHouse(),
-                "Liquid DnB" to preserved.getValue("Liquid DnB"),
+                "Liquid DnB" to preserved.getValue("Liquid DnB").let { dnb ->
+                    dnb.copy(melodyEngine = MelodyEngine.Phrase,leapRecovery = 0.8,melodyTemperature = 1.05,
+                        tracks = dnb.tracks?.map { if (it.role == TrackRole.Melody)
+                            it.copy(melodyPart = MelodyPart.Flow) else it })
+                },
                 "Japanese Chill Hop" to preserved.getValue("Japanese Chill Hop")) +
                 preserved.filterKeys { it !in setOf("Liquid DnB","Japanese Chill Hop") }
         }
     }
 
-    fun isLegacy(name: String): Boolean = name in all && name != "Deep House"
+    fun isLegacy(name: String): Boolean = name in all && name !in setOf("Deep House","Liquid DnB")
 }
 class PlaybackController {
     private val visualEnabled = MutableStateFlow(false)
@@ -502,6 +506,7 @@ class PlaybackController {
                             val seedChanged = requested.seed != config.seed
                             composition = if (seedChanged) engine.initial(requested.seed).copy(bar = bar)
                                 else current.initial.copy(bar = bar, motif = emptyList(), lastPhrase = emptyList(), currentDegree = 0,
+                                    melodyStates = retainedMelodyStates(config,requested,current.initial.melodyStates),
                                     theme = if (requested.tonic == config.tonic && requested.scale == config.scale &&
                                         requested.meter == config.meter && requested.phraseBars == config.phraseBars &&
                                         requested.lowOctave == config.lowOctave && requested.highOctave == config.highOctave)

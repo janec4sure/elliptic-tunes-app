@@ -114,7 +114,9 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
     val trackMix: TrackMixSettings = TrackMixSettings(),
     val arrangement: ArrangementSettings = ArrangementSettings(), val mixing: MixingSettings = MixingSettings(),
     val evolution: EvolutionSettings = EvolutionSettings(), val tracks: List<MusicTrack>? = null,
-    val drumKit: DrumKit = DrumKit.Synth
+    val drumKit: DrumKit = DrumKit.Synth,
+    val melodyEngine: MelodyEngine = MelodyEngine.Legacy,
+    val leapRecovery: Double = 0.65, val melodyTemperature: Double = 1.0
 ) {
     fun validated(): GenerationConfig {
         val m = meter.takeIf { it.numerator in 1..12 && it.denominator in listOf(2,4,8,16) } ?: Meter()
@@ -142,6 +144,8 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
             variation = variation.coerceIn(0.0,1.0), motifBars = motifBars.coerceIn(1,8).coerceAtMost(phraseBars.coerceIn(1,8)),
             phraseBars = phraseBars.coerceIn(1,8), periodPhrases = periodPhrases.coerceIn(1,4),
             resolution = resolution.coerceIn(0.0,1.0), volume = volume.coerceIn(0.0,1.0),
+            leapRecovery = leapRecovery.takeIf { it.isFinite() }?.coerceIn(0.0,1.0) ?: 0.65,
+            melodyTemperature = melodyTemperature.takeIf { it.isFinite() }?.coerceIn(0.25,2.0) ?: 1.0,
             loFi = loFi.validated(), drumEffects = drumEffects.validated(), drumVariation = drumVariation.coerceIn(0.0,1.0),
             ornamentChance = ornamentChance.coerceIn(0.0,1.0),
             drumLevels = drumLevels.mapValues { it.value.coerceIn(0.0,1.0) }, drumTone = drumTone.coerceIn(0.0,1.0),
@@ -177,9 +181,10 @@ data class MotifNote(val offset: Int, val duration: Int, val degree: Int, val re
 data class CompositionState(val random: UInt, val bar: Long = 0, val previousPitch: Int? = null,
     val motif: List<MotifNote> = emptyList(), val previousChord: List<Int> = emptyList(),
     val currentDegree: Int = 0, val lastPhrase: List<ScoreEvent> = emptyList(),
-    val theme: List<ThemeTone> = emptyList(), val trackStates: Map<String,CompositionState> = emptyMap())
+    val theme: List<ThemeTone> = emptyList(), val trackStates: Map<String,CompositionState> = emptyMap(),
+    val melodyStates: Map<String,MelodyMemory> = emptyMap())
 data class Segment(val events: List<ScoreEvent>, val next: CompositionState, val chords: List<Pair<Long, Int>>)
-private class RandomBits(var state: UInt) {
+internal class RandomBits(var state: UInt) {
     fun next(): Double {
         state = state * 1664525u + 1013904223u
         return state.toDouble() / 4294967296.0
@@ -203,6 +208,17 @@ class CompositionEngine {
             c.scale.intervals.size == 7) c.copy(progression = listOf(0,0,0,0,3,3,0,0,4,3,0,4),
             fixedChord = false, randomHarmony = false, chordBars = 1, chordQuality = ChordQuality.Dominant7)
             else c
+        if (c.melodyEngine == MelodyEngine.Phrase) {
+            // Retain the existing accompaniment and arrangement processing.
+            val legacy = generate(c.copy(melodyEngine = MelodyEngine.Legacy),state)
+            val id = "melody"
+            val (melody,memory) = PhraseMelody().generate(harmonyConfig,melodyMemory(c,state,id),
+                MelodyPart.Hook,legacy.chords,state.bar*c.meter.ticks)
+            val accompaniment = legacy.events.filterNot { it.voice == Voice.Melody && it.drum == null }
+            val shaped = shapePhraseMelody(c,state,melody)
+            return legacy.copy(events = (accompaniment+shaped).sortedBy { it.start },
+                next = legacy.next.copy(melodyStates = mapOf(id to memory)))
+        }
         val raw = generatePhrase(harmonyConfig, state)
         if (!c.arrangement.enabled) return raw
         val pos = c.arrangement.position(state.bar,c.phraseBars)
@@ -284,7 +300,7 @@ class CompositionEngine {
             it.copy(layers = Voice.entries.toSet(), drums = true)
         })
         // The original generator owns the shared harmony and the legacy theme.
-        val canonical = generate(c.copy(tracks = null),state.copy(trackStates = emptyMap()))
+        val canonical = generate(c.copy(tracks = null,melodyEngine = MelodyEngine.Legacy),state.copy(trackStates = emptyMap()))
         val degrees = canonical.chords.map { it.second }
         val aligned = if (degrees.size == c.phraseBars) List(c.phraseBars) { index ->
             val offset = (state.bar % c.phraseBars).toInt()
@@ -293,7 +309,26 @@ class CompositionEngine {
         val events = mutableMapOf<String,List<ScoreEvent>>()
         val next = mutableMapOf<String,CompositionState>()
         val drumSegments = mutableMapOf<DrumGroove,Segment>()
+        val melodyStates = mutableMapOf<String,MelodyMemory>()
+        val phraseTracks = if (c.melodyEngine == MelodyEngine.Phrase)
+            tracks.filter { it.role == TrackRole.Melody && it.follows == null } else emptyList()
+        val phraseIds = phraseTracks.map { it.id }.toSet()
+        val melodyEvents = mutableMapOf<String,List<ScoreEvent>>()
+        val hooks = mutableListOf<ScoreEvent>()
+        // Hooks are generated first, including muted sources used by followers.
+        for (track in phraseTracks.sortedWith(compareBy<MusicTrack> { it.melodyPart == MelodyPart.Answer }.thenBy { it.id })) {
+            val (notes,memory) = PhraseMelody().generate(c.copy(density = track.density ?: c.density),melodyMemory(c,state,track.id),track.melodyPart,
+                canonical.chords,state.bar*c.meter.ticks,if (track.melodyPart == MelodyPart.Answer) hooks else emptyList())
+            melodyStates[track.id] = memory
+            val shaped = shapePhraseMelody(c,state,notes,respectLayers = false)
+            if (track.melodyPart != MelodyPart.Answer && track.participates(section,c.arrangement.enabled)) hooks += shaped
+            melodyEvents[track.id] = shaped.map { it.copy(trackId = track.id, pitch = (it.pitch+track.transpose).coerceIn(0,127)) }
+        }
         for (track in tracks) {
+            if (track.id in phraseIds) {
+                events[track.id] = melodyEvents[track.id].orEmpty()
+                continue
+            }
             val role = track.role.voice()
             val legacyRole = when(track.id) {
                 "melody" -> TrackRole.Melody
@@ -315,7 +350,7 @@ class CompositionEngine {
             } else if (unchangedPattern) canonical else {
                 val prior = state.trackStates[track.id] ?: CompositionState(
                     state.random xor track.id.hashCode().toUInt(),bar = state.bar)
-                val local = c.copy(tracks = null, arrangement = open,
+                val local = c.copy(tracks = null, melodyEngine = MelodyEngine.Legacy, arrangement = open,
                     enabledLayers = Voice.entries.toSet(), drumsEnabled = true,
                     progression = aligned, fixedChord = false, randomHarmony = false, chordBars = 1,
                     density = track.density ?: c.density,
@@ -344,7 +379,7 @@ class CompositionEngine {
                 drum = if (t.role == TrackRole.Drums) it.drum ?: Drum.Hat else null,
                 pitch = (it.pitch+t.transpose).coerceIn(0,127)) } else events[t.id].orEmpty()
         }.sortedBy { it.start }
-        return Segment(result,canonical.next.copy(trackStates = next),canonical.chords)
+        return Segment(result,canonical.next.copy(trackStates = next,melodyStates = melodyStates),canonical.chords)
     }
 
     private fun generatePhrase(config: GenerationConfig, state: CompositionState): Segment {

@@ -12,7 +12,7 @@ class TracksTest {
     @Test fun legacyTracksPreserveGeneratedEvents() {
         for ((name, preset) in FactoryPresets.all) {
             if (name == "Liquid DnB") continue // This preset intentionally has a new arrangement.
-            val base = preset.copy(tracks = null)
+            val base = preset.copy(tracks = null,melodyEngine = MelodyEngine.Legacy)
             val original = engine.generate(base,engine.initial(base.seed))
             val migrated = base.migrateTrackMix()
             val result = engine.generate(migrated,engine.initial(base.seed))

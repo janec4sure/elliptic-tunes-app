@@ -27,7 +27,8 @@ import kotlin.math.abs
     val reverbSend: Double = 0.0,
     val delaySend: Double = 0.0,
     val evolutionRules: Map<EvolutionKey,EvolutionRule> = emptyMap(),
-    val eq: TrackEq? = null, val duckDepthDb: Double? = null
+    val eq: TrackEq? = null, val duckDepthDb: Double? = null,
+    val melodyPart: MelodyPart = MelodyPart.Hook
 ) {
     fun participates(section: ArrangementSection, arrangementEnabled: Boolean): Boolean = when(participation) {
         TrackParticipation.On -> true

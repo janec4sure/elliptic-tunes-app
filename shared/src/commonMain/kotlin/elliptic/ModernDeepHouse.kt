@@ -31,12 +31,12 @@ internal fun modernDeepHouse(): GenerationConfig {
             density = 0.28,reverbSend = 0.1,delaySend = 0.1,sections = only(SectionType.Build,SectionType.Drop,SectionType.Return)),
         MusicTrack("hook","Melodic hook",TrackRole.Melody,
             synth(SynthTimbre.DrawbarOrgan,0.25,0.06,3900.0,pluck,0.55,0.12),
-            reverbSend = 0.17,delaySend = 0.13,sections = only(SectionType.Main,SectionType.Drop,SectionType.Return)),
+            reverbSend = 0.17,delaySend = 0.13,melodyPart = MelodyPart.Hook,sections = only(SectionType.Main,SectionType.Drop,SectionType.Return)),
         MusicTrack("air","Wide pad",TrackRole.Atmosphere,
             synth(SynthTimbre.CloudPad,0.13,-0.12,2100.0,pad,0.55,0.8),
             texture = Texture.Blocks,density = 0.24,reverbSend = 0.3),
         MusicTrack("vocal","Vocal answer",TrackRole.Melody,sample("vocal-cut",0.14,0.28,4600.0),
-            density = 0.16,reverbSend = 0.25,delaySend = 0.18,
+            density = 0.16,reverbSend = 0.25,delaySend = 0.18,melodyPart = MelodyPart.Answer,
             sections = only(SectionType.Build,SectionType.Return)),
         MusicTrack("vocal-air","Vocal haze",TrackRole.Atmosphere,
             synth(SynthTimbre.VocalFormant,0.09,-0.3,2900.0,pad,0.7,0.55),
@@ -46,6 +46,7 @@ internal fun modernDeepHouse(): GenerationConfig {
     fun section(type: SectionType, phrases: Int, energy: Double, drums: Boolean) =
         ArrangementSection(type,phrases,energy,Voice.entries.toSet(),drums)
     val config = GenerationConfig(tonic = 5,scale = Scale.Dorian,bpm = 123,
+        melodyEngine = MelodyEngine.Phrase,leapRecovery = 0.7,melodyTemperature = 0.85,
         progression = listOf(0,0,3,1),chordSize = 4,smoothVoicing = true,harmonicTension = 0.42,
         texture = Texture.Stabs,bassPattern = BassPattern.House,drumGroove = DrumGroove.DeepHouse,
         drumKit = DrumKit.House,drumLevel = 0.88,drumVariation = 0.19,drumTone = 0.48,

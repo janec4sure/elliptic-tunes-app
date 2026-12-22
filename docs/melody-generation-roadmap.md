@@ -6,8 +6,9 @@ Introduce a controllable, offline melody engine in the shared Kotlin code. Each
 melodic track produces one monophonic sequence for one instrument. A preset can
 still contain several tracks, with drums, bass and harmony remaining independent.
 Start with Deep House and Liquid DnB, then migrate the other factory presets in
-small groups. This document proposes a design; the algorithms and listening
-results are not yet implemented or validated.
+small groups. The Phrase engine is available in Playground and is enabled for the Deep House
+and Liquid DnB factory presets. Other presets and older saved settings retain
+Legacy behavior. Listening acceptance and expansion remain follow-up work.
 
 ## Starting point
 
@@ -233,3 +234,16 @@ requirement for changing factory defaults.
   investigates correlated noise for stochastic composition.
 - [Prusinkiewicz, Score Generation with L-systems](https://algorithmicbotany.org/papers/score.icmc86.html)
   demonstrates symbolic rewriting for scores.
+
+## Implementation status
+
+The first milestone adds the shared Phrase engine, per-track Hook, Answer and
+Flow parts, and Playground controls. Answer parts use gaps in the other active
+melody parts. Legacy-only controls are hidden while Phrase is selected.
+Existing saved presets default to Legacy when the engine field is absent.
+
+The engine compares three short motif candidates, develops recurring material
+in a four-phrase cycle and uses the existing rhythm and chord planners. Phrase
+settings reset motif memory when edited during playback. Remaining factory
+presets and removal of the legacy implementation are deferred until listening
+and compatibility work is complete.

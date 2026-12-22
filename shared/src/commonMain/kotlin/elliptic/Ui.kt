@@ -634,6 +634,21 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                     SliderSetting("Articulation",c.gate,0.1f..1f) { controller.configure(c.copy(gate = it)) }
                 }
                 2 -> {
+                    FieldLabel("Melody engine")
+                    Choices { MelodyEngine.entries.forEach { Choice(it.name,c.melodyEngine == it) {
+                        controller.configure(c.copy(melodyEngine = it))
+                    } } }
+                    SubControls {
+                        Text(when (c.melodyEngine) {
+                            MelodyEngine.Legacy -> "Uses the original note and theme selection."
+                            MelodyEngine.Phrase -> "Develops recurring motifs across phrases."
+                        },style = MaterialTheme.typography.bodySmall)
+                        if (c.melodyEngine == MelodyEngine.Phrase) {
+                            SliderSetting("Leap recovery",c.leapRecovery,0f..1f) { controller.configure(c.copy(leapRecovery = it)) }
+                            SliderSetting("Melody temperature",c.melodyTemperature,0.25f..2f) { controller.configure(c.copy(melodyTemperature = it)) }
+                            Text("Higher temperature broadens pitch choices.",style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     FieldLabel("Melodic contour")
                     Choices { Contour.entries.forEach { Choice(it.name,c.contour == it) { controller.configure(c.copy(contour = it)) } } }
                     SliderSetting("Lowest octave",c.lowOctave.toDouble(),1f..6f) { controller.configure(c.copy(lowOctave = it.roundToInt())) }
@@ -648,7 +663,8 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                         Toggle("Chromatic passing tones",c.chromatic) { controller.configure(c.copy(chromatic = it)) }
                         Toggle("Pentatonic melody",c.pentatonicMelody) { controller.configure(c.copy(pentatonicMelody = it)) }
                         SliderSetting("Ornament probability",c.ornamentChance,0f..1f) { controller.configure(c.copy(ornamentChance = it)) }
-                        Toggle("Shakuhachi responses",c.fluteResponses) { controller.configure(c.copy(fluteResponses = it)) }
+                        if (c.melodyEngine == MelodyEngine.Legacy)
+                            Toggle("Shakuhachi responses",c.fluteResponses) { controller.configure(c.copy(fluteResponses = it)) }
                     }
                 }
                 3 -> {
@@ -671,10 +687,12 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                     AdvancedControls("phrase structure") {
                     SliderSetting("Motif bars",c.motifBars.toDouble(),1f..8f) { controller.configure(c.copy(motifBars = it.roundToInt())) }
                     SliderSetting("Phrase bars",c.phraseBars.toDouble(),1f..8f) { controller.configure(c.copy(phraseBars = it.roundToInt())) }
-                    SliderSetting("Phrases per period",c.periodPhrases.toDouble(),1f..4f) { controller.configure(c.copy(periodPhrases = it.roundToInt())) }
-                    SliderSetting("Cell length (quarter notes)",c.cellBeats.toDouble(),1f..4f) { controller.configure(c.copy(cellBeats = it.roundToInt())) }
-                    FieldLabel("Phrase relationship")
-                    Choices { PhraseRelation.entries.forEach { Choice(it.name,c.relation == it) { controller.configure(c.copy(relation = it)) } } }
+                    if (c.melodyEngine == MelodyEngine.Legacy) {
+                        SliderSetting("Phrases per period",c.periodPhrases.toDouble(),1f..4f) { controller.configure(c.copy(periodPhrases = it.roundToInt())) }
+                        SliderSetting("Cell length (quarter notes)",c.cellBeats.toDouble(),1f..4f) { controller.configure(c.copy(cellBeats = it.roundToInt())) }
+                        FieldLabel("Phrase relationship")
+                        Choices { PhraseRelation.entries.forEach { Choice(it.name,c.relation == it) { controller.configure(c.copy(relation = it)) } } }
+                    }
                     FieldLabel("Motif development")
                     Choices { Development.entries.forEach { Choice(it.name,c.development == it) { controller.configure(c.copy(development = it)) } } }
                     }
@@ -1682,6 +1700,17 @@ private fun evolutionLabel(key: EvolutionKey) =
     SubControls {
         if (t.follows == null) {
             Text("Generate a separate part using the settings below.",style = MaterialTheme.typography.bodySmall)
+            if (t.role == TrackRole.Melody && c.melodyEngine == MelodyEngine.Phrase) {
+                FieldLabel("Melody part")
+                Choices { MelodyPart.entries.forEach { Choice(it.name,t.melodyPart == it) { update(t.copy(melodyPart = it)) } } }
+                SubControls {
+                    Text(when (t.melodyPart) {
+                        MelodyPart.Hook -> "Repeats and develops a main idea."
+                        MelodyPart.Answer -> "Uses gaps in the other melody parts."
+                        MelodyPart.Flow -> "Favors longer notes for a flowing line."
+                    },style = MaterialTheme.typography.bodySmall)
+                }
+            }
             if (t.role == TrackRole.Drums) {
                 FieldLabel("Groove")
                 Choices { DrumGroove.entries.forEach { Choice(it.name,(t.drumGroove ?: c.drumGroove) == it) { update(t.copy(drumGroove = it)) } } }
