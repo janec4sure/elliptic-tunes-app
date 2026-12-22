@@ -84,6 +84,10 @@ tempo ramps.
 Each slice is a separate planning and review unit. The listed exit evidence
 determines readiness for the next dependent slice.
 
+Slice A has an [offline baseline](dnb-phase-1-results.md) and a
+[listening review plan](dnb-phase-1-baseline-plan.md). Phone listening sign-off
+remains pending.
+
 | Slice | Deliverable | Dependency and exit evidence |
 |---|---|---|
 | A. Baseline | Record current seeds, rendered examples, style references and device measurements. Map audio and generation constraints. | First. Listening checklist and reproducible baselines for Neuro and Liquid. |

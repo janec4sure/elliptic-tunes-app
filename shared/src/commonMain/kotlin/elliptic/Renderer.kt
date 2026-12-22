@@ -11,7 +11,7 @@ data class Sample(val root: Int, val rate: Int, val pcm: FloatArray,
 }
 typealias SampleBank = Map<String, List<Sample>>
 
-private fun prepareSample(bytes: ByteArray, patch: SamplePatch, root: Int, label: String): Sample {
+internal fun prepareSample(bytes: ByteArray, patch: SamplePatch, root: Int, label: String): Sample {
     val sample = decodeWave(bytes,root).copy(velocityRange = patch.velocityBands[label] ?: 0..127, keyRange = patch.keyRanges[label] ?: 0..127)
     patch.loops[label]?.let { loop ->
         if (loop.first >= 0 && loop.last < sample.pcm.size && loop.last > loop.first)
