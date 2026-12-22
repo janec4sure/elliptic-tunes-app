@@ -509,6 +509,9 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
             AlertDialog(onDismissRequest = { creditsDialog = false }, title = { Text("Sound credits") },
                 text = {
                     Column {
+                        Text("Atmospheric Voices · Wilkins, Seetharaman, Wahl and Pardo, VocalSet (ISMIR 2018). Selected vowels were trimmed, tuned and converted to mono PCM.")
+                        TextButton(onClick = { links.openUri("https://zenodo.org/records/1442513") }) { Text("VocalSet source") }
+                        TextButton(onClick = { links.openUri("https://creativecommons.org/licenses/by/4.0/") }) { Text("CC BY 4.0 license") }
                         Text("Wordless vocal samples · Karoryfer Samples, Legato Vocal Tutorial, CC0.")
                         TextButton(onClick = { links.openUri("https://github.com/sfzinstruments/legato_vocal_tutorial") }) { Text("Vocal sample source") }
                         Text("Piano, marimba, bowed psaltery, digital keys, bells and drum recordings · Versilian Community Sample Library, CC0.")

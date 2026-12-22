@@ -10,5 +10,9 @@
   "bells-and-mallets": {
     "bytes": 1058830,
     "sha256": "f2d5ca5a6e510b6c1b119a1c710074e31af0ab62a6ad841df29b9aec849a83f1"
+  },
+  "atmospheric-voices": {
+    "bytes": 309131,
+    "sha256": "5bcb85aed0482840921e3c321ce5c036c231e1e438f54355301c15248b142adf"
   }
 }

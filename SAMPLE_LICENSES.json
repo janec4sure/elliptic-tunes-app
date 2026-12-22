@@ -697,5 +697,45 @@
     "sha256": "728814c8d63f6e0d6a92ad1f67c041faf48b04e454c6045689aad28d10e54e0a",
     "modifications": "Converted to mono 22050 Hz PCM16, truncated to 3 seconds.",
     "credit": "Karoryfer Samples, Legato Vocal Tutorial (Hadzi-Fia vowel)"
+  },
+  {
+    "file": "voice-glint-C5.wav",
+    "pack": "atmospheric-voices",
+    "source": "https://raw.githubusercontent.com/mblackman/vocalset-vowel-voicebanks/c48ab544e94e9788fec11be52b365026bb4a017c/source/vocalset/f1_long_straight_o.wav",
+    "source_sha256": "6bca6f86e963cb79dfdb9729c2577ebda5a89779959a17c844f3868a40d94e5f",
+    "license": "CC-BY-4.0",
+    "sha256": "07709943bf4793a70494f5cfb5bf26e1b586dc66b4aca6ab486df6fbaa58bf93",
+    "credit": "Wilkins, Seetharaman, Wahl and Pardo, VocalSet (ISMIR 2018)",
+    "modifications": "Selected f1 vowel o; trimmed, tuned to C5, converted to mono 22050 Hz PCM16."
+  },
+  {
+    "file": "voice-bloom-Db5.wav",
+    "pack": "atmospheric-voices",
+    "source": "https://raw.githubusercontent.com/mblackman/vocalset-vowel-voicebanks/c48ab544e94e9788fec11be52b365026bb4a017c/source/vocalset/f3_long_straight_a.wav",
+    "source_sha256": "01953e7b2f44625e3ca42452620570d5f2c59158d64e4766c8f03ea80b0f5818",
+    "license": "CC-BY-4.0",
+    "sha256": "d6c38b1c02ad73a871ee7673707491cf0a59da509ce0e27a475608188e41f676",
+    "credit": "Wilkins, Seetharaman, Wahl and Pardo, VocalSet (ISMIR 2018)",
+    "modifications": "Selected f3 vowel a; trimmed, tuned to Db5, converted to mono 22050 Hz PCM16."
+  },
+  {
+    "file": "voice-velvet-C4.wav",
+    "pack": "atmospheric-voices",
+    "source": "https://raw.githubusercontent.com/mblackman/vocalset-vowel-voicebanks/c48ab544e94e9788fec11be52b365026bb4a017c/source/vocalset/m4_long_straight_u.wav",
+    "source_sha256": "5807c32d2e062a6ea0228ecd979394b2a3b275676d440af23699806bce7cdd73",
+    "license": "CC-BY-4.0",
+    "sha256": "b48790813276aeca10b5bc246e1b8649accac8aeab733c8b30f101d541a72b53",
+    "credit": "Wilkins, Seetharaman, Wahl and Pardo, VocalSet (ISMIR 2018)",
+    "modifications": "Selected m4 vowel u; trimmed, tuned to C4, converted to mono 22050 Hz PCM16."
+  },
+  {
+    "file": "voice-echo-C4.wav",
+    "pack": "atmospheric-voices",
+    "source": "https://raw.githubusercontent.com/mblackman/vocalset-vowel-voicebanks/c48ab544e94e9788fec11be52b365026bb4a017c/source/vocalset/m2_long_straight_e.wav",
+    "source_sha256": "f872c5d81fb22f5644b7eed67eb060c15ec17671fd3e43c4c3cb25e925913db0",
+    "license": "CC-BY-4.0",
+    "sha256": "ec140fafe4622044e5f537706efad414ee144b79870ff4c8ad6ff739bfec39e7",
+    "credit": "Wilkins, Seetharaman, Wahl and Pardo, VocalSet (ISMIR 2018)",
+    "modifications": "Selected m2 vowel e; trimmed, tuned to C4, converted to mono 22050 Hz PCM16."
   }
 ]

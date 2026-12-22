@@ -8,6 +8,14 @@ data class SamplePatch(val id: String, val label: String, val program: Int?, val
 object InstrumentCatalog {
     private val cRoots = mapOf("C3" to 48,"C4" to 60,"C5" to 72)
     val patches = listOf(
+        SamplePatch("voice-glint","Voice · Glint chop",null,mapOf("C5" to 72),
+            envelope = Envelope(0.008,0.12,0.62,0.12),pack = "atmospheric-voices"),
+        SamplePatch("voice-bloom","Voice · Bloom sustain",null,mapOf("Db5" to 73),
+            sustained = true,envelope = Envelope(0.18,0.3,0.8,0.65),pack = "atmospheric-voices"),
+        SamplePatch("voice-velvet","Voice · Velvet harmony",null,mapOf("C4" to 60),
+            sustained = true,envelope = Envelope(0.14,0.3,0.75,0.5),pack = "atmospheric-voices"),
+        SamplePatch("voice-echo","Voice · Echo chop",null,mapOf("C4" to 60),
+            envelope = Envelope(0.01,0.14,0.5,0.16),pack = "atmospheric-voices"),
         SamplePatch("vocal-ah","Wordless vocal · Ah",null,mapOf("A3" to 57,"C4" to 60,"A4" to 69),
             sustained = true,envelope = Envelope(0.035,0.14,0.9,0.28)),
         SamplePatch("vocal-cut","Vocal cut · Ah",null,mapOf("A3" to 57,"C4" to 60,"A4" to 69),

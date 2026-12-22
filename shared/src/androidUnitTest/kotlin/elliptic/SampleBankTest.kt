@@ -22,6 +22,30 @@ class SampleBankTest {
         }
     }
 
+    @Test fun atmosphericVoicesRenderWithStereoAndMonoEnergy() {
+        val dir = listOf(File("sound-packs"),File("../sound-packs")).first { it.isDirectory }
+        val spec = requireNotNull(PackCatalog.find("atmospheric-voices"))
+        val bytes = File(dir,spec.asset).readBytes()
+        verifyPack(spec,bytes)
+        val files = unpackSoundPack(bytes,spec.id)
+        val patches = InstrumentCatalog.patches.filter { it.pack == spec.id }
+        val bank = patches.associate { patch ->
+            patch.id to normalizeSamples(patch.roots.map { (label,root) ->
+                decodeWave(files.getValue("${patch.id}-$label.wav"),root)
+            })
+        }
+        val renderer = PcmRenderer(22050,bank)
+        renderer.enqueue(patches.mapIndexed { index, patch ->
+            RenderEvent(index*500L,6000,patch.roots.values.first(),0.5,
+                InstrumentCatalog.instrument(patch,Instrument()).copy(pan = if (index%2 == 0) -0.4 else 0.4,gain = 0.18))
+        })
+        val out = FloatArray(16000)
+        renderer.render(out)
+        assertTrue(out.all { it.isFinite() && abs(it) <= 1f })
+        assertTrue((out.indices step 2).any { abs(out[it]-out[it+1]) > 0.001f })
+        assertTrue((out.indices step 2).any { abs((out[it]+out[it+1])*0.5f) > 0.001f })
+    }
+
     @Test fun everyBundledPatchProducesSignal() {
         val relative = "src/commonMain/composeResources/files/samples"
         val dir = listOf(File(relative), File("shared/$relative")).first { it.isDirectory }

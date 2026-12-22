@@ -36,7 +36,8 @@ class StageFourTest {
 
     @Test fun factoryProfilesStayOfflineAndRespectTrackBudget() {
         for ((name, config) in FactoryPresets.all) {
-            assertTrue(config.requiredPacks().isEmpty(),name)
+            assertEquals(if (name == "Atmospheric Liquid DnB") setOf("atmospheric-voices") else emptySet(),
+                config.requiredPacks(),name)
             assertTrue(config.tracks.orEmpty().size <= MAX_TRACKS,name)
         }
         assertEquals(DrumKit.Liquid,FactoryPresets.all.getValue("Liquid DnB (Legacy)").drumKit)

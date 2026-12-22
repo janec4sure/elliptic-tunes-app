@@ -223,7 +223,8 @@ object FactoryPresets {
                     tracks = dnb.tracks?.map { if (it.role == TrackRole.Melody)
                         it.copy(melodyPart = MelodyPart.Flow) else it })
             }
-            linkedMapOf("Dancefloor DnB" to modernDnb("Dancefloor DnB"),
+            linkedMapOf("Atmospheric Liquid DnB" to atmosphericLiquidDnb(),
+                "Dancefloor DnB" to modernDnb("Dancefloor DnB"),
                 "Neuro DnB" to modernDnb("Neuro DnB"),
                 "Dance DnB" to modernDnb("Dance DnB"),
                 "Dancehall DnB" to modernDnb("Dancehall DnB"),
@@ -234,7 +235,7 @@ object FactoryPresets {
         }
     }
 
-    fun isLegacy(name: String): Boolean = name in all && name !in (setOf("Deep House") + modernDnbNames)
+    fun isLegacy(name: String): Boolean = name in all && name !in (setOf("Deep House","Atmospheric Liquid DnB") + modernDnbNames)
 }
 class PlaybackController {
     private val visualEnabled = MutableStateFlow(false)

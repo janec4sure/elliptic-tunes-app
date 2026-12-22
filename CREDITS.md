@@ -26,3 +26,13 @@ source links, hashes and modifications.
 Rebuild the Stage 4 assets with `python3 tools/import_stage4_sounds.py`
 and ffmpeg. If the pack bytes change, update the hashes and sizes in
 `PackCatalog.kt` and publish the packs with the corresponding release.
+
+Atmospheric Voices contains selected vowels from **VocalSet: A Singing Voice
+Dataset**, Julia Wilkins, Prem Seetharaman, Alison Wahl and Bryan Pardo,
+[ISMIR 2018](https://zenodo.org/records/1442513), under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The recordings were selected, trimmed, tuned and converted to mono 22.05 kHz
+PCM. Source files are pinned through the
+[VocalSet voicebank mirror](https://github.com/mblackman/vocalset-vowel-voicebanks).
+Individual source URLs and checksums are in `SAMPLE_LICENSES.json`.
+Rebuild with `python3 tools/import_atmospheric_voices.py` and ffmpeg.
