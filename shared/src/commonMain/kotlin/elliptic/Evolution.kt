@@ -48,7 +48,7 @@ import kotlin.math.abs
     val melodySets: List<InstrumentSet> = emptyList(),
     val bassSets: List<InstrumentSet> = emptyList(),
     val harmonySets: List<InstrumentSet> = emptyList(),
-    val melodySet: String = "Curated", val bassSet: String = "Curated", val harmonySet: String = "Curated",
+    val melodySet: String = "All instruments", val bassSet: String = "All instruments", val harmonySet: String = "All instruments",
     val phrasesPerChange: Int = 8, val maxGroupsPerChange: Int = 2,
     val roleRules: Map<TrackRole,Map<EvolutionKey,EvolutionRule>> = emptyMap()
 ) {
@@ -64,7 +64,7 @@ import kotlin.math.abs
     fun forTrack(track: MusicTrack) = copy(rules = rules + roleRules[track.role].orEmpty() + track.evolutionRules)
     fun rule(key: EvolutionKey) = rules[key] ?: EvolutionRule(
         if (key in setOf(EvolutionKey.DrumGrooveChoice,EvolutionKey.BassPatternChoice,
-            EvolutionKey.BassSound,EvolutionKey.BassPan,EvolutionKey.Tempo)) EvolutionMode.Fixed else EvolutionMode.Evolving)
+            EvolutionKey.BassPan,EvolutionKey.Tempo)) EvolutionMode.Fixed else EvolutionMode.Evolving)
     fun permits(key: EvolutionKey, inactive: Boolean = false): Boolean =
         enabled && key.group !in fixedGroups && rule(key).mode == EvolutionMode.Evolving &&
             (!inactive || rule(key).allowInactive)
@@ -79,12 +79,49 @@ object EvolutionSounds {
         Voice.Harmony -> listOf(sampled("electric-piano"),sampled("harp"),sampled("piano"),
             Instrument(timbre = SynthTimbre.CloudPad),Instrument(timbre = SynthTimbre.ElectricPiano))
     }
+    val builtInNames = setOf("All instruments","Curated","Deep House")
+    private fun allInstruments(): List<Instrument> =
+        InstrumentCatalog.patches.map { Instrument(sample = it.id,envelope = it.envelope) } +
+            SynthTimbre.entries.filter { it != SynthTimbre.Basic }.map { Instrument(timbre = it) } +
+            Wave.entries.map { Instrument(wave = it) }
+
+    private fun house(voice: Voice): List<Instrument> = when (voice) {
+        Voice.Melody -> listOf(sampled("vocal-cut"),sampled("vocal-ah"),sampled("stereo-piano"),
+            Instrument(timbre = SynthTimbre.VocalFormant),Instrument(timbre = SynthTimbre.Pluck),
+            Instrument(timbre = SynthTimbre.DrawbarOrgan))
+        Voice.Bass -> listOf(Instrument(timbre = SynthTimbre.WarmBass),Instrument(wave = Wave.Sine),
+            Instrument(wave = Wave.Triangle))
+        Voice.Harmony -> listOf(sampled("electric-piano"),sampled("stereo-piano"),
+            Instrument(timbre = SynthTimbre.DrawbarOrgan),Instrument(timbre = SynthTimbre.CloudPad),
+            Instrument(timbre = SynthTimbre.VocalFormant),sampled("vocal-ah"))
+    }
     fun sets(settings: EvolutionSettings, voice: Voice): List<InstrumentSet> =
-        listOf(InstrumentSet("Curated",curated(voice))) + when(voice) {
+        listOf(InstrumentSet("All instruments",allInstruments()),InstrumentSet("Deep House",house(voice)),
+            InstrumentSet("Curated",curated(voice))) + when(voice) {
             Voice.Melody -> settings.melodySets
             Voice.Bass -> settings.bassSets
             Voice.Harmony -> settings.harmonySets
-        }.filter { it.name != "Curated" }
+        }.filter { it.name !in builtInNames }
+
+    /** Every installed sound remains possible, with a preference for bass-friendly timbres. */
+    fun pick(sounds: List<Instrument>, voice: Voice, random: Double): Instrument {
+        if (voice != Voice.Bass) return sounds[(random*sounds.size).toInt().coerceIn(0,sounds.lastIndex)]
+        val weights = sounds.map {
+            when {
+                it.sample == null && (it.timbre == SynthTimbre.WarmBass ||
+                    it.timbre == SynthTimbre.Basic && it.wave in setOf(Wave.Sine,Wave.Triangle)) -> 3.0
+                it.sample in setOf("vocal-ah","vocal-cut") || it.timbre == SynthTimbre.VocalFormant -> 0.35
+                else -> 1.0
+            }
+        }
+        var point = random.coerceIn(0.0,1.0)*weights.sum()
+        for (index in sounds.indices) {
+            point -= weights[index]
+            if (point < 0) return sounds[index]
+        }
+        return sounds.last()
+    }
+
     fun selected(settings: EvolutionSettings, voice: Voice): List<Instrument> {
         val name = when(voice) {
             Voice.Melody -> settings.melodySet
@@ -373,7 +410,7 @@ class EvolutionPlanner {
             if (!permits(key, voice !in base.enabledLayers || i.gain == 0.0)) continue
             val sounds = EvolutionSounds.selected(settings,voice).filter { it.sample == null || InstrumentCatalog.find(it.sample) != null }
             if (key == changedSound && sounds.isNotEmpty() && hash(base.seed,phrase,key.ordinal) < amount*0.65) {
-                val sound = sounds[(hash(base.seed,phrase,key.ordinal+100)*sounds.size).toInt().coerceAtMost(sounds.lastIndex)]
+                val sound = EvolutionSounds.pick(sounds,voice,hash(base.seed,phrase,key.ordinal+100))
                 c = EvolutionValues.instrument(c,voice,i.copy(sample = sound.sample,timbre = sound.timbre,
                     wave = sound.wave,envelope = sound.envelope,harmonicContent = sound.harmonicContent))
             }

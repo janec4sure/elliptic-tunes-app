@@ -64,7 +64,7 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
     fun validated() = copy(warmth = warmth.coerceIn(0.0,1.0), noise = noise.coerceIn(0.0,1.0),
         flutter = flutter.coerceIn(0.0,1.0))
 }
-@Serializable enum class SynthTimbre { Basic, ElectricPiano, WarmBass, Supersaw, Pluck, CloudPad, DrawbarOrgan, MutedGuitar }
+@Serializable enum class SynthTimbre { Basic, ElectricPiano, WarmBass, Supersaw, Pluck, CloudPad, DrawbarOrgan, MutedGuitar, VocalFormant }
 @Serializable data class Instrument(
     val wave: Wave = Wave.Triangle, val sample: String? = null,
     val envelope: Envelope = Envelope(), val gain: Double = 0.6, val pan: Double = 0.0,

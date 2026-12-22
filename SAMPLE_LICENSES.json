@@ -649,5 +649,53 @@
     "credit": "Versilian Studios, VCSL",
     "sha256": "0f47020f383bddca68111c3b72fb25fe021a7c77f9c9bdf675ca6ce73ce10114",
     "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 3 seconds."
+  },
+  {
+    "file": "vocal-ah-A3.wav",
+    "source": "https://raw.githubusercontent.com/sfzinstruments/legato_vocal_tutorial/fac6461ee4c7f498b23246eced644616fa58d2ec/Samples/vowel_sustain/a/vowel_a_a3.wav",
+    "license": "CC0-1.0",
+    "sha256": "1e494d6d316764e265f142198578af24fececeda289c953b107c7f84a26a7ed7",
+    "modifications": "Converted to mono 22050 Hz PCM16, truncated to 3 seconds.",
+    "credit": "Karoryfer Samples, Legato Vocal Tutorial (Hadzi-Fia vowel)"
+  },
+  {
+    "file": "vocal-ah-C4.wav",
+    "source": "https://raw.githubusercontent.com/sfzinstruments/legato_vocal_tutorial/fac6461ee4c7f498b23246eced644616fa58d2ec/Samples/vowel_sustain/a/vowel_a_c4.wav",
+    "license": "CC0-1.0",
+    "sha256": "1eed02ae21548c013e88268de8d0c4c0ea5b56c2b63924dbf97598b4c8284046",
+    "modifications": "Converted to mono 22050 Hz PCM16, truncated to 3 seconds.",
+    "credit": "Karoryfer Samples, Legato Vocal Tutorial (Hadzi-Fia vowel)"
+  },
+  {
+    "file": "vocal-ah-A4.wav",
+    "source": "https://raw.githubusercontent.com/sfzinstruments/legato_vocal_tutorial/fac6461ee4c7f498b23246eced644616fa58d2ec/Samples/vowel_sustain/a/vowel_a_a4.wav",
+    "license": "CC0-1.0",
+    "sha256": "0f29faebe063af4cf4bdcec9556d00ef88a08b9a857103f357348689c348ca32",
+    "modifications": "Converted to mono 22050 Hz PCM16, truncated to 3 seconds.",
+    "credit": "Karoryfer Samples, Legato Vocal Tutorial (Hadzi-Fia vowel)"
+  },
+  {
+    "file": "vocal-cut-A3.wav",
+    "source": "https://raw.githubusercontent.com/sfzinstruments/legato_vocal_tutorial/fac6461ee4c7f498b23246eced644616fa58d2ec/Samples/vowel_short/a/vowel_a_a3_short_rr1.wav",
+    "license": "CC0-1.0",
+    "sha256": "98ea74253fd4a1596f928b6cab23a8f79fbe26df96796e17788c8208adab4e45",
+    "modifications": "Converted to mono 22050 Hz PCM16, truncated to 3 seconds.",
+    "credit": "Karoryfer Samples, Legato Vocal Tutorial (Hadzi-Fia vowel)"
+  },
+  {
+    "file": "vocal-cut-C4.wav",
+    "source": "https://raw.githubusercontent.com/sfzinstruments/legato_vocal_tutorial/fac6461ee4c7f498b23246eced644616fa58d2ec/Samples/vowel_short/a/vowel_a_c4_short_rr1.wav",
+    "license": "CC0-1.0",
+    "sha256": "a06810a6d46d5e35a4da2dd09004ab784c4575752ef9531f967a84904605e70f",
+    "modifications": "Converted to mono 22050 Hz PCM16, truncated to 3 seconds.",
+    "credit": "Karoryfer Samples, Legato Vocal Tutorial (Hadzi-Fia vowel)"
+  },
+  {
+    "file": "vocal-cut-A4.wav",
+    "source": "https://raw.githubusercontent.com/sfzinstruments/legato_vocal_tutorial/fac6461ee4c7f498b23246eced644616fa58d2ec/Samples/vowel_short/a/vowel_a_a4_short_rr1.wav",
+    "license": "CC0-1.0",
+    "sha256": "728814c8d63f6e0d6a92ad1f67c041faf48b04e454c6045689aad28d10e54e0a",
+    "modifications": "Converted to mono 22050 Hz PCM16, truncated to 3 seconds.",
+    "credit": "Karoryfer Samples, Legato Vocal Tutorial (Hadzi-Fia vowel)"
   }
 ]

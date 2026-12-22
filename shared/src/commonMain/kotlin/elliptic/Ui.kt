@@ -345,6 +345,10 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                                 }
                             }
                             (FactoryPresets.all.keys + custom.keys).forEach { p ->
+                                if (p == FactoryPresets.all.keys.firstOrNull { FactoryPresets.isLegacy(it) }) {
+                                    Text("LEGACY FACTORY PRESETS",style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                                 if (p == custom.keys.firstOrNull()) {
                                     Text("YOUR PRESETS", style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -361,7 +365,8 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                                             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                             Symbol(if (active) Glyph.Active else Glyph.Music,
                                                 if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(p, style = MaterialTheme.typography.titleSmall, maxLines = 1,
+                                            Text(if (FactoryPresets.isLegacy(p)) p.removeSuffix(" (Legacy)") + " · Legacy" else p,
+                                                style = MaterialTheme.typography.titleSmall, maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                                         }
@@ -504,6 +509,8 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
             AlertDialog(onDismissRequest = { creditsDialog = false }, title = { Text("Sound credits") },
                 text = {
                     Column {
+                        Text("Wordless vocal samples · Karoryfer Samples, Legato Vocal Tutorial, CC0.")
+                        TextButton(onClick = { links.openUri("https://github.com/sfzinstruments/legato_vocal_tutorial") }) { Text("Vocal sample source") }
                         Text("Piano, marimba, bowed psaltery, digital keys, bells and drum recordings · Versilian Community Sample Library, CC0.")
                         TextButton(onClick = { links.openUri("https://versilian-studios.com/vcsl/") }) { Text("Versilian Studios") }
                         Text("Additional GM sounds · FluidR3 GM by Frank Wen and contributors, via MIDI.js Soundfonts. Samples were trimmed and converted to mono.")
@@ -1450,6 +1457,7 @@ private fun evolutionLabel(key: EvolutionKey) =
                 Voice.Bass -> e.copy(bassSet = name)
                 Voice.Harmony -> e.copy(harmonySet = name)
             })
+            val savedSets = sets.filter { it.name !in EvolutionSounds.builtInNames }
             fun save(list: List<InstrumentSet>, name: String) = update(when(voice) {
                 Voice.Melody -> e.copy(melodySets = list,melodySet = name)
                 Voice.Bass -> e.copy(bassSets = list,bassSet = name)
@@ -1462,24 +1470,24 @@ private fun evolutionLabel(key: EvolutionKey) =
             OutlinedButton(onClick = {
                 val n = name.trim()
                 if (n.isNotEmpty() && sets.none { it.name == n } && sets.size < 17) {
-                    save(sets.drop(1)+InstrumentSet(n,EvolutionSounds.selected(e,voice)),n)
+                    save(savedSets+InstrumentSet(n,EvolutionSounds.selected(e,voice)),n)
                     name = ""
                 }
             }) { Text("Create set") }
-            val custom = sets.firstOrNull { it.name == selected && it.name != "Curated" }
+            val custom = savedSets.firstOrNull { it.name == selected }
             if (custom != null) {
                 val installed = SoundPacks.status.value.installed
                 val library = InstrumentCatalog.patches.filter { it.pack == null || it.pack in installed }
                     .map { Instrument(sample = it.id,envelope = it.envelope) }
-                val options = (EvolutionSounds.curated(voice)+library+listOf(c.instrument(voice))+custom.sounds).distinct()
+                val options = (EvolutionSounds.sets(e,voice).first().sounds+library+listOf(c.instrument(voice))+custom.sounds).distinct()
                 Choices { options.forEachIndexed { index, sound ->
                     Choice(InstrumentCatalog.find(sound.sample)?.label ?: sound.timbre.name + " ${index+1}",
                         sound in custom.sounds) {
                         val sounds = if (sound in custom.sounds) custom.sounds-sound else custom.sounds+sound
-                        if (sounds.isNotEmpty()) save(sets.drop(1).map { if (it.name == selected) it.copy(sounds = sounds) else it },selected)
+                        if (sounds.isNotEmpty()) save(savedSets.map { if (it.name == selected) it.copy(sounds = sounds) else it },selected)
                     }
                 } }
-                TextButton(onClick = { save(sets.drop(1).filter { it.name != selected },"Curated") }) { Text("Delete set") }
+                TextButton(onClick = { save(savedSets.filter { it.name != selected },"All instruments") }) { Text("Delete set") }
             }
         }
     }

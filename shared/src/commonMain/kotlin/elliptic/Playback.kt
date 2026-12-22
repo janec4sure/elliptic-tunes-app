@@ -212,8 +212,16 @@ object FactoryPresets {
                 EvolutionKey.BassSound,EvolutionKey.BassPan,EvolutionKey.Tempo)
             tracks.copy(seed = seeds[name] ?: config.seed, evolution = defaults.copy(rules = defaults.rules +
                 stable.associateWith { EvolutionRule(EvolutionMode.Fixed) })).withFactorySpatial(name).withFactoryDynamics(name).withStageFourSound(name)
+        }.let { legacy ->
+            val preserved = legacy.mapKeys { (name, _) -> if (name == "Deep House") "Deep House (Legacy)" else name }
+            linkedMapOf("Deep House" to modernDeepHouse(),
+                "Liquid DnB" to preserved.getValue("Liquid DnB"),
+                "Japanese Chill Hop" to preserved.getValue("Japanese Chill Hop")) +
+                preserved.filterKeys { it !in setOf("Liquid DnB","Japanese Chill Hop") }
         }
     }
+
+    fun isLegacy(name: String): Boolean = name in all && name != "Deep House"
 }
 class PlaybackController {
     private val visualEnabled = MutableStateFlow(false)

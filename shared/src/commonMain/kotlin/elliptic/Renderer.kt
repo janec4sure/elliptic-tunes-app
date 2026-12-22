@@ -90,6 +90,7 @@ fun decodeWave(bytes: ByteArray, root: Int): Sample {
 data class RenderEvent(val frame: Long, val length: Long, val pitch: Int, val velocity: Double, val instrument: Instrument,
     val drum: Drum? = null, val layer: Voice = Voice.Melody, val fadeInFrames: Int = 0, val trackId: String? = null)
 private class Slot {
+    val vocalPartials = DoubleArray(24)
     var active = false
     var age = 0L
     var length = 0L
@@ -422,6 +423,22 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         s.softNoise = 0.0
         val pitch = (e.pitch + i.octave*12).toDouble()
         s.step = (midiFrequency(pitch)/rate).coerceAtMost(0.45)
+        if (i.timbre == SynthTimbre.VocalFormant && i.sample == null) {
+            val vowel = i.harmonicContent
+            val centers = doubleArrayOf(350.0+400*vowel,850.0+950*vowel,2400.0+300*vowel)
+            val widths = doubleArrayOf(100.0,160.0,230.0)
+            var total = 0.0
+            for (n in 1..24) {
+                val hz = s.step*rate*n
+                var resonance = 0.0
+                if (s.step*n < 0.45) for (j in centers.indices)
+                    resonance += exp(-0.5*((hz-centers[j])/widths[j]).pow(2))
+                val amplitude = if (s.step*n < 0.45) (0.05+resonance)/sqrt(n.toDouble()) else 0.0
+                s.vocalPartials[n-1] = amplitude
+                total += amplitude
+            }
+            if (total > 0) for (n in s.vocalPartials.indices) s.vocalPartials[n] *= 1.8/total
+        }
         s.sample = i.sample?.let { name ->
             requireNotNull(samples[name]?.minByOrNull { abs(it.root-pitch) }) { "Missing sample patch: $name" }
         }
@@ -516,6 +533,21 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                 val brightness = (0.25+0.75*s.velocity)*exp(-t/0.35)
                 fun partial(n: Int) = if (step*n < 0.45) sin(2*PI*p*n) else 0.0
                 (partial(1)+brightness*(0.32*partial(2)+0.19*partial(3)+0.10*partial(4)))*0.8
+            }
+            SynthTimbre.VocalFormant -> {
+                // Recurrence avoids evaluating a sine for every harmonic.
+                val angle = 2*PI*p
+                val twiceCos = 2*cos(angle)
+                var previous = 0.0
+                var current = sin(angle)
+                var signal = 0.0
+                for (amplitude in s.vocalPartials) {
+                    signal += amplitude*current
+                    val next = twiceCos*current-previous
+                    previous = current
+                    current = next
+                }
+                signal
             }
             SynthTimbre.DrawbarOrgan -> {
                 fun partial(n: Int) = if (step*n < 0.45) sin(2*PI*p*n) else 0.0
