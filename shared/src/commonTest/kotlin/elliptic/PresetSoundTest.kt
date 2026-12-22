@@ -20,10 +20,10 @@ class PresetSoundTest {
         assertEquals(modernDnbNames,FactoryPresets.all.keys.filter { it in modernDnbNames })
         assertFalse("Japanese Lo-Fi Hip-Hop" in FactoryPresets.all)
         val house = FactoryPresets.all.getValue("Deep House (Legacy)")
-        assertEquals(SynthTimbre.DrawbarOrgan,house.melody.timbre)
+        assertEquals("steinway-grand",house.melody.sample)
         assertEquals(SynthTimbre.ElectricPiano,house.harmony.timbre)
         assertEquals(EvolutionMode.Fixed,house.evolution.rule(EvolutionKey.DrumGrooveChoice).mode)
-        assertTrue(EvolutionSounds.selected(house.evolution,Voice.Melody).any { it.timbre == SynthTimbre.MutedGuitar })
+        assertTrue(EvolutionSounds.selected(house.evolution,Voice.Melody).any { it.sample == "steinway-grand" })
     }
 
     @Test fun sparseAndDensePresetsUseDifferentLayers() {

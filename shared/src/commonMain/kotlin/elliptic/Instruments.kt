@@ -3,11 +3,19 @@ package elliptic
 /** GM program numbers are zero-based internally. */
 data class SamplePatch(val id: String, val label: String, val program: Int?, val roots: Map<String,Int>,
     val sustained: Boolean = false, val envelope: Envelope = Envelope(0.004,0.12,1.0,0.18),
-    val stereo: Boolean = false, val pack: String? = null)
+    val stereo: Boolean = false, val pack: String? = null,
+    val velocityBands: Map<String,IntRange> = emptyMap(), val loops: Map<String,IntRange> = emptyMap(),
+    val keyRanges: Map<String,IntRange> = emptyMap())
 
 object InstrumentCatalog {
     private val cRoots = mapOf("C3" to 48,"C4" to 60,"C5" to 72)
     val patches = listOf(
+        SamplePatch("pipe-organ-quiet","Pipe organ · Quiet",null,
+            mapOf("C3" to 48,"Fs3" to 54,"C4" to 60,"Fs4" to 66,"C5" to 72),true,
+            Envelope(0.035,0.1,0.95,0.18),pack = "organ-keys"),
+        SamplePatch("pipe-organ-full","Pipe organ · Full",null,
+            mapOf("C3" to 48,"Fs3" to 54,"C4" to 60,"Fs4" to 66,"C5" to 72),true,
+            Envelope(0.025,0.1,0.95,0.16),pack = "organ-keys"),
         SamplePatch("voice-glint","Voice · Glint chop",null,mapOf("C5" to 72),
             envelope = Envelope(0.008,0.12,0.62,0.12),pack = "atmospheric-voices"),
         SamplePatch("voice-bloom","Voice · Bloom sustain",null,mapOf("Db5" to 73),
@@ -30,8 +38,13 @@ object InstrumentCatalog {
         SamplePatch("digital-piano","Digital piano",null,cRoots,pack = "digital-keys"),
         SamplePatch("hard-vibes","Hard mallet vibes",null,mapOf("C3" to 48,"C5" to 72),pack = "bells-and-mallets"),
         SamplePatch("tubular-bells","Tubular bells",null,mapOf("C3" to 48,"C4" to 60),pack = "bells-and-mallets"),
-        SamplePatch("steinway-grand","Steinway B grand",0,mapOf("C3" to 48,"Fs3" to 54,"C4" to 60,
-            "Fs4" to 66,"C5" to 72,"Fs5" to 78),stereo = true,
+        SamplePatch("steinway-grand","Steinway B grand",0,
+            listOf("C3" to 48,"Fs3" to 54,"C4" to 60,"Fs4" to 66,"C5" to 72,"Fs5" to 78)
+                .flatMap { (label,root) -> (2..4).map { v -> "${label}_v$v" to root } }.toMap(),stereo = true,
+            velocityBands = (2..4).flatMap { v ->
+                listOf("C3","Fs3","C4","Fs4","C5","Fs5").map { "${it}_v$v" to
+                    when(v) { 2 -> 0..49; 3 -> 50..94; else -> 95..127 } }
+            }.toMap(),
             envelope = Envelope(0.004,0.18,0.96,0.3)),
         SamplePatch("stereo-piano","Stereo grand piano",0,cRoots,stereo = true),
         SamplePatch("stereo-vibraphone","Stereo vibraphone",11,mapOf("C3" to 48,"C5" to 72),stereo = true),
@@ -47,7 +60,7 @@ object InstrumentCatalog {
         SamplePatch("cello","Cello",42,cRoots,true,Envelope(0.06,0.15,0.9,0.25)),
         SamplePatch("harp","Orchestral harp",46,cRoots),
         SamplePatch("vibraphone","Vibraphone",11,cRoots)
-    )
+    ) + ImportedSounds.patches
     fun find(id: String?) = patches.firstOrNull { it.id == id }
     fun instrument(patch: SamplePatch, previous: Instrument) = previous.copy(sample = patch.id, envelope = patch.envelope)
 }

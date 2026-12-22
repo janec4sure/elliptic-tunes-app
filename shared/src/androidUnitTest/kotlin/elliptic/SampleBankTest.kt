@@ -49,7 +49,7 @@ class SampleBankTest {
     @Test fun everyBundledPatchProducesSignal() {
         val relative = "src/commonMain/composeResources/files/samples"
         val dir = listOf(File(relative), File("shared/$relative")).first { it.isDirectory }
-        for (patch in InstrumentCatalog.patches.filter { it.pack == null }) {
+        for (patch in InstrumentCatalog.patches.filter { it.pack == null && !InstrumentLibrary.isRetired(it.id) }) {
             val samples = patch.roots.map { (label, root) ->
                 decodeWave(File(dir,"${patch.id}-$label.wav").readBytes(),root)
             }

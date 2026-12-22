@@ -14,5 +14,9 @@
   "atmospheric-voices": {
     "bytes": 309131,
     "sha256": "5bcb85aed0482840921e3c321ce5c036c231e1e438f54355301c15248b142adf"
+  },
+  "organ-keys": {
+    "bytes": 2647101,
+    "sha256": "861f6d2214d2299d6ebb279eb8ca15d048ac0174fb06ffcffff636ae92d87ef9"
   }
 }

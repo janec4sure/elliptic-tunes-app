@@ -68,7 +68,7 @@ data class PlayerState(val status: PlayStatus = PlayStatus.Stopped, val config: 
     val scene: SceneVisual? = null, val upcomingScene: String? = null, val mixCountdownSeconds: Int? = null, val nextMixDelaySeconds: Int = 1)
 @Serializable data class SavedSettings(val version: Int = 2, val current: GenerationConfig = GenerationConfig(),
     val presets: Map<String,GenerationConfig> = emptyMap(), val bluetoothDelayMs: Int = 0,
-    val randomizeFactorySeed: Boolean = true)
+    val randomizeFactorySeed: Boolean = true, val favoriteSounds: Set<String> = emptySet())
 object FactoryPresets {
     val all = mapOf(
         "Ambient" to GenerationConfig(texture = Texture.Blocks,
@@ -271,6 +271,12 @@ class PlaybackController {
         delayFlow.value = ms.coerceIn(0,500)
         persist()
     }
+    private val favoriteFlow = MutableStateFlow(saved.favoriteSounds)
+    val favoriteSounds = favoriteFlow.asStateFlow()
+    fun toggleFavorite(id: String) {
+        favoriteFlow.value = if (id in favoriteFlow.value) favoriteFlow.value-id else favoriteFlow.value+id
+        persist()
+    }
     private val randomizeSeedFlow = MutableStateFlow(saved.randomizeFactorySeed)
     val randomizeFactorySeed: StateFlow<Boolean> = randomizeSeedFlow.asStateFlow()
     fun setRandomizeFactorySeed(enabled: Boolean) {
@@ -278,7 +284,7 @@ class PlaybackController {
         persist()
     }
     private fun persist() = store.write(json.encodeToString(SavedSettings(current = mutable.value.config,
-        presets = presetFlow.value, bluetoothDelayMs = delayFlow.value, randomizeFactorySeed = randomizeSeedFlow.value)))
+        presets = presetFlow.value, bluetoothDelayMs = delayFlow.value, randomizeFactorySeed = randomizeSeedFlow.value, favoriteSounds = favoriteFlow.value)))
     private var pendingPackConfig: GenerationConfig? = null
     private var playAfterPacks = false
     private fun missing(config: GenerationConfig): Set<String> {
@@ -389,7 +395,8 @@ class PlaybackController {
                         withContext(Dispatchers.Default) {
                             val renderer = PcmRenderer(44100,bank)
                             renderer.enqueue(listOf(RenderEvent(0,44100,60,0.8,instrument)))
-                            val buffer = FloatArray(1024)
+                            val previewRetainUntil = mutableMapOf<String,Long>()
+                    val buffer = FloatArray(1024)
                             repeat(150) {
                                 ensureActive()
                                 renderer.render(buffer)
@@ -459,6 +466,7 @@ class PlaybackController {
                     var lastRebuild = -rate.toLong()
                     val timeline = mutableListOf<Timeline>()
                     val visualTimeline = mutableListOf<Timeline>()
+                    val previewRetainUntil = mutableMapOf<String,Long>()
                     val buffer = FloatArray(1024)
                     var lastVisualFrame = -rate.toLong()
                     var lastRouteCheck = -rate.toLong()
@@ -553,6 +561,7 @@ class PlaybackController {
                         }
                         previews.tryReceive().getOrNull()?.let { instrument ->
                             withContext(Dispatchers.Default) { ensurePackedSamples(bank,preview = instrument) }
+                            instrument.sample?.let { previewRetainUntil[it] = renderer.frame+rate*2L }
                             renderer.enqueue(listOf(RenderEvent(renderer.frame+512,rate.toLong(),60,0.8,instrument)))
                         }
                         val lookahead = (rate*60.0/config.bpm * config.meter.ticks/QUARTER *
@@ -613,6 +622,7 @@ class PlaybackController {
                             appliedEvolution = evolutionRevision.value
                             evolutionMemory = memory
                             val effective = scene.config
+                            withContext(Dispatchers.Default) { ensurePackedSamples(bank,effective) }
                             // Keep both decks on the same tempo throughout a blend.
                             val targetTempo = if (renderer.blending) tempo else
                                 tempo+(effective.bpm-tempo).coerceIn(-2.0,2.0)
@@ -667,6 +677,13 @@ class PlaybackController {
                             })
                             val entry = Timeline(nextFrame,end,initial.bar,clock.barFrames, effective,segment,initial,clock,sceneVisual,memory)
                             timeline += entry
+                            // Queued events resolve samples when triggered. Keep both decks and previews.
+                            val retained = (timeline.map { it.config } + listOfNotNull(mixOld)).flatMap { c ->
+                                listOf(c.melody,c.bass,c.harmony) + c.tracks.orEmpty().map { it.instrument }
+                            }.mapNotNull { it.sample }.toSet()
+                            previewRetainUntil.entries.removeAll { it.value < renderer.frame }
+                            bank.keys.removeAll { id -> InstrumentCatalog.find(id)?.pack != null &&
+                                id !in retained && id !in previewRetainUntil }
                             visualTimeline.removeAll { it.start >= entry.start }
                             visualTimeline += entry
                             tempo = targetTempo

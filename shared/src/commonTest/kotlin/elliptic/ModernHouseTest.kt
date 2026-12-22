@@ -28,8 +28,9 @@ class ModernHouseTest {
         val settings = EvolutionSettings()
         for (voice in Voice.entries) {
             val all = EvolutionSounds.selected(settings,voice)
-            assertTrue(all.any { it.sample == "vocal-ah" })
-            assertTrue(all.any { it.timbre == SynthTimbre.VocalFormant })
+            assertTrue(all.isNotEmpty())
+            assertTrue(all.all { sound -> InstrumentLibrary.sounds.any { it.id == InstrumentLibrary.id(sound) } })
+            if (voice == Voice.Bass) assertTrue(all.any { it.timbre == SynthTimbre.WarmBass })
             val house = EvolutionSounds.selected(when (voice) {
                 Voice.Melody -> settings.copy(melodySet = "Deep House")
                 Voice.Bass -> settings.copy(bassSet = "Deep House")
@@ -42,7 +43,7 @@ class ModernHouseTest {
             melodySet = "Mine")
         val restored = Json.decodeFromString<EvolutionSettings>(Json.encodeToString(EvolutionSettings.serializer(),custom))
         assertEquals(custom,restored)
-        assertEquals(custom.melodySets.first().sounds,EvolutionSounds.selected(restored,Voice.Melody))
+        assertEquals(custom.melodySets.first().sounds.map(InstrumentLibrary::migrate),EvolutionSounds.selected(restored,Voice.Melody))
     }
 
     @Test fun synthesizedVoiceRendersFiniteAndRespondsToVowelColor() {

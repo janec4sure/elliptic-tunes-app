@@ -121,12 +121,12 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
     fun validated(): GenerationConfig {
         val m = meter.takeIf { it.numerator in 1..12 && it.denominator in listOf(2,4,8,16) } ?: Meter()
         val safeMeter = if (m.groups.isNotEmpty() && m.groups.all { it > 0 } && m.groups.sum() == m.numerator) m else m.copy(groups = List(m.numerator) { 1 })
-        fun inst(i: Instrument) = i.copy(sample = i.sample?.takeIf { InstrumentCatalog.find(it) != null }, gain = i.gain.coerceIn(0.0,1.0), pan = i.pan.coerceIn(-1.0,1.0),
+        fun inst(i: Instrument) = InstrumentLibrary.migrate(i).let { i -> i.copy(sample = i.sample?.takeIf { InstrumentCatalog.find(it) != null }, gain = i.gain.coerceIn(0.0,1.0), pan = i.pan.coerceIn(-1.0,1.0),
             harmonicContent = i.harmonicContent.coerceIn(0.0,1.0),
             stereoWidth = i.stereoWidth.coerceIn(0.0,1.0), synthSpread = i.synthSpread.coerceIn(0.0,1.0),
             octave = i.octave.coerceIn(-2,2), cutoff = i.cutoff.coerceIn(40.0,20000.0), resonance = i.resonance.coerceIn(0.5,8.0),
             effects = i.effects.validated(), chorus = i.chorus.validated(),
-            envelope = i.envelope.let { Envelope(it.attack.coerceIn(0.001,5.0), it.decay.coerceIn(0.001,5.0), it.sustain.coerceIn(0.0,1.0), it.release.coerceIn(0.005,5.0)) })
+            envelope = i.envelope.let { Envelope(it.attack.coerceIn(0.001,5.0), it.decay.coerceIn(0.001,5.0), it.sustain.coerceIn(0.0,1.0), it.release.coerceIn(0.005,5.0)) }) }
         val lo = lowOctave.coerceIn(1,6)
         return copy(tracks = validTracks(), trackMix = trackMix.validated(), arrangement = arrangement.validated(), mixing = mixing.validated(), evolution = evolution.validated(), tonic = ((tonic % 12)+12)%12, bpm = bpm.coerceIn(40,240), meter = safeMeter,
             progression = progression.filter { it in scale.intervals.indices }.take(32).ifEmpty { listOf(0) },

@@ -84,7 +84,7 @@ class EvolutionTest {
             rules = mapOf(EvolutionKey.MelodyEcho to EvolutionRule(allowInactive = true))))
         val json = Json.encodeToString(GenerationConfig.serializer(),base)
         assertEquals(base,Json.decodeFromString(GenerationConfig.serializer(),json))
-        assertEquals(set.sounds,EvolutionSounds.selected(base.evolution,Voice.Melody))
+        assertEquals(set.sounds.map(InstrumentLibrary::migrate),EvolutionSounds.selected(base.evolution,Voice.Melody))
         Voice.entries.forEach { assertTrue(EvolutionSounds.curated(it).isNotEmpty()) }
     }
 

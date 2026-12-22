@@ -41,3 +41,7 @@ The Steinway B grand uses stereo VCSL close recordings under CC0 1.0.
 The bundled C and F-sharp samples in octaves 3–5 are resampled to 22.05 kHz and trimmed
 to six seconds. Rebuild with `python3 tools/import_steinway.py` and ffmpeg.
 The separate Stereo grand piano patch uses a Kawai grand.
+
+The optional Pipe organ pack uses Versilian Studios VCSL recordings under
+CC0 1.0. The recordings were resampled and trimmed. Source URLs and hashes
+are recorded in `SAMPLE_LICENSES.json`.

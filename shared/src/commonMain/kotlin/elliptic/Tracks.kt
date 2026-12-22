@@ -105,11 +105,11 @@ internal fun GenerationConfig.validTracks(): List<MusicTrack>? {
             reverbSend = t.reverbSend.coerceIn(0.0,1.0), delaySend = t.delaySend.coerceIn(0.0,1.0),
             evolutionRules = validateRules(t.evolutionRules),
             follows = t.follows?.takeUnless { it == t.id || retained.none { other -> other.id == it && other.follows == null } },
-            instrument = t.instrument.copy(gain = t.instrument.gain.coerceIn(0.0,1.0),
+            instrument = InstrumentLibrary.migrate(t.instrument).copy(gain = t.instrument.gain.coerceIn(0.0,1.0),
                 pan = t.instrument.pan.coerceIn(-1.0,1.0),
                 stereoWidth = t.instrument.stereoWidth.coerceIn(0.0,1.0),
                 synthSpread = t.instrument.synthSpread.coerceIn(0.0,1.0), cutoff = t.instrument.cutoff.coerceIn(40.0,20000.0),
-                sample = t.instrument.sample?.takeIf { InstrumentCatalog.find(it) != null },
+                sample = InstrumentLibrary.migrate(t.instrument).sample?.takeIf { InstrumentCatalog.find(it) != null },
                 effects = t.instrument.effects.validated(), chorus = t.instrument.chorus.validated()))
     }
 }

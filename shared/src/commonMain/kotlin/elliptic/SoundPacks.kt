@@ -105,7 +105,7 @@ internal fun unpackSoundPack(bytes: ByteArray, id: String): Map<String,ByteArray
         require(length in 1..128)
         val name = buffer.readUtf8(length.toLong())
         val size = buffer.readInt()
-        require(name in expected && name !in result && size in 44..2_000_000 && size.toLong() <= buffer.size)
+        require(name in expected && name !in result && size in 44..16_000_000 && size.toLong() <= buffer.size)
         result[name] = buffer.readByteArray(size.toLong())
     }
     require(result.keys == expected && buffer.exhausted())

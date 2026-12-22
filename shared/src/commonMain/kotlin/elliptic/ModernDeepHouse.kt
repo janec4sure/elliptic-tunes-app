@@ -30,7 +30,7 @@ internal fun modernDeepHouse(): GenerationConfig {
             synth(SynthTimbre.Pluck,0.15,0.27,3200.0,pluck,0.42,0.2),texture = Texture.Arpeggio,
             density = 0.28,reverbSend = 0.1,delaySend = 0.1,sections = only(SectionType.Build,SectionType.Drop,SectionType.Return)),
         MusicTrack("hook","Melodic hook",TrackRole.Melody,
-            synth(SynthTimbre.DrawbarOrgan,0.25,0.06,3900.0,pluck,0.55,0.12),
+            sample("steinway-grand",0.25,0.06,5900.0),
             reverbSend = 0.17,delaySend = 0.13,melodyPart = MelodyPart.Hook,sections = only(SectionType.Main,SectionType.Drop,SectionType.Return)),
         MusicTrack("air","Wide pad",TrackRole.Atmosphere,
             synth(SynthTimbre.CloudPad,0.13,-0.12,2100.0,pad,0.55,0.8),

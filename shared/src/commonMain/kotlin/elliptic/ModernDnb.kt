@@ -42,7 +42,7 @@ internal fun modernDnb(name: String): GenerationConfig {
                 texture = Texture.Stabs,sections = drops,reverbSend = 0.14)
             tracks += MusicTrack("air","Wide pad",TrackRole.Atmosphere,synth(SynthTimbre.CloudPad,0.13,0.0,2300.0,pad,0.6,0.8),
                 texture = Texture.Blocks,reverbSend = 0.24)
-            tracks += MusicTrack("answer","Synth answer",TrackRole.Melody,synth(SynthTimbre.DrawbarOrgan,0.13,0.25,3800.0,pluck),
+            tracks += MusicTrack("answer","Synth answer",TrackRole.Melody,synth(SynthTimbre.Pluck,0.13,0.25,3800.0,pluck),
                 melodyPart = MelodyPart.Answer,sections = drops,delaySend = 0.16)
         }
         1 -> {
@@ -58,7 +58,7 @@ internal fun modernDnb(name: String): GenerationConfig {
                 melodyPart = MelodyPart.Hook,sections = sections(SectionType.Intro,SectionType.Main,SectionType.Build,SectionType.Drop,SectionType.Return),delaySend = 0.12,reverbSend = 0.13)
             tracks += MusicTrack("answer","Vocal chop",TrackRole.Melody,sample("vocal-cut",0.18,0.22,4800.0),
                 melodyPart = MelodyPart.Answer,sections = drops,delaySend = 0.13)
-            tracks += MusicTrack("chords","Organ stabs",TrackRole.Harmony,synth(SynthTimbre.DrawbarOrgan,0.15,-0.22,3000.0,stab),
+            tracks += MusicTrack("chords","Organ stabs",TrackRole.Harmony,synth(SynthTimbre.Pluck,0.15,-0.22,3000.0,stab),
                 texture = Texture.Stabs,sections = full,reverbSend = 0.1)
         }
         3 -> {
@@ -66,7 +66,7 @@ internal fun modernDnb(name: String): GenerationConfig {
                 melodyPart = MelodyPart.Hook,sections = sections(SectionType.Intro,SectionType.Main,SectionType.Build,SectionType.Drop,SectionType.Return),delaySend = 0.08,reverbSend = 0.09)
             tracks += MusicTrack("reply","Vocal synth reply",TrackRole.Melody,synth(SynthTimbre.VocalFormant,0.17,0.23,3500.0,pluck,0.8),
                 melodyPart = MelodyPart.Answer,sections = drops)
-            tracks += MusicTrack("stab","Dark stabs",TrackRole.Harmony,synth(SynthTimbre.DrawbarOrgan,0.12,-0.2,2200.0,stab),
+            tracks += MusicTrack("stab","Dark stabs",TrackRole.Harmony,synth(SynthTimbre.Pluck,0.12,-0.2,2200.0,stab),
                 texture = Texture.Stabs,sections = drops)
         }
     }

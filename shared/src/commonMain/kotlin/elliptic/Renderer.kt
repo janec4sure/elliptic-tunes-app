@@ -5,13 +5,18 @@ import kotlin.math.*
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 
 data class Sample(val root: Int, val rate: Int, val pcm: FloatArray,
-    val loopStart: Int = 0, val loopEnd: Int = 0, val right: FloatArray? = null) {
+    val loopStart: Int = 0, val loopEnd: Int = 0, val right: FloatArray? = null,
+    val velocityRange: IntRange = 0..127, val roundRobin: Int = 0, val keyRange: IntRange = 0..127) {
     init { require(right == null || right.size == pcm.size) }
 }
 typealias SampleBank = Map<String, List<Sample>>
 
-private fun prepareSample(bytes: ByteArray, patch: SamplePatch, root: Int): Sample {
-    val sample = decodeWave(bytes,root)
+private fun prepareSample(bytes: ByteArray, patch: SamplePatch, root: Int, label: String): Sample {
+    val sample = decodeWave(bytes,root).copy(velocityRange = patch.velocityBands[label] ?: 0..127, keyRange = patch.keyRanges[label] ?: 0..127)
+    patch.loops[label]?.let { loop ->
+        if (loop.first >= 0 && loop.last < sample.pcm.size && loop.last > loop.first)
+            return sample.copy(loopStart = loop.first,loopEnd = loop.last)
+    }
     return if (patch.sustained && sample.pcm.size > sample.rate)
         sample.copy(loopStart = (sample.rate*0.35).toInt(), loopEnd = (sample.pcm.size*0.8).toInt())
     else sample
@@ -20,9 +25,9 @@ private fun prepareSample(bytes: ByteArray, patch: SamplePatch, root: Int): Samp
 @OptIn(ExperimentalResourceApi::class)
 suspend fun loadSamples(config: GenerationConfig? = null, preview: Instrument? = null): MutableMap<String,List<Sample>> {
     val bank = mutableMapOf<String,List<Sample>>()
-    for (patch in InstrumentCatalog.patches.filter { it.pack == null }) {
+    for (patch in InstrumentCatalog.patches.filter { it.pack == null && !InstrumentLibrary.isRetired(it.id) }) {
         bank[patch.id] = normalizeSamples(patch.roots.map { (label,root) ->
-            prepareSample(Res.readBytes("files/samples/${patch.id}-$label.wav"),patch,root)
+            prepareSample(Res.readBytes("files/samples/${patch.id}-$label.wav"),patch,root,label)
         })
     }
     for (id in listOf("kit-kick","kit-snare","kit-hat","kit-shaker")) {
@@ -35,14 +40,13 @@ suspend fun loadSamples(config: GenerationConfig? = null, preview: Instrument? =
 /** Called on a worker before a new selection reaches the renderer. */
 fun ensurePackedSamples(bank: MutableMap<String,List<Sample>>, config: GenerationConfig? = null, preview: Instrument? = null) {
     val instruments = if (config == null) listOfNotNull(preview)
-        else listOf(config.melody,config.bass,config.harmony)+config.tracks.orEmpty().map { it.instrument }+
-            Voice.entries.flatMap { EvolutionSounds.selected(config.evolution,it) }+listOfNotNull(preview)
+        else listOf(config.melody,config.bass,config.harmony)+config.tracks.orEmpty().map { it.instrument }+listOfNotNull(preview)
     val patches = instruments.mapNotNull { InstrumentCatalog.find(it.sample) }.filter { it.pack != null && it.id !in bank }
     for ((pack, selected) in patches.groupBy { it.pack!! }) {
         val files = SoundPacks.read(pack)
         for (patch in selected.distinctBy { it.id }) {
             bank[patch.id] = normalizeSamples(patch.roots.map { (label,root) ->
-                prepareSample(requireNotNull(files["${patch.id}-$label.wav"]),patch,root)
+                prepareSample(requireNotNull(files["${patch.id}-$label.wav"]),patch,root,label)
             })
         }
     }
@@ -440,7 +444,15 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
             if (total > 0) for (n in s.vocalPartials.indices) s.vocalPartials[n] *= 1.8/total
         }
         s.sample = i.sample?.let { name ->
-            requireNotNull(samples[name]?.minByOrNull { abs(it.root-pitch) }) { "Missing sample patch: $name" }
+            val candidates = requireNotNull(samples[name]) { "Missing sample patch: $name" }
+            val velocity = (e.velocity*127).toInt().coerceIn(0,127)
+            val best = candidates.minWithOrNull(compareBy<Sample> {
+                if (pitch >= it.keyRange.first && pitch <= it.keyRange.last) 0 else 1
+            }.thenBy { if (velocity in it.velocityRange) 0 else 1 }.thenBy { abs(it.root-pitch) })
+            requireNotNull(best) { "Missing sample patch: $name" }
+            val alternatives = candidates.filter { it.root == best.root && it.keyRange == best.keyRange &&
+                it.velocityRange == best.velocityRange }
+            alternatives[((e.frame xor e.pitch.toLong()) and Long.MAX_VALUE).rem(alternatives.size).toInt()]
         }
         s.sampleStep = s.sample?.let { it.rate.toDouble()/rate * 2.0.pow((pitch-it.root)/12.0) } ?: 1.0
         s.x1 = 0.0; s.x2 = 0.0; s.y1 = 0.0; s.y2 = 0.0

@@ -1,5 +1,9 @@
 package elliptic
 
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -1497,17 +1501,18 @@ private fun evolutionLabel(key: EvolutionKey) =
             }) { Text("Create set") }
             val custom = savedSets.firstOrNull { it.name == selected }
             if (custom != null) {
-                val installed = SoundPacks.status.value.installed
-                val library = InstrumentCatalog.patches.filter { it.pack == null || it.pack in installed }
-                    .map { Instrument(sample = it.id,envelope = it.envelope) }
-                val options = (EvolutionSounds.sets(e,voice).first().sounds+library+listOf(c.instrument(voice))+custom.sounds).distinct()
-                Choices { options.forEachIndexed { index, sound ->
-                    Choice(InstrumentCatalog.find(sound.sample)?.label ?: sound.timbre.name + " ${index+1}",
-                        sound in custom.sounds) {
-                        val sounds = if (sound in custom.sounds) custom.sounds-sound else custom.sounds+sound
+                var browser by remember(voice,selected) { mutableStateOf(false) }
+                Text(custom.sounds.joinToString { sound ->
+                    InstrumentLibrary.sounds.firstOrNull { it.id == InstrumentLibrary.id(sound) }?.label ?: InstrumentLibrary.id(sound)
+                },style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = { browser = true }) { Text("Edit sounds") }
+                if (browser) InstrumentBrowser(onDismiss = { browser = false }, selectedIds = custom.sounds.map { InstrumentLibrary.id(it) }.toSet(),
+                    onSelect = { sound ->
+                        val exists = custom.sounds.any { InstrumentLibrary.id(it) == sound.id }
+                        val sounds = if (exists) custom.sounds.filterNot { InstrumentLibrary.id(it) == sound.id }
+                            else custom.sounds + sound.instrument
                         if (sounds.isNotEmpty()) save(savedSets.map { if (it.name == selected) it.copy(sounds = sounds) else it },selected)
-                    }
-                } }
+                    })
                 TextButton(onClick = { save(savedSets.filter { it.name != selected },"All instruments") }) { Text("Delete set") }
             }
         }
@@ -1739,18 +1744,13 @@ private fun evolutionLabel(key: EvolutionKey) =
     if (t.role != TrackRole.Drums) {
         FieldLabel("Sound")
         var soundMenu by remember(t.id) { mutableStateOf(false) }
-        Box {
-            OutlinedButton(onClick = { soundMenu = true }) { Text(t.instrument.sample ?: t.instrument.timbre.name) }
-            DropdownMenu(expanded = soundMenu,onDismissRequest = { soundMenu = false }) {
-                SynthTimbre.entries.forEach { sound -> DropdownMenuItem(text = { Text(sound.name) },onClick = {
-                    update(t.copy(instrument = t.instrument.copy(sample = null,timbre = sound))); soundMenu = false
-                }) }
-                InstrumentCatalog.patches.forEach { patch -> DropdownMenuItem(text = { Text(patch.label) },onClick = {
-                    update(t.copy(instrument = InstrumentCatalog.instrument(patch,t.instrument))); soundMenu = false
-                }) }
-            }
-        }
-        OutlinedButton(onClick = { Tunes.controller.preview(t.instrument) }) { Text("Preview sound · C4") }
+        val selected = InstrumentLibrary.sounds.firstOrNull { it.id == InstrumentLibrary.id(t.instrument) }
+        OutlinedButton(onClick = { soundMenu = true }) { Text(selected?.label ?: InstrumentLibrary.id(t.instrument)) }
+        if (soundMenu) InstrumentBrowser(onDismiss = { soundMenu = false }, onSelect = { sound ->
+            update(t.copy(instrument = t.instrument.copy(sample = sound.instrument.sample,
+                timbre = sound.instrument.timbre,wave = sound.instrument.wave,envelope = sound.instrument.envelope)))
+            soundMenu = false
+        })
     } else Text("Synthesized drum kit")
     SliderSetting("Gain",t.instrument.gain,0f..1f) { update(t.copy(instrument = t.instrument.copy(gain = it))) }
     if (t.role == TrackRole.Drums)
@@ -1894,5 +1894,69 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTimeDividers(
         val x = ((section.start-start)/span*size.width).toFloat()
         drawLine(lerp(sectionColor(section.type),AppColors.onSurface,0.4f),
             Offset(x,0f),Offset(x,size.height),3.dp.toPx())
+    }
+}
+
+/** Shared browser for track sounds and custom Evolution sets. */
+@Composable private fun InstrumentBrowser(onDismiss: () -> Unit, onSelect: (LibrarySound) -> Unit,
+    selectedIds: Set<String>? = null) {
+    val status by SoundPacks.status.collectAsState()
+    val favorites by Tunes.controller.favoriteSounds.collectAsState()
+    var query by remember { mutableStateOf("") }
+    var family by remember { mutableStateOf<SoundFamily?>(null) }
+    var onlyFavorites by remember { mutableStateOf(false) }
+    var audition by remember { mutableStateOf<LibrarySound?>(null) }
+    val selection = selectedIds.orEmpty()
+    val sounds = InstrumentLibrary.sounds.filter {
+        (family == null || it.family == family) && (!onlyFavorites || it.id in favorites) &&
+            (query.isBlank() || it.label.contains(query.trim(),ignoreCase = true) ||
+                it.family.name.contains(query.trim(),ignoreCase = true))
+    }
+    Dialog(onDismissRequest = onDismiss,properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxWidth().padding(12.dp).heightIn(max = 650.dp),shape = MaterialTheme.shapes.large) {
+            Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
+                    Text("Instrument library",Modifier.weight(1f),style = MaterialTheme.typography.titleLarge)
+                    TextButton(onClick = onDismiss) { Text("Done") }
+                }
+                OutlinedTextField(query,{ query = it },label = { Text("Search sounds") },singleLine = true,
+                    modifier = Modifier.fillMaxWidth())
+                Choices {
+                    Choice("All",family == null) { family = null }
+                    SoundFamily.entries.forEach { f -> Choice(f.name,family == f) { family = f } }
+                    Choice("Favorites",onlyFavorites) { onlyFavorites = !onlyFavorites }
+                }
+                if (sounds.isEmpty()) Text("No matching sounds")
+                LazyColumn(Modifier.fillMaxWidth().weight(1f,fill = false)) {
+                    items(sounds,key = { it.id }) { sound ->
+                        val available = InstrumentLibrary.available(sound,status.installed)
+                        Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                            Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(sound.label,style = MaterialTheme.typography.titleSmall)
+                                    Text(sound.family.name + if (available) "" else " · Download required",
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                                TextButton(onClick = { Tunes.controller.toggleFavorite(sound.id) }) {
+                                    Text(if (sound.id in favorites) "★" else "☆")
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (available) {
+                                    TextButton(onClick = { Tunes.controller.preview(sound.instrument) }) { Text("Preview") }
+                                    TextButton(onClick = { onSelect(sound) }) {
+                                        Text(if (selectedIds == null) "Select" else if (sound.id in selection) "Remove" else "Add")
+                                    }
+                                } else TextButton(enabled = status.busy == null,onClick = {
+                                    sound.pack?.let { SoundPacks.download(it) }
+                                }) { Text(if (status.busy == sound.pack) "Downloading…" else "Download pack") }
+                            }
+                        }
+                        HorizontalDivider()
+                    }
+                }
+                status.message?.let { Text(it,style = MaterialTheme.typography.bodySmall) }
+            }
+        }
     }
 }

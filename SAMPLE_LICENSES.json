@@ -1,26 +1,5 @@
 [
   {
-    "file": "piano-C3.wav",
-    "source": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano%2C%20Kawai/Sustains/GPiano_sus_C3_v2_rr1_Player.wav",
-    "license": "CC0-1.0",
-    "sha256": "0723e52f889c32f3ef61f10fecaac6fdebb4a6e25b4e1cf98c3b6c2824868bd4",
-    "modifications": "Converted to mono 22050 Hz PCM16, decimated by 2, truncated to 3 seconds."
-  },
-  {
-    "file": "piano-C4.wav",
-    "source": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano%2C%20Kawai/Sustains/GPiano_sus_C4_v2_rr1_Player.wav",
-    "license": "CC0-1.0",
-    "sha256": "6b1c4b3e48cafd8e91417aa9fefbd717f7578bc84bc8789b095cc1c068c0eb31",
-    "modifications": "Converted to mono 22050 Hz PCM16, decimated by 2, truncated to 3 seconds."
-  },
-  {
-    "file": "piano-C5.wav",
-    "source": "https://raw.githubusercontent.com/sgossner/VCSL/master/Chordophones/Zithers/Grand%20Piano%2C%20Kawai/Sustains/GPiano_sus_C5_v2_rr1_Player.wav",
-    "license": "CC0-1.0",
-    "sha256": "0bb4f87dab936de5051e694e506ecbfa7a11ffad9b9d0a73ea351e920374172a",
-    "modifications": "Converted to mono 22050 Hz PCM16, decimated by 2, truncated to 3 seconds."
-  },
-  {
     "file": "marimba-C4.wav",
     "source": "https://raw.githubusercontent.com/sgossner/VCSL/master/Idiophones/Struck%20Idiophones/Marimba/Marimba_hit_Outrigger_C4_med_01.wav",
     "license": "CC0-1.0",
@@ -249,33 +228,6 @@
     "license": "CC-BY-3.0",
     "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
     "sha256": "0bf0d1b04aedafb6553dde0c02463e3e19dfb423bd816b8d85d726da82c04969",
-    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
-  },
-  {
-    "file": "vibraphone-C3.wav",
-    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/vibraphone-mp3.js",
-    "note": "C3",
-    "license": "CC-BY-3.0",
-    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
-    "sha256": "2e0914b1ba654fa707a1d054eb4784a460ba7ff9afcfde7f93c1311e6c46497b",
-    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
-  },
-  {
-    "file": "vibraphone-C4.wav",
-    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/vibraphone-mp3.js",
-    "note": "C4",
-    "license": "CC-BY-3.0",
-    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
-    "sha256": "98283156b254e0df478423a375536e6eb174f59555648d59b7daed4c9a0b4c8d",
-    "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
-  },
-  {
-    "file": "vibraphone-C5.wav",
-    "source": "https://raw.githubusercontent.com/gleitz/midi-js-soundfonts/gh-pages/FluidR3_GM/vibraphone-mp3.js",
-    "note": "C5",
-    "license": "CC-BY-3.0",
-    "credit": "FluidR3 GM by Frank Wen; MIDI.js Soundfonts by Benjamin Gleitzman and contributors",
-    "sha256": "b86124e98a6f3fde2c18f2d8db4f2ca391cddb6056a8acdf257921bbd39b3c9f",
     "modifications": "Decoded from MIDI.js MP3, converted to mono 22050 Hz PCM16, truncated to 3 seconds."
   },
   {
@@ -739,7 +691,16 @@
     "modifications": "Selected m2 vowel e; trimmed, tuned to C4, converted to mono 22050 Hz PCM16."
   },
   {
-    "file": "steinway-grand-C3.wav",
+    "file": "steinway-grand-C3_v2.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_C3_vl2_rr1.wav",
+    "source_sha256": "8659d6dfde71a5644ba52b648fa4df12cb6aad62905df1d057ed74075e2cf3fc",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL, Grand Piano Steinway B",
+    "sha256": "ce88497079764d87e605c42aed0e1fc89b27d281a84aa5ffe5fdaf29ecd29e05",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 6 seconds; stereo retained."
+  },
+  {
+    "file": "steinway-grand-C3_v3.wav",
     "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_C3_vl3_rr1.wav",
     "source_sha256": "9910a6e13c4572d78ed336f053132b3b806fa0483cc32a52730fdf18b4e72489",
     "license": "CC0-1.0",
@@ -748,7 +709,25 @@
     "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 6 seconds; stereo retained."
   },
   {
-    "file": "steinway-grand-Fs3.wav",
+    "file": "steinway-grand-C3_v4.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_C3_vl4_rr1.wav",
+    "source_sha256": "4995528f2f4b2ddbf903b86f25468f918dde3e68d5d1936ea3fcae044d353bb5",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL, Grand Piano Steinway B",
+    "sha256": "d0db11291b66fe71ac16ae7548c1ab2579137a7fe9736acb92011c5eaa29e471",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 6 seconds; stereo retained."
+  },
+  {
+    "file": "steinway-grand-Fs3_v2.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_F%233_vl2_rr1.wav",
+    "source_sha256": "95a7f90813206645c7fa4a2b39703f1a74d7fd4d4db2992b8fd222da0fbb360d",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL, Grand Piano Steinway B",
+    "sha256": "1f8012cd89a5ddba26f9ce829f51387eaac6a39f94fc34089023a208fbc7557b",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 6 seconds; stereo retained."
+  },
+  {
+    "file": "steinway-grand-Fs3_v3.wav",
     "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_F%233_vl3_rr1.wav",
     "source_sha256": "f818d885b914206b932aff898d3c5eeedc2d53515b266fb44041c8ea0d441cd5",
     "license": "CC0-1.0",
@@ -757,7 +736,25 @@
     "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 6 seconds; stereo retained."
   },
   {
-    "file": "steinway-grand-C4.wav",
+    "file": "steinway-grand-Fs3_v4.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_F%233_vl4_rr1.wav",
+    "source_sha256": "7090b05f36481cb59d28fdb94a0f4b87c13af2d8642b7d56f9bcce6a00b600e9",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL, Grand Piano Steinway B",
+    "sha256": "7fb49de3e03222e49d5c18aaef86c9651a7a18f65d0d9338aa4ac20d41a22bb0",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 6 seconds; stereo retained."
+  },
+  {
+    "file": "steinway-grand-C4_v2.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_C4_vl2_rr1.wav",
+    "source_sha256": "63a1eabb40bc288d310e68b399ffcd3558c41e628fe45733c120248efdff1e9d",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL, Grand Piano Steinway B",
+    "sha256": "a605432b5501a9a3a30fdbc3d295c2a205c521963d2abb28b36b9acfd6543215",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 6 seconds; stereo retained."
+  },
+  {
+    "file": "steinway-grand-C4_v3.wav",
     "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_C4_vl3_rr1.wav",
     "source_sha256": "1e7ec3baf2c9bb784d5c5bc1e3ff2a2dff70ceb2a9c887281a89b6a5df5a2e88",
     "license": "CC0-1.0",
@@ -766,7 +763,25 @@
     "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 6 seconds; stereo retained."
   },
   {
-    "file": "steinway-grand-Fs4.wav",
+    "file": "steinway-grand-C4_v4.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_C4_vl4_rr1.wav",
+    "source_sha256": "685f41c6e8e8e4668628a17c8e4bcb3a4993d65391a30d907332e531188e1c8e",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL, Grand Piano Steinway B",
+    "sha256": "dba8357823d97af06634dcfbe21468c5ab6ac1d114092d48ce8c192a3b8dd017",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 6 seconds; stereo retained."
+  },
+  {
+    "file": "steinway-grand-Fs4_v2.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_F%234_vl2_rr1.wav",
+    "source_sha256": "0e55a62e4f21c9cf765785d598e6df4dd696f7703721bf916e7d23bb59b058c1",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL, Grand Piano Steinway B",
+    "sha256": "b6fe3501e17ac7b070936699065134a6c888906b3fa6c373f66b2d19c0cdab9c",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 6 seconds; stereo retained."
+  },
+  {
+    "file": "steinway-grand-Fs4_v3.wav",
     "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_F%234_vl3_rr1.wav",
     "source_sha256": "f1e94953958c04dd9768977581e94e1c55a4898cf68d5af09f9bc6f3b8dd9432",
     "license": "CC0-1.0",
@@ -775,7 +790,25 @@
     "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 6 seconds; stereo retained."
   },
   {
-    "file": "steinway-grand-C5.wav",
+    "file": "steinway-grand-Fs4_v4.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_F%234_vl4_rr1.wav",
+    "source_sha256": "7edd6ac1d1ce7535301132d42013b48b7bf8cc11ea1a87360eef4de1dce61e50",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL, Grand Piano Steinway B",
+    "sha256": "5ad2e23424ea9f66339c78812e77216bf2a4d5e1bb902e968045e80946ae363a",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 6 seconds; stereo retained."
+  },
+  {
+    "file": "steinway-grand-C5_v2.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_C5_vl2_rr1.wav",
+    "source_sha256": "f53297008efdec0753c8eedd90a8f97d5d4363ffd897ce06b0dd48de009d1dae",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL, Grand Piano Steinway B",
+    "sha256": "be0714406dfedab1a9306e3035f81e120007bf40df4c6ecc6df187c8c8773395",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 6 seconds; stereo retained."
+  },
+  {
+    "file": "steinway-grand-C5_v3.wav",
     "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_C5_vl3_rr1.wav",
     "source_sha256": "c1251ce77aac2a28d475f12ccd7d183e427ac79950cb8776187a0ccd79f1328e",
     "license": "CC0-1.0",
@@ -784,12 +817,139 @@
     "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 6 seconds; stereo retained."
   },
   {
-    "file": "steinway-grand-Fs5.wav",
+    "file": "steinway-grand-C5_v4.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_C5_vl4_rr1.wav",
+    "source_sha256": "0275bfb13af31cc0254a585946b90a1a678c8a8a8b56abe0d19031663df0e10b",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL, Grand Piano Steinway B",
+    "sha256": "836607458ed672aabb097d055950c2240481e7609675a1414665d1543fb6aa96",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 6 seconds; stereo retained."
+  },
+  {
+    "file": "steinway-grand-Fs5_v2.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_F%235_vl2_rr1.wav",
+    "source_sha256": "6efc03e12629ce9175276bb1c4bfa55f45fd143ee5b291c147c6c066d3fe84bd",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL, Grand Piano Steinway B",
+    "sha256": "a908c615e1fb1be49f7dbd4093e72de696b922d2024dcb79ddaccd957579e3bb",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 6 seconds; stereo retained."
+  },
+  {
+    "file": "steinway-grand-Fs5_v3.wav",
     "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_F%235_vl3_rr1.wav",
     "source_sha256": "30ae5b3b74fe543e3f4dcf8f6df9cc1228285bf9f34810d5c511de1da5249f98",
     "license": "CC0-1.0",
     "credit": "Versilian Studios, VCSL, Grand Piano Steinway B",
     "sha256": "1b5b50176af6236ac560049ba612275c7e989312b3c03775f4792f3bcc3b00ad",
     "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 6 seconds; stereo retained."
+  },
+  {
+    "file": "steinway-grand-Fs5_v4.wav",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/Sus/JHPiano_Sus_Close_F%235_vl4_rr1.wav",
+    "source_sha256": "0d96590304bf9480ef90201e16db53d3a67f6d4b8fca12752699877f3ccd4fbf",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL, Grand Piano Steinway B",
+    "sha256": "58277793874491c1507a69bdad43ade5068593997e300a5d752d9c2056e43ad4",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 6 seconds; stereo retained."
+  },
+  {
+    "file": "pipe-organ-quiet-C3.wav",
+    "pack": "organ-keys",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Aerophones/Edge-blown%20Aerophones/Pipe%20Organ/Quiet/NT5_Man3Quiet_C3_rr1.wav",
+    "source_sha256": "55b246625c8a2fe71c271d2335ba6cc5f12d3cd48cc691aa047197b7f825084f",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL Pipe Organ",
+    "sha256": "8313f20a5c6fe6496c8ff27e6712d776169c6921d20163903d4dfba0c9ab79c3",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 3 seconds."
+  },
+  {
+    "file": "pipe-organ-quiet-Fs3.wav",
+    "pack": "organ-keys",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Aerophones/Edge-blown%20Aerophones/Pipe%20Organ/Quiet/NT5_Man3Quiet_F%233_rr1.wav",
+    "source_sha256": "7ad4206bebfaffe36d3c506e55670abf4a5bed9c72d52a8eea44fe5a20c62b9a",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL Pipe Organ",
+    "sha256": "a414b9e3354208d36ffa22cc9839d9cf8763558844e52257211e83636e34fec6",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 3 seconds."
+  },
+  {
+    "file": "pipe-organ-quiet-C4.wav",
+    "pack": "organ-keys",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Aerophones/Edge-blown%20Aerophones/Pipe%20Organ/Quiet/NT5_Man3Quiet_C4_rr1.wav",
+    "source_sha256": "14f3a97253046b883e9689d9fb5420b9eb69e7b65564e2396b5098f245b0cd10",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL Pipe Organ",
+    "sha256": "675c44451c161a77b578a059be61745585b2e315af2219e2d479c984f1aed848",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 3 seconds."
+  },
+  {
+    "file": "pipe-organ-quiet-Fs4.wav",
+    "pack": "organ-keys",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Aerophones/Edge-blown%20Aerophones/Pipe%20Organ/Quiet/NT5_Man3Quiet_F%234_rr1.wav",
+    "source_sha256": "e7e1996aaf564294f3c0476592b3055fc00e6e6d19348172ea604170a1b07076",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL Pipe Organ",
+    "sha256": "da678fe1007938a548757a12a5947a0a90c730af5968fb0f1790bafcb73f2c3b",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 3 seconds."
+  },
+  {
+    "file": "pipe-organ-quiet-C5.wav",
+    "pack": "organ-keys",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Aerophones/Edge-blown%20Aerophones/Pipe%20Organ/Quiet/NT5_Man3Quiet_C5_rr1.wav",
+    "source_sha256": "16c3916dbf17c878d4430fd4c5fe7b15aeb4fd0c568f651d05149b22e72c8bc8",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL Pipe Organ",
+    "sha256": "8c1df7dd76bf7bef5fdb43944bc27942a4d88adeff5fb12846fcb86fa3a920ef",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 3 seconds."
+  },
+  {
+    "file": "pipe-organ-full-C3.wav",
+    "pack": "organ-keys",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Aerophones/Edge-blown%20Aerophones/Pipe%20Organ/Loud/Rode_Man3Open_C3.wav",
+    "source_sha256": "1524a5631561e898617154a2f1b6bdc6fbdacb383549255d78d14eb53b588f8b",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL Pipe Organ",
+    "sha256": "a1a90b9475433d138984da8625f52060562f79e1f2770a3e44e4426b48f4c31c",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 3 seconds."
+  },
+  {
+    "file": "pipe-organ-full-Fs3.wav",
+    "pack": "organ-keys",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Aerophones/Edge-blown%20Aerophones/Pipe%20Organ/Loud/Rode_Man3Open_F%233.wav",
+    "source_sha256": "5b0043d88777245103c73f04a5569b9e4e2cd143e21eeebdffd8b3684eec9df6",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL Pipe Organ",
+    "sha256": "698d6467eeeab319412cadc80d96b7634723ce15814e2183e04b08a3a348edea",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 3 seconds."
+  },
+  {
+    "file": "pipe-organ-full-C4.wav",
+    "pack": "organ-keys",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Aerophones/Edge-blown%20Aerophones/Pipe%20Organ/Loud/Rode_Man3Open_C4.wav",
+    "source_sha256": "9f3b80ef47d908b8acae4d6e7898a28e8179c3e090d6ee1ff4c326d35ea1d945",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL Pipe Organ",
+    "sha256": "d28de8bf81eb3c133817482a6c99becffd62b6c5e802ce54f9196c6e52bcf80b",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 3 seconds."
+  },
+  {
+    "file": "pipe-organ-full-Fs4.wav",
+    "pack": "organ-keys",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Aerophones/Edge-blown%20Aerophones/Pipe%20Organ/Loud/Rode_Man3Open_F%234.wav",
+    "source_sha256": "bc9f4e8f0f20484a7b8eb1e35c2800c3658b59a1d8d28a8fc2f88b0ab788e28d",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL Pipe Organ",
+    "sha256": "24f5e529404742ca203f6fea0d49e43f110b37a7403f1b1ff8ecd10348704991",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 3 seconds."
+  },
+  {
+    "file": "pipe-organ-full-C5.wav",
+    "pack": "organ-keys",
+    "source": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Aerophones/Edge-blown%20Aerophones/Pipe%20Organ/Loud/Rode_Man3Open_C5.wav",
+    "source_sha256": "abcfa8821cd0ff1279f427b71cfad6467d39b0a56481fda4f164880df8f6ddcc",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VCSL Pipe Organ",
+    "sha256": "57457b73ea3b88bb8a7e0de4640590c3cc4a1a084762b54c90377ace3378a14a",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 3 seconds."
   }
 ]

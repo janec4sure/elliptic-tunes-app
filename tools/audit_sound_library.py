@@ -50,7 +50,7 @@ def main():
         "", "| Patch | Roots | Channels | Duration range (s) | Peak range (dBFS) | RMS range (dBFS) | License |",
         "|---|---:|---|---|---|---|---|"]
     for patch in ids + ["kit-kick","kit-snare","kit-hat","kit-shaker"]:
-        names = sorted(n for n in files if re.fullmatch(re.escape(patch)+r"-[A-G](?:s|b)?\d+\.wav",n))
+        names = sorted(n for n in files if re.fullmatch(re.escape(patch)+r"-[A-G](?:s|b)?\d+(?:_v\d+)?\.wav",n))
         if not names:
             lines.append(f"| {patch} | 0 | — | — | — | — | — |")
             continue
