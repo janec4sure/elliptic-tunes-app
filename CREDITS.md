@@ -49,3 +49,9 @@ are recorded in `SAMPLE_LICENSES.json`.
 The optional J-Rhodes Clean experimental pack comes from RKhive. The archive
 includes a CC0 notice, but original recording ownership remains unverified.
 See `docs/imported-soundfont-credits.json` for provenance and review status.
+
+The optional Acoustic Bass pack uses pizzicato contrabass recordings from
+[Versilian Studios VSCO 2 Community Edition](https://versilian-studios.com/vsco-community/)
+under CC0 1.0. The recordings were resampled and trimmed. Source URLs and
+hashes are in `SAMPLE_LICENSES.json`. Rebuild with
+`python3 tools/import_acoustic_bass.py` and ffmpeg.

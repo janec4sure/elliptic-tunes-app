@@ -216,6 +216,7 @@ object FactoryPresets {
             val preserved = legacy.mapKeys { (name, _) -> when(name) {
                 "Deep House" -> "Deep House (Legacy)"
                 "Liquid DnB" -> "Liquid DnB (Legacy)"
+                "Japanese Chill Hop" -> "Japanese Chill Hop (Legacy)"
                 else -> name
             } }
             val liquid = preserved.getValue("Liquid DnB (Legacy)").let { dnb ->
@@ -231,13 +232,14 @@ object FactoryPresets {
                 "Dancehall DnB" to modernDnb("Dancehall DnB"),
                 "Deep House" to modernDeepHouse(),
                 keyboardPresetNames[1] to keyboardPreset(false),
-                "Japanese Chill Hop" to preserved.getValue("Japanese Chill Hop"),
+                "Japanese Chill Hop" to japaneseChillHop(),
                 "Liquid DnB (Legacy)" to liquid) +
-                preserved.filterKeys { it !in setOf("Liquid DnB (Legacy)","Japanese Chill Hop") }
+                preserved.filterKeys { it !in setOf("Liquid DnB (Legacy)","Japanese Chill Hop (Legacy)") } +
+                ("Japanese Chill Hop (Legacy)" to preserved.getValue("Japanese Chill Hop (Legacy)"))
         }
     }
 
-    fun isLegacy(name: String): Boolean = name in all && name !in (setOf("Deep House","Atmospheric Liquid DnB") + modernDnbNames + keyboardPresetNames)
+    fun isLegacy(name: String): Boolean = name in all && name !in (setOf("Deep House","Atmospheric Liquid DnB","Japanese Chill Hop") + modernDnbNames + keyboardPresetNames)
 }
 class PlaybackController {
     private val visualEnabled = MutableStateFlow(false)

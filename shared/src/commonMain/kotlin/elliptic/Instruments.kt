@@ -10,6 +10,10 @@ data class SamplePatch(val id: String, val label: String, val program: Int?, val
 object InstrumentCatalog {
     private val cRoots = mapOf("C3" to 48,"C4" to 60,"C5" to 72)
     val patches = listOf(
+        SamplePatch("pizzicato-bass","Contrabass · Pizzicato",null,
+            // VSCO labels contrabass at written pitch. Roots here use sounding MIDI pitch.
+            mapOf("E1" to 40,"A1" to 45,"Cs2" to 49,"E2" to 52,"Gs2" to 56,"B2" to 59),
+            envelope = Envelope(0.004,0.2,0.85,0.12),pack = "acoustic-bass"),
         SamplePatch("pipe-organ-quiet","Pipe organ · Quiet",null,
             mapOf("C3" to 48,"Fs3" to 54,"C4" to 60,"Fs4" to 66,"C5" to 72),true,
             Envelope(0.035,0.1,0.95,0.18),pack = "organ-keys"),

@@ -17,6 +17,7 @@ object InstrumentLibrary {
             timbre = if (i.sample == null) SynthTimbre.Basic else i.timbre)
     }
     private fun family(id: String): SoundFamily = when {
+        id == "pizzicato-bass" -> SoundFamily.Bass
         id in ImportedSounds.families -> ImportedSounds.families.getValue(id)
         id.contains("voice") || id.startsWith("vocal") -> SoundFamily.Voices
         id in setOf("koto","shamisen","psaltery","cello","harp") -> SoundFamily.Strings
@@ -36,7 +37,8 @@ object InstrumentLibrary {
     val sounds: List<LibrarySound> by lazy {
         val patches = InstrumentCatalog.patches.filter { it.id !in retired }.map {
             val family = family(it.id)
-            val roles = if (it.id.startsWith("pipe-organ-")) setOf(SoundUse.Melody,SoundUse.Harmony,SoundUse.Texture)
+            val roles = if (it.id == "pizzicato-bass") setOf(SoundUse.Bass)
+                else if (it.id.startsWith("pipe-organ-")) setOf(SoundUse.Melody,SoundUse.Harmony,SoundUse.Texture)
                 else uses(family)
             LibrarySound(it.id,it.label,family,ImportedSounds.uses[it.id] ?: roles,Instrument(sample = it.id,envelope = it.envelope),it.pack)
         }

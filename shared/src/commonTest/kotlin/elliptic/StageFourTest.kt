@@ -39,6 +39,7 @@ class StageFourTest {
             assertEquals(when {
                 name in keyboardPresetNames -> setOf("rk-keys","organ-keys")
                 name == "Atmospheric Liquid DnB" -> setOf("atmospheric-voices")
+                name == "Japanese Chill Hop" -> setOf("acoustic-bass")
                 else -> emptySet()
             },
                 config.requiredPacks(),name)

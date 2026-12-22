@@ -18,7 +18,8 @@ class PhraseMelodyTest {
         val presets = FactoryPresets.all
         assertEquals(MelodyEngine.Phrase,presets.getValue("Deep House").melodyEngine)
         assertEquals(MelodyEngine.Phrase,presets.getValue("Liquid DnB (Legacy)").melodyEngine)
-        assertTrue(presets.filterKeys { it !in (setOf("Deep House","Liquid DnB (Legacy)","Atmospheric Liquid DnB") + modernDnbNames + keyboardPresetNames) }
+        assertEquals(MelodyEngine.Phrase,presets.getValue("Japanese Chill Hop").melodyEngine)
+        assertTrue(presets.filterKeys { it !in (setOf("Deep House","Liquid DnB (Legacy)","Atmospheric Liquid DnB","Japanese Chill Hop") + modernDnbNames + keyboardPresetNames) }
             .values.all { it.melodyEngine == MelodyEngine.Legacy })
         val house = presets.getValue("Deep House")
         assertEquals(MelodyPart.Answer,house.tracks!!.first { it.id == "vocal" }.melodyPart)

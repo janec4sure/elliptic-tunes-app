@@ -115,7 +115,7 @@ class MusicTest {
         }
     }
     @Test fun japaneseChillHopHarmonyAndGroove() {
-        val preset = FactoryPresets.all.getValue("Japanese Chill Hop").copy(arrangement = ArrangementSettings(enabled = false))
+        val preset = FactoryPresets.all.getValue("Japanese Chill Hop (Legacy)").copy(arrangement = ArrangementSettings(enabled = false))
         val engine = CompositionEngine()
         val first = engine.generate(preset,engine.initial(preset.seed))
         assertEquals(first,engine.generate(preset,engine.initial(preset.seed)))

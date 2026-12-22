@@ -22,5 +22,9 @@
   "rk-keys": {
     "bytes": 5713693,
     "sha256": "7278e51ee0b88e83bc58dd6801a79d0d06f379214854978746e2f5d4211d4a84"
+  },
+  "acoustic-bass": {
+    "bytes": 1284868,
+    "sha256": "3e4936e544f04c87528f306483c1ed510e249b46eceec9c17fda7df462dd129e"
   }
 }

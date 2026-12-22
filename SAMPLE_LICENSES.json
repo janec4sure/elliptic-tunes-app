@@ -951,5 +951,65 @@
     "credit": "Versilian Studios, VCSL Pipe Organ",
     "sha256": "57457b73ea3b88bb8a7e0de4640590c3cc4a1a084762b54c90377ace3378a14a",
     "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 3 seconds."
+  },
+  {
+    "file": "pizzicato-bass-E1.wav",
+    "pack": "acoustic-bass",
+    "source": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Strings/Solo%20Contrabass/Pizz/BKCtbss_Pizz_E1_v1_rr1.wav",
+    "source_sha256": "818fd3e7cc5200774333fc5dbb37e021ed0f155918cafe129acc0e90d37f9d49",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VSCO 2 Community Edition",
+    "sha256": "83f817b9b5bb62128716cc16ef7c23d941aeba768951cf559df7885d2858e263",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 3 seconds."
+  },
+  {
+    "file": "pizzicato-bass-A1.wav",
+    "pack": "acoustic-bass",
+    "source": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Strings/Solo%20Contrabass/Pizz/BKCtbss_Pizz_A1_v1_rr1.wav",
+    "source_sha256": "c88e632ac4f716d4e85112d6ea5bbe2d27d67019296787c25d27178a9e5f18ac",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VSCO 2 Community Edition",
+    "sha256": "9a1174c6110a73bc97895c91cabfaf5dec8ea3a9b594778c946d2069e3ef0bdd",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 3 seconds."
+  },
+  {
+    "file": "pizzicato-bass-Cs2.wav",
+    "pack": "acoustic-bass",
+    "source": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Strings/Solo%20Contrabass/Pizz/BKCtbss_Pizz_C%232_v1_rr1.wav",
+    "source_sha256": "41804fc70cf82bd1c475611e315b14b1adf5effbd3369028302a681b54064b3f",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VSCO 2 Community Edition",
+    "sha256": "e8d1253074adda4ef565bdf00c987669dd950d2cda6913b37a59f91358d8d988",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 3 seconds."
+  },
+  {
+    "file": "pizzicato-bass-E2.wav",
+    "pack": "acoustic-bass",
+    "source": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Strings/Solo%20Contrabass/Pizz/BKCtbss_Pizz_E2_v1_rr1.wav",
+    "source_sha256": "b5c3dd4943ea9a3f1aa23ed07c827ec8851e28a7254bab7811b706c09fceb231",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VSCO 2 Community Edition",
+    "sha256": "ac2658d0c24bd219eab8c68bcb3ab447f2b556dc032f35ad501a8c1bbb1bb391",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 3 seconds."
+  },
+  {
+    "file": "pizzicato-bass-Gs2.wav",
+    "pack": "acoustic-bass",
+    "source": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Strings/Solo%20Contrabass/Pizz/BKCtbss_Pizz_G%232_v1_rr1.wav",
+    "source_sha256": "f5d495c2184e6dacec7783719fbe3f6c1254995abb95ccf307026ef3dd7d5439",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VSCO 2 Community Edition",
+    "sha256": "c388c044bf3f4a29246787def4f79bfcde6ee6c1e2da95b68af5822104aa1070",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 3 seconds."
+  },
+  {
+    "file": "pizzicato-bass-B2.wav",
+    "pack": "acoustic-bass",
+    "source": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Strings/Solo%20Contrabass/Pizz/BKCtbss_Pizz_B2_v1_rr1.wav",
+    "source_sha256": "58d70398829e87b9bd3b43fb3d384d9bc3e0aa9bfe70175ec2f4e7a914226c8b",
+    "license": "CC0-1.0",
+    "credit": "Versilian Studios, VSCO 2 Community Edition",
+    "sha256": "bce85596f3b250f84810a8d5f3b10fe0638fb8454bd052d3db2810eeed5c0f5e",
+    "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 3 seconds."
   }
 ]
