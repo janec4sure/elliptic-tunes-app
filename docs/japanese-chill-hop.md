@@ -19,3 +19,9 @@ future sourcing opportunity. Source and modification records are in
 Listening references include [MusicTech on Nujabes](https://musictech.com/features/interviews/nujabes-lasting-impact-on-hip-hop-and-electronic-music/)
 and [Shiki No Uta](https://open.spotify.com/album/6830JODTG0GYepxk1OstmU).
 The app generates original phrases. Reference recordings are excluded.
+
+The current preset uses D Hirajoshi for its pitch material, with sparse
+three note piano voicings, koto phrases and shakuhachi replies. A quiet bell,
+stereo early reflections and a dotted eighth note ping pong delay create depth.
+Bass and kick remain centered. The arrangement uses the existing stereo room
+and delay buses, with separate sends for each part.
