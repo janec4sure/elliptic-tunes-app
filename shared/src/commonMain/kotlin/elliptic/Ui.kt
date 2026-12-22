@@ -22,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.lerp
@@ -1489,6 +1488,9 @@ private fun evolutionLabel(key: EvolutionKey) =
         dismissButton = { TextButton(onClick = { dialog = false }) { Text("Cancel") } })
 }
 
+private val trackRoleOrder = listOf(TrackRole.Melody,TrackRole.Bass,TrackRole.Harmony,TrackRole.Drums,
+    TrackRole.Atmosphere,TrackRole.FX)
+
 private fun trackColor(role: TrackRole): Color = when (role) {
     TrackRole.Melody -> AppColors.primary
     TrackRole.Bass -> AppColors.bass
@@ -1506,10 +1508,8 @@ private fun trackColor(role: TrackRole): Color = when (role) {
     val span = bar*3
     val start = state.playTick-span*0.25
     val playing = state.status == PlayStatus.Playing
-    val order = listOf(TrackRole.Melody,TrackRole.Bass,TrackRole.Harmony,TrackRole.Drums,
-        TrackRole.Atmosphere,TrackRole.FX)
     Column(Modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        order.forEach { role ->
+        trackRoleOrder.forEach { role ->
             val group = tracks.filter { it.role == role }
             if (group.isEmpty()) return@forEach
             val color = trackColor(role)
@@ -1538,7 +1538,7 @@ private fun trackColor(role: TrackRole): Color = when (role) {
                     } && e.start+e.duration > start && e.start < start+span
                 }
                 Canvas(Modifier.fillMaxWidth().height(if (id == null) 60.dp else 48.dp)
-                    .clip(MaterialTheme.shapes.medium).background(AppColors.plotBackground)
+                    .background(AppColors.plotBackground)
                     .clickable(onClick = open)
                     .semantics { contentDescription = "${role.name} track visualization. Open Tracks" }) {
                     val w = size.width
@@ -1573,17 +1573,8 @@ private fun trackColor(role: TrackRole): Color = when (role) {
                         val width = ((right-left)*w).coerceAtLeast(0f)
                         if (width <= 0f) continue
                         val sounding = playing && e.start <= state.playTick && state.playTick < e.start+e.duration
-                        val radius = CornerRadius(minOf(height/2,width/2))
-                        val strength = (0.58f+0.36f*e.velocity.toFloat()).coerceIn(0.58f,0.98f)
-                        if (sounding) {
-                            drawRoundRect(color.copy(alpha = 0.28f),Offset((x-2.dp.toPx()).coerceAtLeast(0f),(y-2.dp.toPx()).coerceAtLeast(0f)),
-                                Size((width+4.dp.toPx()).coerceAtMost(w-x+2.dp.toPx()),(height+4.dp.toPx()).coerceAtMost(h-y+2.dp.toPx())),
-                                CornerRadius(height/2))
-                        }
-                        drawRoundRect(Brush.verticalGradient(listOf(
-                            if (sounding) AppColors.cursorLight else color.copy(alpha = strength),
-                            color.copy(alpha = if (sounding) 1f else 0.7f)),startY = y,endY = y+height),
-                            Offset(x,y),Size(width,height),radius)
+                        val noteColor = if (sounding) lerp(color,AppColors.cursorLight,0.35f) else color
+                        drawRect(noteColor,Offset(x,y),Size(width,height))
                     }
                     if (playing) {
                         val x = w*0.25f
@@ -1598,6 +1589,7 @@ private fun trackColor(role: TrackRole): Color = when (role) {
 @Composable private fun TrackEditor(c: GenerationConfig, change: (GenerationConfig)->Unit) {
     val tracks = c.resolvedTracks()
     var selected by remember { mutableStateOf<String?>(null) }
+    var expandedRoles by remember { mutableStateOf(trackRoleOrder.toSet()) }
     fun save(list: List<MusicTrack>) {
         fun legacySound(id: String, fallback: Instrument) =
             list.firstOrNull { it.id == id && it.legacy }?.instrument ?: fallback
@@ -1647,9 +1639,28 @@ private fun trackColor(role: TrackRole): Color = when (role) {
                 }
             }
         }
-        tracks.forEach { track ->
-            OutlinedButton(onClick = { selected = track.id },modifier = Modifier.fillMaxWidth()) {
-                Text("${track.name} · ${track.role.name} · ${track.participation.name}")
+        trackRoleOrder.forEach { role ->
+            val group = tracks.filter { it.role == role }
+            if (group.isNotEmpty()) {
+                val color = trackColor(role)
+                Row(Modifier.fillMaxWidth().clickable {
+                    expandedRoles = if (role in expandedRoles) expandedRoles-role else expandedRoles+role
+                }.padding(vertical = 6.dp),verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (role in expandedRoles) "▾" else "▸",color = color)
+                    Canvas(Modifier.size(8.dp)) { drawCircle(color) }
+                    Text("${role.name} · ${group.size}",style = MaterialTheme.typography.labelLarge)
+                }
+                if (role in expandedRoles) group.forEach { track ->
+                    OutlinedButton(onClick = { selected = track.id },modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Canvas(Modifier.size(8.dp)) { drawCircle(color) }
+                            Text(track.name,Modifier.weight(1f))
+                            Text(track.participation.name,style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
             }
         }
         if (tracks.size < MAX_TRACKS) {
