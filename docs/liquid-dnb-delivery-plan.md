@@ -1,5 +1,8 @@
 # DnB preset delivery plan
 
+For the broader production engine strategy and future delivery slices, see
+[Drum & Bass production strategy](dnb-production-strategy.md).
+
 ## Goal
 
 Create four original, independently curated factory presets. Preserve the existing Liquid DnB configuration as **Liquid DnB (Legacy)**. Each new preset should have its own groove, sound palette, arrangement, mix and Evolution choices. Track count follows musical need. The current limit is 16 tracks per composition.
