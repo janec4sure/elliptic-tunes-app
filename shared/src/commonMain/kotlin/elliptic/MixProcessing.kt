@@ -29,9 +29,13 @@ import kotlin.math.*
         attackMs = attackMs.coerceIn(1.0,100.0),releaseMs = releaseMs.coerceIn(20.0,600.0),
         makeupDb = makeupDb.coerceIn(-12.0,12.0))
 }
+@Serializable enum class LoudnessMode(val target: Double?) {
+    Off(null), Dynamic(-18.0), Normal(-14.0), Loud(-11.0)
+}
+
 @Serializable data class MasterSettings(
     val enabled: Boolean = true, val gainDb: Double = 0.0, val ceilingDb: Double = -1.0,
-    val releaseMs: Double = 90.0
+    val releaseMs: Double = 90.0, val loudnessMode: LoudnessMode = LoudnessMode.Normal
 ) {
     fun validated() = copy(gainDb = gainDb.coerceIn(-12.0,12.0),ceilingDb = ceilingDb.coerceIn(-12.0,0.0),
         releaseMs = releaseMs.coerceIn(20.0,500.0))
@@ -163,7 +167,84 @@ class DrumCompressor(private val rate: Int) {
 
 data class MixMeter(val leftPeak: Double = 0.0, val rightPeak: Double = 0.0,
     val loudness: Double? = null, val correlation: Double = 0.0,
-    val leftHold: Double = 0.0, val rightHold: Double = 0.0)
+    val leftHold: Double = 0.0, val rightHold: Double = 0.0,
+    val integratedLufs: Double? = null, val normalizationDb: Double = 0.0, val reductionDb: Double = 0.0)
+
+/** Gated 400 ms blocks, updated every 100 ms over a rolling 90 second window. */
+internal class LoudnessWindow(rate: Int) {
+    private val blockSize = (rate/10).coerceAtLeast(1)
+    private val recent = DoubleArray(4)
+    private val history = DoubleArray(900)
+    private var blockSum = 0.0
+    private var samples = 0
+    private var recentPos = 0
+    private var blocks = 0L
+    private var historyPos = 0
+    private var count = 0
+    var loudness: Double? = null
+        private set
+    var shortTerm: Double? = null
+        private set
+    val ready get() = blocks >= 30
+    fun add(energy: Double): Boolean {
+        blockSum += energy
+        if (++samples < blockSize) return false
+        recent[recentPos] = blockSum/blockSize
+        recentPos = (recentPos+1)%4
+        blockSum = 0.0; samples = 0; blocks++
+        if (blocks < 4) return false
+        val e = recent.sum()/4
+        history[historyPos] = e
+        historyPos = (historyPos+1)%history.size
+        count = (count+1).coerceAtMost(history.size)
+        val absolute = 10.0.pow((-70.0+0.691)/10)
+        var sum = 0.0
+        var n = 0
+        for (i in 0 until count) if (history[i] >= absolute) { sum += history[i]; n++ }
+        if (n == 0) { loudness = null; shortTerm = null; return true }
+        val gate = maxOf(absolute,sum/n*0.1)
+        sum = 0.0; n = 0
+        for (i in 0 until count) if (history[i] >= gate) { sum += history[i]; n++ }
+        loudness = if (n > 0) -0.691+10*log10(sum/n) else null
+        var shortSum = 0.0
+        val shortCount = minOf(count,27)
+        for (i in 1..shortCount) shortSum += history[(historyPos-i+history.size)%history.size]
+        shortTerm = if (shortSum > 0) -0.691+10*log10(shortSum/shortCount) else null
+        return true
+    }
+}
+
+/** Four-times windowed-sinc estimate of intersample peaks for the linked limiter. */
+private class PeakEstimator {
+    private val left = DoubleArray(12)
+    private val right = DoubleArray(12)
+    private var pos = 0
+    private val coefficients = Array(3) { phase ->
+        val taps = DoubleArray(12) { k ->
+            val x = k-6.0+(phase+1)/4.0
+            if (abs(x) >= 6) 0.0 else {
+                val sinc = if (abs(x) < 1e-9) 1.0 else sin(PI*x)/(PI*x)
+                sinc*(0.5+0.5*cos(PI*x/6))
+            }
+        }
+        val sum = taps.sum()
+        DoubleArray(taps.size) { taps[it]/sum }
+    }
+    fun peak(l: Double, r: Double): Double {
+        left[pos] = l; right[pos] = r
+        var peak = maxOf(abs(l),abs(r))
+        for (taps in coefficients) {
+            var a = 0.0; var b = 0.0
+            for (k in taps.indices) {
+                val index = (pos-k+12)%12
+                a += taps[k]*left[index]; b += taps[k]*right[index]
+            }
+            peak = maxOf(peak,abs(a),abs(b))
+        }
+        pos = (pos+1)%12
+        return peak
+    }
+}
 
 /** Linked lookahead limiter and a bounded, K weighted momentary loudness meter. */
 class MasterProcessor(private val rate: Int) {
@@ -184,6 +265,14 @@ class MasterProcessor(private val rate: Int) {
     private var tail = 0
     private var frame = 0L
     private val shelfL = KWeight(rate); private val shelfR = KWeight(rate)
+    private val inputL = KWeight(rate); private val inputR = KWeight(rate)
+    private val inputLoudness = LoudnessWindow(rate)
+    private val outputLoudness = LoudnessWindow(rate)
+    private val truePeak = PeakEstimator()
+    private var normalizationDb = 0.0
+    private var targetNormalizationDb = 0.0
+    private var normalizationGain = 1.0
+    private var outputVolume = 1.0
     private val energyWindow = DoubleArray((rate*0.4).toInt().coerceAtLeast(1))
     private var energyPos = 0
     private var energyCount = 0
@@ -196,14 +285,31 @@ class MasterProcessor(private val rate: Int) {
         if (s == settings) return
         settings = s; release = coefficient(s.releaseMs,rate); ceiling = dbGain(s.ceilingDb)
     }
-    fun process(out: FloatArray, frames: Int = out.size/2) {
+    fun process(out: FloatArray, frames: Int = out.size/2, volume: Double = 1.0) {
         for (i in 0 until frames) {
             if (abs(settings.gainDb-smoothedGain) > 0.0001) {
                 smoothedGain += (settings.gainDb-smoothedGain)*0.002
                 inputGain = dbGain(smoothedGain)
             }
-            val l = out[i*2]*inputGain; val r = out[i*2+1]*inputGain
-            val peak = maxOf(abs(l),abs(r))
+            val rawL = out[i*2].toDouble(); val rawR = out[i*2+1].toDouble()
+            val il = inputL.process(rawL); val ir = inputR.process(rawR)
+            if (inputLoudness.add(il*il+ir*ir)) {
+                val target = settings.loudnessMode.target
+                val measured = inputLoudness.loudness
+                val short = inputLoudness.shortTerm
+                targetNormalizationDb = when {
+                    target == null -> 0.0
+                    !inputLoudness.ready || measured == null || short == null || short < -55 -> normalizationDb
+                    else -> (target-measured).coerceIn(-12.0,18.0).let {
+                        if (short < measured-6) minOf(it,normalizationDb) else it
+                    }
+                }
+            }
+            val step = if (targetNormalizationDb > normalizationDb) 1.0/rate else 3.0/rate
+            normalizationDb += (targetNormalizationDb-normalizationDb).coerceIn(-step,step)
+            if (i == 0 || frame%64L == 0L) normalizationGain = dbGain(normalizationDb)
+            val l = rawL*inputGain*normalizationGain; val r = rawR*inputGain*normalizationGain
+            val peak = truePeak.peak(l,r)
             val size = peakValues.size
             while (head != tail && peakFrames[head] < frame-latencyFrames) head = (head+1)%size
             while (head != tail) {
@@ -216,13 +322,15 @@ class MasterProcessor(private val rate: Int) {
             gain = if (target < gain) target else gain+(target-gain)*release
             lbuf[pos] = l; rbuf[pos] = r
             val read = (pos+1)%lbuf.size
-            val a = lbuf[read]*gain; val b = rbuf[read]*gain
+            outputVolume += (volume.coerceIn(0.0,1.0)-outputVolume)*0.002
+            val a = lbuf[read]*gain*outputVolume; val b = rbuf[read]*gain*outputVolume
             out[i*2] = a.toFloat(); out[i*2+1] = b.toFloat()
             pos = read; frame++
             peakL = maxOf(abs(a),peakL*0.9998); peakR = maxOf(abs(b),peakR*0.9998)
             ll += (a*a-ll)*0.0005; rr += (b*b-rr)*0.0005; lr += (a*b-lr)*0.0005
             val kl = shelfL.process(a); val kr = shelfR.process(b)
             val energy = kl*kl+kr*kr
+            outputLoudness.add(energy)
             energySum += energy-energyWindow[energyPos]
             energyWindow[energyPos] = energy
             energyPos = (energyPos+1)%energyWindow.size
@@ -230,7 +338,9 @@ class MasterProcessor(private val rate: Int) {
         }
         val energy = energySum/energyCount.coerceAtLeast(1)
         meter = MixMeter(peakL,peakR,if (energy > 1e-9) -0.691+10*log10(energy) else null,
-            if (ll*rr > 1e-12) (lr/sqrt(ll*rr)).coerceIn(-1.0,1.0) else 0.0)
+            if (ll*rr > 1e-12) (lr/sqrt(ll*rr)).coerceIn(-1.0,1.0) else 0.0,
+            integratedLufs = outputLoudness.loudness,normalizationDb = normalizationDb,
+            reductionDb = gainDb(gain))
     }
 }
 

@@ -848,10 +848,22 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
         update(d.copy(punch = it,duck = d.duck.copy(depthDb = it*9),
             drums = d.drums.copy(ratio = 1+it*2,thresholdDb = -12-it*10)))
     }
-    SliderSetting("Master gain (dB)",d.master.gainDb,-12f..12f) { update(d.copy(master = d.master.copy(gainDb = it))) }
+    FieldLabel("Loudness normalization")
+    Choices { LoudnessMode.entries.forEach { mode ->
+        Choice(mode.name + (mode.target?.let { " · ${it.toInt()} LUFS" } ?: ""),d.master.loudnessMode == mode) {
+            update(d.copy(master = d.master.copy(loudnessMode = mode)))
+        }
+    } }
+    SubControls {
+        Text("Normalization adjusts gradually. Player volume remains independent.",style = MaterialTheme.typography.bodySmall)
+        Text("Rolling loudness ${state.meter.integratedLufs?.let { number(it) } ?: "—"} LUFS · " +
+            "Auto gain ${number(state.meter.normalizationDb)} dB · limiter ${number(state.meter.reductionDb)} dB",
+            style = MaterialTheme.typography.bodySmall)
+    }
+    SliderSetting("Master trim (dB)",d.master.gainDb,-12f..12f) { update(d.copy(master = d.master.copy(gainDb = it))) }
     Toggle("Peak protection",d.master.enabled) { update(d.copy(master = d.master.copy(enabled = it))) }
     if (d.master.enabled) SubControls {
-        SliderSetting("Ceiling (dBFS)",d.master.ceilingDb,-12f..0f) { update(d.copy(master = d.master.copy(ceilingDb = it))) }
+        SliderSetting("Peak ceiling (dBTP)",d.master.ceilingDb,-12f..0f) { update(d.copy(master = d.master.copy(ceilingDb = it))) }
         SliderSetting("Release (ms)",d.master.releaseMs,20f..500f) { update(d.copy(master = d.master.copy(releaseMs = it))) }
     }
     AdvancedControls("Ducking, compression and EQ") {

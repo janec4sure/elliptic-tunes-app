@@ -22,12 +22,11 @@ class SessionMixer(private val rate: Int, private val bank: SampleBank) {
     val blendProgress get() = if (!blending) 1.0 else
         ((frame-start).toDouble()/(end-start).coerceAtLeast(1)).coerceIn(0.0,1.0)
     var volume = 1.0
-        set(value) { field = value; active.volume = value; outgoing?.volume = value }
 
     fun begin(boundary: Long, length: Long, direction: MixDirection = MixDirection.Maintain) {
         require(boundary >= frame && length > 0)
         outgoing = active
-        active = PcmRenderer(rate,bank,initialFrame = frame,rawOutput = true).also { it.volume = volume }
+        active = PcmRenderer(rate,bank,initialFrame = frame,rawOutput = true)
         this.direction = direction
         start = boundary
         end = boundary+length
@@ -61,7 +60,7 @@ class SessionMixer(private val rate: Int, private val bank: SampleBank) {
             master.configure(masterScenes.first().second); masterScenes = masterScenes.drop(1)
         }
         renderCompositions(out)
-        master.process(out)
+        master.process(out,volume = volume)
     }
     private fun renderCompositions(out: FloatArray) {
         val previous = outgoing
