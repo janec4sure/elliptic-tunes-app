@@ -17,7 +17,7 @@ class PresetSoundTest {
     }
 
     @Test fun featuredPresetsAndHousePalette() {
-        assertEquals(listOf("Deep House","Liquid DnB","Japanese Chill Hop"),FactoryPresets.all.keys.take(3))
+        assertEquals(modernDnbNames,FactoryPresets.all.keys.take(4))
         assertFalse("Japanese Lo-Fi Hip-Hop" in FactoryPresets.all)
         val house = FactoryPresets.all.getValue("Deep House (Legacy)")
         assertEquals(SynthTimbre.DrawbarOrgan,house.melody.timbre)

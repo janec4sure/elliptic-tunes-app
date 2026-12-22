@@ -9,8 +9,9 @@ class ModernHouseTest {
         val presets = FactoryPresets.all
         val house = presets.getValue("Deep House")
         assertFalse(FactoryPresets.isLegacy("Deep House"))
-        assertFalse(FactoryPresets.isLegacy("Liquid DnB"))
-        assertTrue(presets.keys.filter { it !in setOf("Deep House","Liquid DnB") }.all(FactoryPresets::isLegacy))
+        assertTrue(FactoryPresets.isLegacy("Liquid DnB (Legacy)"))
+        assertTrue(modernDnbNames.none(FactoryPresets::isLegacy))
+        assertTrue(presets.keys.filter { it !in (setOf("Deep House") + modernDnbNames) }.all(FactoryPresets::isLegacy))
         assertTrue("Deep House (Legacy)" in presets)
         val tracks = house.resolvedTracks()
         assertTrue(tracks.any { it.instrument.sample == "vocal-cut" })

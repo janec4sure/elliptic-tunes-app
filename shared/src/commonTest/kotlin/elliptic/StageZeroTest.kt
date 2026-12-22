@@ -9,7 +9,7 @@ class StageZeroTest {
     private val engine = CompositionEngine()
 
     @Test fun drumPartsShareTimingWhenOtherPartsAreMuted() {
-        val base = FactoryPresets.all.getValue("Liquid DnB").copy(arrangement = ArrangementSettings(enabled = false))
+        val base = FactoryPresets.all.getValue("Liquid DnB (Legacy)").copy(arrangement = ArrangementSettings(enabled = false))
         fun events(c: GenerationConfig) = engine.generate(c,engine.initial(c.seed)).events.filter { it.drum != null }
         val full = events(base)
         assertTrue(full.any { it.trackId == "kick" })

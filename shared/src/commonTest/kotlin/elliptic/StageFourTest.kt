@@ -39,7 +39,7 @@ class StageFourTest {
             assertTrue(config.requiredPacks().isEmpty(),name)
             assertTrue(config.tracks.orEmpty().size <= MAX_TRACKS,name)
         }
-        assertEquals(DrumKit.Liquid,FactoryPresets.all.getValue("Liquid DnB").drumKit)
+        assertEquals(DrumKit.Liquid,FactoryPresets.all.getValue("Liquid DnB (Legacy)").drumKit)
         assertEquals(DrumKit.House,FactoryPresets.all.getValue("Deep House").drumKit)
         assertEquals(DrumKit.Dusty,FactoryPresets.all.getValue("Japanese Chill Hop").drumKit)
     }

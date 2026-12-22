@@ -11,7 +11,7 @@ class TracksTest {
 
     @Test fun legacyTracksPreserveGeneratedEvents() {
         for ((name, preset) in FactoryPresets.all) {
-            if (name == "Liquid DnB") continue // This preset intentionally has a new arrangement.
+            if (name == "Liquid DnB (Legacy)") continue // This preset intentionally has a new arrangement.
             val base = preset.copy(tracks = null,melodyEngine = MelodyEngine.Legacy)
             val original = engine.generate(base,engine.initial(base.seed))
             val migrated = base.migrateTrackMix()
@@ -23,7 +23,7 @@ class TracksTest {
     }
 
     @Test fun independentTracksAndDoublingSurvivePersistence() {
-        val base = FactoryPresets.all.getValue("Liquid DnB")
+        val base = FactoryPresets.all.getValue("Liquid DnB (Legacy)")
         val sub = base.resolvedTracks().first { it.role == TrackRole.Bass }
         val double = MusicTrack("mid","Mid bass",TrackRole.Bass,Instrument(timbre = SynthTimbre.WarmBass),
             participation = TrackParticipation.On,follows = sub.id,transpose = 12)
@@ -72,7 +72,7 @@ class TracksTest {
     }
 
     @Test fun renamingTracksDoesNotChangeAudioSettings() {
-        val base = FactoryPresets.all.getValue("Liquid DnB")
+        val base = FactoryPresets.all.getValue("Liquid DnB (Legacy)")
         val tracks = base.resolvedTracks()
         val original = base.copy(tracks = tracks)
         val renamed = original.copy(tracks = tracks.map { it.copy(name = it.name + " renamed") })
@@ -85,7 +85,7 @@ class TracksTest {
     }
 
     @Test fun maximumTrackCountIsBoundedAndGenerates() {
-        val base = FactoryPresets.all.getValue("Liquid DnB")
+        val base = FactoryPresets.all.getValue("Liquid DnB (Legacy)")
         val tracks = List(MAX_TRACKS+2) { index ->
             MusicTrack("part-$index","Part $index",TrackRole.Melody,
                 participation = TrackParticipation.On,evolution = TrackEvolution.Fixed)

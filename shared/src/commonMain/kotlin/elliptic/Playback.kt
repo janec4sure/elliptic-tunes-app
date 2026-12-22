@@ -213,19 +213,28 @@ object FactoryPresets {
             tracks.copy(seed = seeds[name] ?: config.seed, evolution = defaults.copy(rules = defaults.rules +
                 stable.associateWith { EvolutionRule(EvolutionMode.Fixed) })).withFactorySpatial(name).withFactoryDynamics(name).withStageFourSound(name)
         }.let { legacy ->
-            val preserved = legacy.mapKeys { (name, _) -> if (name == "Deep House") "Deep House (Legacy)" else name }
-            linkedMapOf("Deep House" to modernDeepHouse(),
-                "Liquid DnB" to preserved.getValue("Liquid DnB").let { dnb ->
-                    dnb.copy(melodyEngine = MelodyEngine.Phrase,leapRecovery = 0.8,melodyTemperature = 1.05,
-                        tracks = dnb.tracks?.map { if (it.role == TrackRole.Melody)
-                            it.copy(melodyPart = MelodyPart.Flow) else it })
-                },
-                "Japanese Chill Hop" to preserved.getValue("Japanese Chill Hop")) +
-                preserved.filterKeys { it !in setOf("Liquid DnB","Japanese Chill Hop") }
+            val preserved = legacy.mapKeys { (name, _) -> when(name) {
+                "Deep House" -> "Deep House (Legacy)"
+                "Liquid DnB" -> "Liquid DnB (Legacy)"
+                else -> name
+            } }
+            val liquid = preserved.getValue("Liquid DnB (Legacy)").let { dnb ->
+                dnb.copy(melodyEngine = MelodyEngine.Phrase,leapRecovery = 0.8,melodyTemperature = 1.05,
+                    tracks = dnb.tracks?.map { if (it.role == TrackRole.Melody)
+                        it.copy(melodyPart = MelodyPart.Flow) else it })
+            }
+            linkedMapOf("Dancefloor DnB" to modernDnb("Dancefloor DnB"),
+                "Neuro DnB" to modernDnb("Neuro DnB"),
+                "Dance DnB" to modernDnb("Dance DnB"),
+                "Dancehall DnB" to modernDnb("Dancehall DnB"),
+                "Deep House" to modernDeepHouse(),
+                "Japanese Chill Hop" to preserved.getValue("Japanese Chill Hop"),
+                "Liquid DnB (Legacy)" to liquid) +
+                preserved.filterKeys { it !in setOf("Liquid DnB (Legacy)","Japanese Chill Hop") }
         }
     }
 
-    fun isLegacy(name: String): Boolean = name in all && name !in setOf("Deep House","Liquid DnB")
+    fun isLegacy(name: String): Boolean = name in all && name !in (setOf("Deep House") + modernDnbNames)
 }
 class PlaybackController {
     private val visualEnabled = MutableStateFlow(false)

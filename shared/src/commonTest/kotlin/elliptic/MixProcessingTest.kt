@@ -51,7 +51,7 @@ class MixProcessingTest {
     }
 
     @Test fun mixSettingsRoundTripAndFactoryProfilesDiffer() {
-        val c = FactoryPresets.all.getValue("Liquid DnB")
+        val c = FactoryPresets.all.getValue("Liquid DnB (Legacy)")
         val json = Json { encodeDefaults = true }
         assertEquals(c,json.decodeFromString<GenerationConfig>(json.encodeToString(c)))
         assertNotEquals(c.trackMix.dynamics,FactoryPresets.all.getValue("Ambient").trackMix.dynamics)

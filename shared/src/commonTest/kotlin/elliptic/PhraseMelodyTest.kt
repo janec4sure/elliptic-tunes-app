@@ -17,17 +17,17 @@ class PhraseMelodyTest {
     @Test fun featuredPresetsUsePhraseAndOthersRemainLegacy() {
         val presets = FactoryPresets.all
         assertEquals(MelodyEngine.Phrase,presets.getValue("Deep House").melodyEngine)
-        assertEquals(MelodyEngine.Phrase,presets.getValue("Liquid DnB").melodyEngine)
-        assertTrue(presets.filterKeys { it !in setOf("Deep House","Liquid DnB") }
+        assertEquals(MelodyEngine.Phrase,presets.getValue("Liquid DnB (Legacy)").melodyEngine)
+        assertTrue(presets.filterKeys { it !in (setOf("Deep House","Liquid DnB (Legacy)") + modernDnbNames) }
             .values.all { it.melodyEngine == MelodyEngine.Legacy })
         val house = presets.getValue("Deep House")
         assertEquals(MelodyPart.Answer,house.tracks!!.first { it.id == "vocal" }.melodyPart)
-        assertTrue(presets.getValue("Liquid DnB").tracks!!.filter { it.role == TrackRole.Melody }
+        assertTrue(presets.getValue("Liquid DnB (Legacy)").tracks!!.filter { it.role == TrackRole.Melody }
             .all { it.melodyPart == MelodyPart.Flow })
     }
 
     @Test fun deterministicAcrossSectionsAndMeters() {
-        for (name in listOf("Deep House","Liquid DnB")) {
+        for (name in listOf("Deep House","Liquid DnB (Legacy)")) {
             for (meter in listOf(Meter(),Meter(7,8,listOf(2,2,3)))) {
                 val c = FactoryPresets.all.getValue(name).copy(meter = meter)
                 var a = engine.initial(c.seed)

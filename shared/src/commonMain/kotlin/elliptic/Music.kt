@@ -25,8 +25,8 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
     Major9(listOf(0,4,7,11,14)), Minor9(listOf(0,3,7,10,14)), Dominant9(listOf(0,4,7,10,14))
 }
 @Serializable enum class Texture { Blocks, Arpeggio, Off, Stabs, Metered }
-@Serializable enum class BassPattern { Root, RootFifth, Walking, House, Metered, ChillHop, DrumAndBass }
-@Serializable enum class DrumGroove { Off, DeepHouse, ChillHop, Backbeat, Latin, DrumAndBass }
+@Serializable enum class BassPattern { Root, RootFifth, Walking, House, Metered, ChillHop, DrumAndBass, Dancefloor, Neuro, DanceDnB, Dancehall, NeuroAnswer }
+@Serializable enum class DrumGroove { Off, DeepHouse, ChillHop, Backbeat, Latin, DrumAndBass, Dancefloor, Neuro, DanceDnB, Dancehall }
 @Serializable enum class DrumKit { Synth, Liquid, House, Dusty, Studio }
 @Serializable enum class Drum { Kick, Clap, Hat, ClosedHat, Snare, Rim, OpenHat }
 @Serializable enum class ArpPattern { Up, Down, UpDown }
@@ -64,7 +64,7 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
     fun validated() = copy(warmth = warmth.coerceIn(0.0,1.0), noise = noise.coerceIn(0.0,1.0),
         flutter = flutter.coerceIn(0.0,1.0))
 }
-@Serializable enum class SynthTimbre { Basic, ElectricPiano, WarmBass, Supersaw, Pluck, CloudPad, DrawbarOrgan, MutedGuitar, VocalFormant }
+@Serializable enum class SynthTimbre { Basic, ElectricPiano, WarmBass, Supersaw, Pluck, CloudPad, DrawbarOrgan, MutedGuitar, VocalFormant, Reese, Growl }
 @Serializable data class Instrument(
     val wave: Wave = Wave.Triangle, val sample: String? = null,
     val envelope: Envelope = Envelope(), val gain: Double = 0.6, val pan: Double = 0.0,
@@ -479,6 +479,14 @@ class CompositionEngine {
                     }
                 }
             }
+            if (c.bassPattern in dnbBassPatterns) {
+                dnbBassNotes(c.bassPattern,globalBar).forEach { note ->
+                    val offset = note.eighths*QUARTER/2
+                    val duration = (note.length*QUARTER/2).toInt()
+                    if (offset < barTicks) events += ScoreEvent(Voice.Bass,(bassRoot+note.pitch).coerceIn(0,127),
+                        at+offset,minOf(duration,barTicks-offset).coerceAtLeast(1),note.level)
+                }
+            }
             if (c.bassPattern == BassPattern.Metered) {
                 planner.plan(c.meter,c.bassRhythm,r::next).filterNot { it.rest }.forEach {
                     events += ScoreEvent(Voice.Bass,bassRoot.coerceIn(0,127),at+it.offset,
@@ -486,7 +494,7 @@ class CompositionEngine {
                 }
             }
             while (bassAt < barTicks) {
-                if (c.bassPattern in listOf(BassPattern.House, BassPattern.Metered, BassPattern.ChillHop, BassPattern.DrumAndBass)) break
+                if (c.bassPattern in dnbBassPatterns || c.bassPattern in listOf(BassPattern.House, BassPattern.Metered, BassPattern.ChillHop, BassPattern.DrumAndBass)) break
                 val dur = minOf(bassDuration,barTicks-bassAt)
                 val p = when(c.bassPattern) {
                     BassPattern.Root -> bassRoot
@@ -494,7 +502,7 @@ class CompositionEngine {
                     BassPattern.Walking -> if (bassStep%2 == 0) bassRoot else c.pitch(degree+1,2)
                     BassPattern.House -> bassRoot
                     BassPattern.Metered -> bassRoot
-                    BassPattern.ChillHop, BassPattern.DrumAndBass -> bassRoot
+                    BassPattern.ChillHop, BassPattern.DrumAndBass, BassPattern.Dancefloor, BassPattern.Neuro, BassPattern.DanceDnB, BassPattern.Dancehall, BassPattern.NeuroAnswer -> bassRoot
                 }
                 events += ScoreEvent(Voice.Bass,p.coerceIn(0,127),at+bassAt,(dur*0.92).toInt().coerceAtLeast(1),0.7)
                 bassAt += dur; bassStep++
@@ -557,6 +565,11 @@ class CompositionEngine {
                 }
             } else if (c.drumGroove != DrumGroove.Off && c.drumLevel > 0) {
                 when (c.drumGroove) {
+                    DrumGroove.Dancefloor, DrumGroove.Neuro, DrumGroove.DanceDnB, DrumGroove.Dancehall -> {
+                        dnbDrumHits(c.drumGroove,globalBar,c.drumVariation).forEach { hit ->
+                            drum(hit.kind,hit.sixteenths*QUARTER/4,hit.length*QUARTER/4,hit.level)
+                        }
+                    }
                     DrumGroove.DrumAndBass -> {
                         // Two step break with a stable backbeat and alternating kick syncopation.
                         val kicks = if (globalBar%2 == 0L) listOf(0,QUARTER*5/2)

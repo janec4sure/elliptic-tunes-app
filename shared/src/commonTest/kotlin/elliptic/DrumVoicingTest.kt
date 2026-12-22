@@ -30,7 +30,7 @@ class DrumVoicingTest {
 
     @Test fun liquidDnbKeepsTheBackbeatAndSubWithinBars() {
         val engine = CompositionEngine()
-        val preset = FactoryPresets.all.getValue("Liquid DnB")
+        val preset = FactoryPresets.all.getValue("Liquid DnB (Legacy)")
         assertEquals(174,preset.bpm)
         val events = engine.generate(preset.copy(arrangement = ArrangementSettings(enabled = false)),engine.initial(preset.seed)).events
         val bar = preset.meter.ticks

@@ -562,6 +562,30 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                 (partial(1)+0.48*partial(2)*exp(-t/0.13)+
                     pick*(0.35*partial(3)+0.22*partial(4)+0.12*partial(5)))*0.75
             }
+            SynthTimbre.Reese -> {
+                // Band-limited detuned saws. Keep stereo spread optional for mono bass.
+                val spread = 0.002+0.012*s.inst.harmonicContent
+                fun saw(ratio: Double): Double {
+                    val dt = (step*ratio).coerceAtMost(0.45)
+                    val phase = if (cycles == null) (s.age*dt)%1.0 else (cycles*ratio)%1.0
+                    return 2*phase-1.0-blep(phase,dt)
+                }
+                (saw(1.0-spread)+saw(1.0+spread)+0.6*saw(1.0))/2.6
+            }
+            SynthTimbre.Growl -> {
+                // Limit harmonic generation to below Nyquist at higher pitches.
+                val t = s.age.toDouble()/rate
+                val color = s.inst.harmonicContent
+                val motion = 0.55+0.45*sin(2*PI*5.8*t)
+                val angle = 2*PI*p
+                var signal = 0.0
+                for (n in 1..8) if (step*n < 0.45) {
+                    val amplitude = if (n == 1) 0.75 else
+                        color*motion*if (n%2 == 0) 0.8/n else 0.45/n
+                    signal += amplitude*sin(angle*n)
+                }
+                signal
+            }
             SynthTimbre.WarmBass -> {
                 fun partial(n: Int) = if (step*n < 0.45) sin(2*PI*p*n) else 0.0
                 val color = s.inst.harmonicContent*2
