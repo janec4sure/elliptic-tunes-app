@@ -7,6 +7,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,6 +29,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -244,6 +246,9 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
     val custom by controller.presets.collectAsState()
     var page by remember { mutableStateOf(0) }
     var section by remember { mutableStateOf<Int?>(null) }
+    var selectedTrack by remember { mutableStateOf<String?>(null) }
+    val playgroundScroll = key(page,section) { rememberScrollState() }
+    val trackDetailScroll = key(selectedTrack) { rememberScrollState() }
     var presetName by remember {
         val customName = custom.entries.firstOrNull { it.value == state.config }?.key
         val factoryName = FactoryPresets.all.entries.firstOrNull {
@@ -269,7 +274,8 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
     val c = state.config
     val displayConfig = if (state.status == PlayStatus.Stopped || state.status == PlayStatus.Error) c else state.activeConfig
     PlatformBackHandler(page != 0) {
-        if (section != null) section = null else page = 0
+        if (page == 2 && section == 5 && selectedTrack != null) selectedTrack = null
+        else if (section != null) { section = null; selectedTrack = null } else page = 0
     }
     MaterialTheme(colorScheme = AppColors.materialScheme()) {
         Surface(Modifier.fillMaxSize()) {
@@ -280,17 +286,22 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                 }
                 TabRow(selectedTabIndex = page) {
                     listOf("Player", "Playlist", "Playground").forEachIndexed { i, title ->
-                        Tab(selected = page == i, onClick = { page = i; section = null }, text = { Text(title) })
+                        Tab(selected = page == i, onClick = { page = i; section = null; selectedTrack = null }, text = { Text(title) })
                     }
                 }
                 val selected = section
                 if (page == 2 && selected != null) {
-                    TextButton(onClick = { section = null }, modifier = Modifier.padding(start = 8.dp)) {
-                        Text("‹  All playground controls")
+                    TextButton(onClick = {
+                        if (selected == 5 && selectedTrack != null) selectedTrack = null
+                        else { section = null; selectedTrack = null }
+                    }, modifier = Modifier.padding(start = 8.dp)) {
+                        Text(if (selected == 5 && selectedTrack != null) "‹  All tracks" else "‹  All playground controls")
                     }
                 }
                 key(page, selected) {
-                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(
+                        if (page == 2 && selected == 5 && selectedTrack != null) trackDetailScroll else playgroundScroll
+                    ).padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(if (page == 1) 4.dp else 12.dp)) {
                         if (page == 0) {
                             Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,
@@ -404,9 +415,11 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             listOf(5,6,7,0,1,2,3,4).forEach { index -> SectionCard(editors[index]) { section = index } }
                         } else {
-                            Heading(editors[selected].title)
-                            Text(editors[selected].description, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            PlaygroundEditor(selected, c, state, controller)
+                            if (selected != 5 || selectedTrack == null) {
+                                Heading(editors[selected].title)
+                                Text(editors[selected].description, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            PlaygroundEditor(selected, c, state, controller, selectedTrack) { selectedTrack = it }
                             if (selected == 2 && state.preview.isNotEmpty()) {
                                 Heading("Melody preview")
                                 PianoRoll(state.preview)
@@ -420,7 +433,7 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                 }
                 HorizontalDivider()
                 Row(Modifier.fillMaxWidth().clickable(
-                    onClickLabel = "Open player", onClick = { page = 0; section = null }
+                    onClickLabel = "Open player", onClick = { page = 0; section = null; selectedTrack = null }
                 ).padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -534,7 +547,8 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
     }
 }
 
-@Composable private fun PlaygroundEditor(section: Int, c: GenerationConfig, state: PlayerState, controller: PlaybackController) {
+@Composable private fun PlaygroundEditor(section: Int, c: GenerationConfig, state: PlayerState, controller: PlaybackController,
+    selectedTrack: String?, selectTrack: (String?) -> Unit) {
             when(section) {
                 0 -> {
                     FieldLabel("Tonic")
@@ -727,7 +741,7 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                         }
                     }
                 }
-                5 -> TrackEditor(c) { controller.configure(it) }
+                5 -> TrackEditor(c,selectedTrack,selectTrack) { controller.configure(it) }
                 7 -> SoundLibraryEditor()
                 6 -> SpatialMixEditor(c, state) { controller.configure(it) }
                 4 -> {
@@ -1622,9 +1636,82 @@ private fun trackColor(role: TrackRole): Color = when (role) {
     }
 }
 
-@Composable private fun TrackEditor(c: GenerationConfig, change: (GenerationConfig)->Unit) {
+private fun TrackParticipation.label() = when(this) {
+    TrackParticipation.Auto -> "Follow arrangement"
+    TrackParticipation.On -> "Play"
+    TrackParticipation.Off -> "Mute"
+}
+
+@Composable private fun ParticipationMark(mode: TrackParticipation, tint: Color) {
+    Canvas(Modifier.size(22.dp)) {
+        val u = size.minDimension/24f
+        fun p(x: Float,y: Float) = Offset(x*u,y*u)
+        fun line(x: Float,y: Float,a: Float,b: Float) =
+            drawLine(tint,p(x,y),p(a,b),1.8f*u,cap = StrokeCap.Round)
+        if (mode == TrackParticipation.Auto) {
+            val path = Path().apply {
+                moveTo(3*u,17*u); cubicTo(8*u,17*u,7*u,7*u,13*u,7*u); lineTo(20*u,7*u)
+            }
+            drawPath(path,tint,style = Stroke(1.8f*u))
+            drawCircle(tint,2*u,p(3f,17f)); drawCircle(tint,2*u,p(20f,7f))
+        } else {
+            val speaker = Path().apply {
+                moveTo(3*u,9*u); lineTo(7*u,9*u); lineTo(12*u,5*u)
+                lineTo(12*u,19*u); lineTo(7*u,15*u); lineTo(3*u,15*u); close()
+            }
+            drawPath(speaker,tint)
+            if (mode == TrackParticipation.On) {
+                drawArc(tint,-55f,110f,false,p(9f,7f),Size(10*u,10*u),style = Stroke(1.7f*u))
+                drawArc(tint,-55f,110f,false,p(7f,3f),Size(16*u,18*u),style = Stroke(1.7f*u))
+            } else {
+                line(15f,9f,21f,15f); line(21f,9f,15f,15f)
+            }
+        }
+    }
+}
+
+@Composable private fun SectionParticipationGrid(track: MusicTrack, change: (MusicTrack)->Unit) {
+    val modes = listOf(TrackParticipation.Auto,TrackParticipation.On,TrackParticipation.Off)
+    val shortNames = mapOf(SectionType.Intro to "In",SectionType.Main to "Main",SectionType.Build to "Build",
+        SectionType.Drop to "Drop",SectionType.Breakdown to "Break",SectionType.Return to "Ret")
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            SectionType.entries.forEach { section ->
+                Column(Modifier.weight(1f),horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(shortNames.getValue(section),style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,modifier = Modifier.semantics { contentDescription = section.name })
+                    modes.forEach { mode ->
+                        val active = track.sectionParticipation(section) == mode
+                        val background = if (active) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant
+                        val tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        Box(Modifier.fillMaxWidth().height(42.dp).clip(MaterialTheme.shapes.small)
+                            .background(background).selectable(selected = active,role = Role.RadioButton,
+                                onClick = { change(track.withSectionParticipation(section,mode)) })
+                            .semantics { contentDescription = "${section.name} · ${mode.label()}" },
+                            contentAlignment = Alignment.Center) { ParticipationMark(mode,tint) }
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            modes.forEach { mode ->
+                Row(Modifier.weight(if (mode == TrackParticipation.Auto) 1.8f else 0.8f),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    ParticipationMark(mode,MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(mode.label(),style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun TrackEditor(c: GenerationConfig, selected: String?, select: (String?)->Unit,
+    change: (GenerationConfig)->Unit) {
     val tracks = c.resolvedTracks()
-    var selected by remember { mutableStateOf<String?>(null) }
     var expandedRoles by remember { mutableStateOf(trackRoleOrder.toSet()) }
     fun save(list: List<MusicTrack>) {
         fun legacySound(id: String, fallback: Instrument) =
@@ -1688,7 +1775,7 @@ private fun trackColor(role: TrackRole): Color = when (role) {
                     Text("${role.name} · ${group.size}",style = MaterialTheme.typography.labelLarge)
                 }
                 if (role in expandedRoles) group.forEach { track ->
-                    OutlinedButton(onClick = { selected = track.id },modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { select(track.id) },modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Canvas(Modifier.size(8.dp)) { drawCircle(color) }
@@ -1704,18 +1791,27 @@ private fun trackColor(role: TrackRole): Color = when (role) {
             Choices { TrackRole.entries.forEach { role ->
                 Choice(role.name,false) {
                     val added = newTrack(role,tracks)
-                    save(tracks.map { it.copy(legacy = it.legacy) }+added); selected = added.id
+                    save(tracks+added); select(added.id)
                 }
             } }
         } else Text("Track limit reached.")
         return
     }
-    OutlinedButton(onClick = { selected = null }) { Text("‹ All tracks") }
     var trackName by remember(t.id) { mutableStateOf(t.name) }
     OutlinedTextField(value = trackName,onValueChange = {
         trackName = it.take(48)
         if (trackName.isNotBlank()) update(t.copy(name = trackName))
     },label = { Text("Track name") })
+    if (t.role != TrackRole.Drums) {
+        FieldLabel("Sound")
+        var soundMenu by remember(t.id) { mutableStateOf(false) }
+        val selected = InstrumentLibrary.sounds.firstOrNull { it.id == InstrumentLibrary.id(t.instrument) }
+        OutlinedButton(onClick = { soundMenu = true }) { Text(selected?.label ?: InstrumentLibrary.id(t.instrument)) }
+        if (soundMenu) InstrumentBrowser(onDismiss = { soundMenu = false }, onSelect = { sound ->
+            update(t.copy(instrument = t.instrument.withSoundFrom(sound.instrument)))
+            soundMenu = false
+        })
+    } else Text("Synthesized drum kit")
     FieldLabel("Role")
     Choices { TrackRole.entries.forEach { Choice(it.name,t.role == it) { update(t.copy(role = it,legacy = false)) } } }
     FieldLabel("Participation")
@@ -1727,17 +1823,10 @@ private fun trackColor(role: TrackRole): Color = when (role) {
             TrackParticipation.Off -> "This track is muted in every section."
         },style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (t.participation == TrackParticipation.Auto) {
-            FieldLabel("Section overrides")
-            Text("Follow arrangement uses the section's automatic rules.",style = MaterialTheme.typography.bodySmall)
+            FieldLabel("Section participation")
+            Text("Choose a state for each section.",style = MaterialTheme.typography.bodySmall)
             SubControls {
-                SectionType.entries.forEach { section ->
-                    Text(section.name,style = MaterialTheme.typography.labelMedium)
-                    Choices {
-                        Choice("Follow arrangement",section !in t.sections) { update(t.copy(sections = t.sections-section)) }
-                        Choice("Play",t.sections[section] == true) { update(t.copy(sections = t.sections+(section to true))) }
-                        Choice("Mute",t.sections[section] == false) { update(t.copy(sections = t.sections+(section to false))) }
-                    }
-                }
+                SectionParticipationGrid(t) { update(it) }
             }
         }
     }
@@ -1797,16 +1886,6 @@ private fun trackColor(role: TrackRole): Color = when (role) {
         }
     }
     SliderSetting("Transpose (semitones)",t.transpose.toDouble(),-24f..24f) { update(t.copy(transpose = it.roundToInt())) }
-    if (t.role != TrackRole.Drums) {
-        FieldLabel("Sound")
-        var soundMenu by remember(t.id) { mutableStateOf(false) }
-        val selected = InstrumentLibrary.sounds.firstOrNull { it.id == InstrumentLibrary.id(t.instrument) }
-        OutlinedButton(onClick = { soundMenu = true }) { Text(selected?.label ?: InstrumentLibrary.id(t.instrument)) }
-        if (soundMenu) InstrumentBrowser(onDismiss = { soundMenu = false }, onSelect = { sound ->
-            update(t.copy(instrument = t.instrument.withSoundFrom(sound.instrument)))
-            soundMenu = false
-        })
-    } else Text("Synthesized drum kit")
     SliderSetting("Gain",t.instrument.gain,0f..1f) { update(t.copy(instrument = t.instrument.copy(gain = it))) }
     if (t.role == TrackRole.Drums)
         SliderSetting("Pan",t.instrument.pan,-1f..1f) { update(t.copy(instrument = t.instrument.copy(pan = it))) }
@@ -1933,11 +2012,11 @@ private fun trackColor(role: TrackRole): Color = when (role) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (tracks.size < MAX_TRACKS) OutlinedButton(onClick = {
             val copy = t.copy(id = newTrack(t.role,tracks).id,name = "${t.name} copy",legacy = false)
-            save(tracks+copy); selected = copy.id
+            save(tracks+copy); select(copy.id)
         }) { Text("Duplicate") }
         OutlinedButton(onClick = {
             save(tracks.filterNot { it.id == t.id }.map { if (it.follows == t.id) it.copy(follows = null) else it })
-            selected = null
+            select(null)
         }) { Text("Remove") }
     }
 }

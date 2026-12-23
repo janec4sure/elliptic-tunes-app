@@ -5,6 +5,19 @@ import kotlin.math.abs
 
 @Serializable enum class TrackRole { Melody, Harmony, Bass, Drums, Atmosphere, FX }
 @Serializable enum class TrackParticipation { Auto, On, Off }
+
+fun MusicTrack.sectionParticipation(section: SectionType): TrackParticipation = when (sections[section]) {
+    true -> TrackParticipation.On
+    false -> TrackParticipation.Off
+    null -> TrackParticipation.Auto
+}
+
+fun MusicTrack.withSectionParticipation(section: SectionType, mode: TrackParticipation): MusicTrack =
+    copy(sections = when (mode) {
+        TrackParticipation.Auto -> sections-section
+        TrackParticipation.On -> sections+(section to true)
+        TrackParticipation.Off -> sections+(section to false)
+    })
 @Serializable enum class TrackEvolution { Evolving, Fixed }
 
 /** A track is a musical part. Its ID survives renaming and reordering. */

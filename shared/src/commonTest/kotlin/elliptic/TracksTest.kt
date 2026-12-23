@@ -6,6 +6,17 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 
 class TracksTest {
+    @Test fun sectionParticipationOverridesRoundTrip() {
+        val track = MusicTrack("a","A",TrackRole.Bass)
+        assertEquals(TrackParticipation.Auto,track.sectionParticipation(SectionType.Intro))
+        val edited = track.withSectionParticipation(SectionType.Intro,TrackParticipation.On)
+            .withSectionParticipation(SectionType.Drop,TrackParticipation.Off)
+        assertTrue(edited.participates(ArrangementSection(type = SectionType.Intro),true))
+        assertFalse(edited.participates(ArrangementSection(type = SectionType.Drop),true))
+        val reset = edited.withSectionParticipation(SectionType.Intro,TrackParticipation.Auto)
+        assertFalse(SectionType.Intro in reset.sections)
+        assertEquals(TrackParticipation.Off,reset.sectionParticipation(SectionType.Drop))
+    }
     @Test fun evolutionEditsLeaveScheduledAudioIntact() {
         val base = FactoryPresets.all.getValue("Deep House")
         val edited = base.copy(evolution = base.evolution.copy(enabled = false,amount = 0.7),
