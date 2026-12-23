@@ -34,6 +34,6 @@ class AtmosphericLiquidTest {
             heard += segment.events.mapNotNull { it.trackId }
             state = segment.next
         }
-        assertTrue(setOf("kick","sub","chop","bloom","velvet","spark","piano","vibes").all { it in heard })
+        assertEquals(emptySet(),setOf("kick","sub","chop","bloom","velvet","spark","piano","vibes")-heard)
     }
 }

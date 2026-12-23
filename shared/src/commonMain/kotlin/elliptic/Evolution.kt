@@ -5,6 +5,11 @@ import kotlin.math.abs
 
 @Serializable enum class EvolutionGroup { Melody, Harmony, Bass, Drums, Instruments, Effects, Tempo }
 @Serializable enum class EvolutionMode { Evolving, Fixed, Off }
+
+/** Musical patterns and participation are owned by Theme Development and Arrangement. */
+internal fun EvolutionKey.isSoundControl() = group in setOf(
+    EvolutionGroup.Instruments, EvolutionGroup.Effects, EvolutionGroup.Tempo
+) || this == EvolutionKey.BassArticulation || this == EvolutionKey.DrumTone
 @Serializable enum class EvolutionKey(val group: EvolutionGroup, val minimum: Double = 0.0, val maximum: Double = 1.0) {
     Density(EvolutionGroup.Melody), Variation(EvolutionGroup.Melody), Rest(EvolutionGroup.Melody),
     Syncopation(EvolutionGroup.Melody), Swing(EvolutionGroup.Melody,0.0,0.45), Ornament(EvolutionGroup.Melody),
@@ -69,9 +74,10 @@ private fun migrateSets(sets: List<InstrumentSet>) = sets.take(16).map { set ->
     fun forTrack(track: MusicTrack) = copy(rules = rules + roleRules[track.role].orEmpty() + track.evolutionRules)
     fun rule(key: EvolutionKey) = rules[key] ?: EvolutionRule(
         if (key in setOf(EvolutionKey.DrumGrooveChoice,EvolutionKey.BassPatternChoice,
-            EvolutionKey.BassPan,EvolutionKey.BassArticulation,EvolutionKey.Tempo)) EvolutionMode.Fixed else EvolutionMode.Evolving)
+            EvolutionKey.BassPan,EvolutionKey.BassArticulation,EvolutionKey.Tempo,
+            EvolutionKey.MelodySound,EvolutionKey.BassSound,EvolutionKey.HarmonySound)) EvolutionMode.Fixed else EvolutionMode.Evolving)
     fun permits(key: EvolutionKey, inactive: Boolean = false): Boolean =
-        enabled && key.group !in fixedGroups && rule(key).mode == EvolutionMode.Evolving &&
+        enabled && key.isSoundControl() && key.group !in fixedGroups && rule(key).mode == EvolutionMode.Evolving &&
             (!inactive || rule(key).allowInactive)
 }
 
@@ -345,11 +351,6 @@ class EvolutionPlanner {
         val cached = if (sectionStart && role == 4) memory.scenes[0] else null
         var c = base
         val amount = settings.amount
-        if (base.breakSettings.allowEvolution && EvolutionGroup.Drums !in settings.fixedGroups) {
-            val active = previous?.config?.breakSettings?.enabled ?: base.breakSettings.enabled
-            val change = hash(base.seed,phrase,7301) < amount*0.65
-            c = c.copy(breakSettings = base.breakSettings.copy(enabled = if (change) !active else active))
-        }
         for ((index,key) in EvolutionValues.numeric.withIndex()) {
             val value = EvolutionValues.get(base,key)
             val inactive = value == 0.0 || EvolutionValues.effectInactive(base,key) || when(key) {
@@ -457,8 +458,7 @@ class EvolutionPlanner {
             c = mergeGroups(previous.config,c,groups)
         }
         c = c.copy(tracks = evolveTracks(base,phrase,previous?.config?.tracks),
-            breakSettings = if (!base.breakSettings.allowEvolution) base.breakSettings
-                else base.breakSettings.copy(enabled = c.breakSettings.enabled)).applyTrackMutes()
+            breakSettings = base.breakSettings).applyTrackMutes()
         val scene = EvolutionScene(names[choice],c.withLegacyTrackSwitches(base).validated())
         val scenes = memory.scenes.toMutableMap()
         scenes[choice] = scene

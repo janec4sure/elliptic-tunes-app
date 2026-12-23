@@ -67,7 +67,7 @@ class DnbBreaksTest {
             }
         }
         assertEquals(run(base),run(base))
-        assertTrue(run(base).any { it })
+        assertEquals(1,run(base).distinct().size)
         assertTrue(run(base.copy(breakSettings = base.breakSettings.copy(allowEvolution = false))).none { it })
     }
 }

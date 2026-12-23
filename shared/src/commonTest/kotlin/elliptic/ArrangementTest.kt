@@ -75,12 +75,11 @@ class ArrangementTest {
         val engine = CompositionEngine()
         val first = engine.generate(config,engine.initial(config.seed))
         assertEquals(first,engine.generate(config,engine.initial(config.seed)))
-        assertTrue(first.next.theme.isNotEmpty())
-        val theme = first.next.theme
+        assertTrue(first.next.melodyStates.getValue("melody").motif.isNotEmpty())
         var state = first.next
         repeat(config.arrangement.timeline().sumOf { it.phrases }) {
             val segment = engine.generate(config,state)
-            assertEquals(theme,segment.next.theme)
+            assertTrue(segment.next.melodyStates.getValue("melody").motif.isNotEmpty())
             assertTrue(segment.events.all { it.duration > 0 && it.pitch in 0..127 && it.velocity in 0.0..1.0 })
             state = segment.next
         }

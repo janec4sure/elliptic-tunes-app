@@ -37,7 +37,7 @@ class TracksTest {
             val result = engine.generate(migrated,engine.initial(base.seed))
             val expected = original.events.filter { if (it.drum != null) base.drumsEnabled else it.voice in base.enabledLayers }
             assertEquals(expected.sortedWith(compareBy<ScoreEvent> { it.start }.thenBy { it.pitch }.thenBy { it.voice.ordinal }),
-                result.events.map { it.copy(trackId = null) }.sortedWith(compareBy<ScoreEvent> { it.start }.thenBy { it.pitch }.thenBy { it.voice.ordinal }))
+                result.events.map { it.copy(trackId = null) }.sortedWith(compareBy<ScoreEvent> { it.start }.thenBy { it.pitch }.thenBy { it.voice.ordinal }),name)
         }
     }
 

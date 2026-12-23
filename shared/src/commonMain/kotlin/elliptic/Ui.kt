@@ -658,20 +658,19 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                     SliderSetting("Articulation",c.gate,0.1f..1f) { controller.configure(c.copy(gate = it)) }
                 }
                 2 -> {
-                    FieldLabel("Melody engine")
-                    Choices { MelodyEngine.entries.forEach { Choice(it.name,c.melodyEngine == it) {
-                        controller.configure(c.copy(melodyEngine = it))
-                    } } }
-                    SubControls {
-                        Text(when (c.melodyEngine) {
-                            MelodyEngine.Legacy -> "Uses the original note and theme selection."
-                            MelodyEngine.Phrase -> "Develops recurring motifs across phrases."
-                        },style = MaterialTheme.typography.bodySmall)
-                        if (c.melodyEngine == MelodyEngine.Phrase) {
-                            SliderSetting("Leap recovery",c.leapRecovery,0f..1f) { controller.configure(c.copy(leapRecovery = it)) }
-                            SliderSetting("Melody temperature",c.melodyTemperature,0.25f..2f) { controller.configure(c.copy(melodyTemperature = it)) }
-                            Text("Higher temperature broadens pitch choices.",style = MaterialTheme.typography.bodySmall)
+                    Heading("Theme Development")
+                    SliderSetting("Intensity",c.themeIntensity,0f..1f) { controller.configure(c.copy(themeIntensity = it)) }
+                    FieldLabel("Pace")
+                    Choices { listOf(2,4,8,16,32).forEach { phrases ->
+                        Choice("$phrases phrases",c.themePace == phrases) {
+                            controller.configure(c.copy(themePace = phrases))
                         }
+                    } }
+                    Text("Tracks develop independently. Higher intensity changes more notes and rhythms.",
+                        style = MaterialTheme.typography.bodySmall)
+                    AdvancedControls("pitch generation") {
+                        SliderSetting("Leap recovery",c.leapRecovery,0f..1f) { controller.configure(c.copy(leapRecovery = it)) }
+                        SliderSetting("Melody temperature",c.melodyTemperature,0.25f..2f) { controller.configure(c.copy(melodyTemperature = it)) }
                     }
                     FieldLabel("Melodic contour")
                     Choices { Contour.entries.forEach { Choice(it.name,c.contour == it) { controller.configure(c.copy(contour = it)) } } }
@@ -683,12 +682,9 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                         SliderSetting("Maximum leap (semitones)",c.maxLeap.toDouble(),1f..12f) { controller.configure(c.copy(maxLeap = it.roundToInt())) }
                         SliderSetting("Step preference",c.stepWeight,0f..1f) { controller.configure(c.copy(stepWeight = it)) }
                         SliderSetting("Chord tone preference",c.chordWeight,0f..1f) { controller.configure(c.copy(chordWeight = it)) }
-                        SliderSetting("Variation",c.variation,0f..1f) { controller.configure(c.copy(variation = it)) }
                         Toggle("Chromatic passing tones",c.chromatic) { controller.configure(c.copy(chromatic = it)) }
                         Toggle("Pentatonic melody",c.pentatonicMelody) { controller.configure(c.copy(pentatonicMelody = it)) }
                         SliderSetting("Ornament probability",c.ornamentChance,0f..1f) { controller.configure(c.copy(ornamentChance = it)) }
-                        if (c.melodyEngine == MelodyEngine.Legacy)
-                            Toggle("Shakuhachi responses",c.fluteResponses) { controller.configure(c.copy(fluteResponses = it)) }
                     }
                 }
                 3 -> {
@@ -703,29 +699,9 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                         controller.configure(c.copy(arrangement = it,
                             phraseBars = if (it.form != MusicalForm.StyleDefault && it.automatic) 4 else c.phraseBars))
                     }
-                    Heading("Continuous mixing")
-                    Toggle("Continuous mixing",c.mixing.enabled) { controller.configure(c.copy(mixing = c.mixing.copy(enabled = it))) }
-                    if (c.mixing.enabled) {
-                        FieldLabel("Blend length")
-                        Choices { listOf(4,8,16).forEach { Choice("$it bars",c.mixing.bars == it) {
-                            controller.configure(c.copy(mixing = c.mixing.copy(bars = it)))
-                        } } }
-                        FieldLabel("Energy during mix")
-                        Choices { MixDirection.entries.forEach { Choice(it.name,c.mixing.direction == it) {
-                            controller.configure(c.copy(mixing = c.mixing.copy(direction = it)))
-                        } } }
-                    }
                     AdvancedControls("phrase structure") {
                     SliderSetting("Motif bars",c.motifBars.toDouble(),1f..8f) { controller.configure(c.copy(motifBars = it.roundToInt())) }
                     SliderSetting("Phrase bars",c.phraseBars.toDouble(),1f..8f) { controller.configure(c.copy(phraseBars = it.roundToInt())) }
-                    if (c.melodyEngine == MelodyEngine.Legacy) {
-                        SliderSetting("Phrases per period",c.periodPhrases.toDouble(),1f..4f) { controller.configure(c.copy(periodPhrases = it.roundToInt())) }
-                        SliderSetting("Cell length (quarter notes)",c.cellBeats.toDouble(),1f..4f) { controller.configure(c.copy(cellBeats = it.roundToInt())) }
-                        FieldLabel("Phrase relationship")
-                        Choices { PhraseRelation.entries.forEach { Choice(it.name,c.relation == it) { controller.configure(c.copy(relation = it)) } } }
-                    }
-                    FieldLabel("Motif development")
-                    Choices { Development.entries.forEach { Choice(it.name,c.development == it) { controller.configure(c.copy(development = it)) } } }
                     }
                     val randomizeFactorySeed by controller.randomizeFactorySeed.collectAsState()
                     Toggle("Randomize seed when loading built-in presets",randomizeFactorySeed) {
@@ -1176,26 +1152,10 @@ private fun sectionAbbreviation(type: SectionType) = when(type) {
 }
 
 @Composable private fun PlayerArrangement(state: PlayerState, config: GenerationConfig, controller: PlaybackController) {
-    val mix = state.mixVisual
-    Column(Modifier.fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (state.status == PlayStatus.Playing) state.mixCountdownSeconds?.let { seconds ->
-            Text("Mixing in ${seconds}s",style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary)
-        }
-        if (mix != null) {
-            Text("Mixing · ${(mix.progress*100).toInt()}%",style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary)
-            CompositionTimeline("Outgoing",mix.outgoing,mix.outgoingBar,true,
-                reserveButton = config.mixing.enabled)
-        }
-        CompositionTimeline(if (mix == null) "Composition" else "Current",config,
-            if (state.status == PlayStatus.Playing || state.status == PlayStatus.Paused)
-                state.playTick/config.meter.ticks else 0.0,
-            state.status == PlayStatus.Playing || state.status == PlayStatus.Paused,
-            reserveButton = config.mixing.enabled,
-            next = if (config.mixing.enabled) { { controller.nextComposition() } } else null,
-            nextEnabled = state.status == PlayStatus.Playing)
-    }
+    CompositionTimeline("Composition",config,
+        if (state.status == PlayStatus.Playing || state.status == PlayStatus.Paused)
+            state.playTick/config.meter.ticks else 0.0,
+        state.status == PlayStatus.Playing || state.status == PlayStatus.Paused)
 }
 
 @Composable private fun CompositionTimeline(label: String, config: GenerationConfig, bar: Double, playing: Boolean,
@@ -1409,7 +1369,7 @@ private fun evolutionDistance(key: EvolutionKey, base: GenerationConfig, live: G
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         PixelFlipGrid(pixels, Modifier.width(76.dp).height(32.dp))
         Column(Modifier.weight(1f)) {
-            Text("Evolution ›",style = MaterialTheme.typography.labelLarge)
+            Text("Sound Evolution ›",style = MaterialTheme.typography.labelLarge)
             Text(if (!settings.enabled || settings.amount <= 0) "Off" else state.scene?.name ?: "Ready",
                 style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -1452,14 +1412,14 @@ private fun evolutionLabel(key: EvolutionKey) =
         } }
         Text("About ${e.phrasesPerChange*c.phraseBars} bars between evolution changes.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        var group by remember { mutableStateOf(EvolutionGroup.Melody) }
+        var group by remember { mutableStateOf(EvolutionGroup.Instruments) }
         FieldLabel("Capability group")
-        Choices { EvolutionGroup.entries.forEach { g -> Choice(g.name,group == g) { group = g } } }
+        Choices { EvolutionGroup.entries.filter { it in setOf(EvolutionGroup.Instruments,EvolutionGroup.Effects,EvolutionGroup.Tempo) }.forEach { g -> Choice(g.name,group == g) { group = g } } }
         Toggle("Evolve ${group.name}",group !in e.fixedGroups) {
             update(e.copy(fixedGroups = if (it) e.fixedGroups-group else e.fixedGroups+group))
         }
         if (group !in e.fixedGroups) SubControls {
-            EvolutionKey.entries.filter { it.group == group && it !in setOf(EvolutionKey.EqLow, EvolutionKey.EqMid, EvolutionKey.EqHigh, EvolutionKey.ChorusMix,
+            EvolutionKey.entries.filter { it.group == group && it.isSoundControl() && it !in setOf(EvolutionKey.EqLow, EvolutionKey.EqMid, EvolutionKey.EqHigh, EvolutionKey.ChorusMix,
                 EvolutionKey.ReverbSend,EvolutionKey.DelaySend) }.forEach { key ->
                 val rule = e.rule(key)
                 fun setRule(next: EvolutionRule) = update(e.copy(rules = e.rules + (key to next)))
@@ -1763,15 +1723,12 @@ private fun TrackParticipation.label() = when(this) {
         val breaks = c.breakSettings
         fun updateBreaks(next: BreakSettings) {
             val updated = c.copy(breakSettings = next)
-            change(if (next.enabled || next.allowEvolution) updated.withBreakTrack() else updated)
+            change(if (next.enabled) updated.withBreakTrack() else updated)
         }
         val canAddBreak = tracks.any { it.id == BREAK_TRACK } || tracks.size < MAX_TRACKS
         Toggle("Break playback",breaks.enabled,enabled = canAddBreak) { updateBreaks(breaks.copy(enabled = it)) }
-        Toggle("Allow breaks in Evolution",breaks.allowEvolution,enabled = canAddBreak) {
-            updateBreaks(breaks.copy(allowEvolution = it))
-        }
         if (!canAddBreak) Text("Free a track to add break playback.",style = MaterialTheme.typography.bodySmall)
-        if (breaks.enabled || breaks.allowEvolution) SubControls {
+        if (breaks.enabled) SubControls {
             FieldLabel("Break source")
             Choices { BreakSource.entries.forEach { source ->
                 Choice(source.label,breaks.source == source) { updateBreaks(breaks.copy(source = source)) }

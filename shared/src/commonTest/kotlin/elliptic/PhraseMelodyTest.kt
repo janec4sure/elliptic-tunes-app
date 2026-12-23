@@ -14,13 +14,13 @@ class PhraseMelodyTest {
             "Melody notes must not overlap")
     }
 
-    @Test fun featuredPresetsUsePhraseAndOthersRemainLegacy() {
+    @Test fun factoryPresetsUsePhrase() {
         val presets = FactoryPresets.all
         assertEquals(MelodyEngine.Phrase,presets.getValue("Deep House").melodyEngine)
         assertEquals(MelodyEngine.Phrase,presets.getValue("Liquid DnB (Legacy)").melodyEngine)
         assertEquals(MelodyEngine.Phrase,presets.getValue("Japanese Chill Hop").melodyEngine)
         assertTrue(presets.filterKeys { it !in (setOf("Deep House","Liquid DnB (Legacy)","Atmospheric Liquid DnB","Japanese Chill Hop") + modernDnbNames + breakStyleNames + keyboardPresetNames) }
-            .values.all { it.melodyEngine == MelodyEngine.Legacy })
+            .values.all { it.validated().melodyEngine == MelodyEngine.Phrase })
         val house = presets.getValue("Deep House")
         assertEquals(MelodyPart.Answer,house.tracks!!.first { it.id == "vocal" }.melodyPart)
         assertTrue(presets.getValue("Liquid DnB (Legacy)").tracks!!.filter { it.role == TrackRole.Melody }
@@ -95,15 +95,15 @@ class PhraseMelodyTest {
         assertEquals(2L,second.next.melodyStates.getValue("melody").phrase)
     }
 
-    @Test fun savedSettingsDefaultToLegacyAndRoundTrip() {
+    @Test fun savedSettingsMigrateAndRoundTrip() {
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
         val old = json.decodeFromString<GenerationConfig>("""{"tonic":2}""")
-        assertEquals(MelodyEngine.Legacy,old.melodyEngine)
+        assertEquals(MelodyEngine.Phrase,old.validated().melodyEngine)
         val c = FactoryPresets.all.getValue("Deep House")
         assertEquals(c,json.decodeFromString<GenerationConfig>(json.encodeToString(c)))
         val legacy = c.copy(melodyEngine = MelodyEngine.Legacy)
         assertEquals(engine.generate(legacy,engine.initial(legacy.seed)),
-            engine.generate(legacy,engine.initial(legacy.seed)))
+            engine.generate(legacy.validated(),engine.initial(legacy.seed)))
     }
 
     @Test fun editsResetOnlyRelevantMelodyMemory() {
