@@ -31,9 +31,8 @@ internal fun modernDnb(name: String): GenerationConfig {
         synth(SynthTimbre.Basic,0.72,0.0,160.0,Envelope(0.009,0.12,0.85,0.07)).copy(wave = Wave.Sine),
         bassPattern = bassPattern,sections = full,evolution = TrackEvolution.Fixed)
     tracks += MusicTrack("mid","Mid bass",TrackRole.Bass,
-        synth(if (index == 1) SynthTimbre.Growl else SynthTimbre.Reese,
-            if (index == 1) 0.34 else 0.29,0.0,if (index == 1) 3300.0 else 2100.0,stab,
-            if (index == 1) 0.9 else 0.65),follows = if (index == 1) null else "sub",
+        if (index == 1) sample("stereo-growl",0.34,0.0,3300.0) else
+            synth(SynthTimbre.Reese,0.29,0.0,2100.0,stab,0.65),follows = if (index == 1) null else "sub",
         bassPattern = if (index == 1) BassPattern.NeuroMid else null,transpose = 12,sections = full)
     when(index) {
         0 -> {

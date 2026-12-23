@@ -1011,5 +1011,14 @@
     "credit": "Versilian Studios, VSCO 2 Community Edition",
     "sha256": "bce85596f3b250f84810a8d5f3b10fe0638fb8454bd052d3db2810eeed5c0f5e",
     "modifications": "Resampled to 22050 Hz PCM16 and trimmed to 3 seconds."
+  },
+  {
+    "file": "stereo-growl-D2.wav",
+    "source": "https://freesound.org/people/Poligonstudio/sounds/392697/",
+    "preview": "https://cdn.freesound.org/previews/392/392697_7383104-hq.ogg",
+    "license": "CC0-1.0",
+    "credit": "Poligonstudio · Bass Growl",
+    "sha256": "290a958c8359c2941fb99e4052432fc1b3913a7539d2332f7c747c72a9ff55cc",
+    "modifications": "Decoded publicly available HQ Vorbis preview to stereo PCM16. D2 is an approximate root; original WAV requires login."
   }
 ]

@@ -10,6 +10,9 @@ data class SamplePatch(val id: String, val label: String, val program: Int?, val
 object InstrumentCatalog {
     private val cRoots = mapOf("C3" to 48,"C4" to 60,"C5" to 72)
     val patches = listOf(
+        // Freesound CC0 stereo recording. Pitch is approximate for this modulated one-shot.
+        SamplePatch("stereo-growl","Bass growl · Stereo",null,mapOf("D2" to 38),
+            envelope = Envelope(0.006,0.12,0.72,0.08),stereo = true),
         SamplePatch("pizzicato-bass","Contrabass · Pizzicato",null,
             // VSCO labels contrabass at written pitch. Roots here use sounding MIDI pitch.
             mapOf("E1" to 40,"A1" to 45,"Cs2" to 49,"E2" to 52,"Gs2" to 56,"B2" to 59),
