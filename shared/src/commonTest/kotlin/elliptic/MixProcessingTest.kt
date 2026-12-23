@@ -25,6 +25,33 @@ class MixProcessingTest {
         assertEquals(40,master.latencyFrames)
     }
 
+    @Test fun normalizationAcquiresQuicklyAndAvoidsSilenceBoost() {
+        val rate = 8000
+        val master = MasterProcessor(rate)
+        fun tone(amplitude: Double, frames: Int) = FloatArray(frames*2) {
+            (amplitude*sin(2*PI*440*(it/2)/rate)).toFloat()
+        }
+        master.process(FloatArray(rate*2))
+        assertEquals(0.0,master.meter.normalizationDb,0.01)
+        master.process(tone(0.025,rate))
+        assertTrue(master.meter.normalizationDb > 10.0, "Gain should settle within a second")
+        master.configure(MasterSettings(loudnessMode = LoudnessMode.Off))
+        master.process(tone(0.025,rate))
+        assertTrue(abs(master.meter.normalizationDb) < 0.1)
+    }
+
+    @Test fun normalizationReducesGainAfterLevelIncrease() {
+        val rate = 8000
+        val master = MasterProcessor(rate)
+        fun tone(amplitude: Double) = FloatArray(rate*2) {
+            (amplitude*sin(2*PI*440*(it/2)/rate)).toFloat()
+        }
+        master.process(tone(0.025))
+        val quietGain = master.meter.normalizationDb
+        master.process(tone(0.25))
+        assertTrue(master.meter.normalizationDb < quietGain-15.0)
+    }
+
     @Test fun eqAndCompressionAffectStereoWithoutSwappingChannels() {
         val eq = StereoEq(44100)
         eq.configure(TrackEq(low = EqBand(6.0,120.0)))

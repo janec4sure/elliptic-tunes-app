@@ -185,6 +185,8 @@ internal class LoudnessWindow(rate: Int) {
         private set
     var shortTerm: Double? = null
         private set
+    var momentary: Double? = null
+        private set
     val ready get() = blocks >= 30
     fun add(energy: Double): Boolean {
         blockSum += energy
@@ -194,6 +196,7 @@ internal class LoudnessWindow(rate: Int) {
         blockSum = 0.0; samples = 0; blocks++
         if (blocks < 4) return false
         val e = recent.sum()/4
+        momentary = if (e > 0.0) -0.691+10*log10(e) else null
         history[historyPos] = e
         historyPos = (historyPos+1)%history.size
         count = (count+1).coerceAtMost(history.size)
@@ -272,6 +275,15 @@ class MasterProcessor(private val rate: Int) {
     private var normalizationDb = 0.0
     private var targetNormalizationDb = 0.0
     private var normalizationGain = 1.0
+    // A short input window acquires gain before the 400 ms loudness window fills.
+    private val acquisition = DoubleArray((rate*0.08).toInt().coerceAtLeast(1))
+    private val acquisitionHop = (rate/100).coerceAtLeast(1)
+    private var acquisitionPos = 0
+    private var acquisitionCount = 0
+    private var acquisitionSum = 0.0
+    private var acquisitionClock = 0
+    private val boostResponse = 1.0 - kotlin.math.exp(-1.0/(rate*0.12))
+    private val cutResponse = 1.0 - kotlin.math.exp(-1.0/(rate*0.045))
     private var outputVolume = 1.0
     private val energyWindow = DoubleArray((rate*0.4).toInt().coerceAtLeast(1))
     private var energyPos = 0
@@ -293,21 +305,28 @@ class MasterProcessor(private val rate: Int) {
             }
             val rawL = out[i*2].toDouble(); val rawR = out[i*2+1].toDouble()
             val il = inputL.process(rawL); val ir = inputR.process(rawR)
-            if (inputLoudness.add(il*il+ir*ir)) {
+            val inputEnergy = il*il+ir*ir
+            val updatedMomentary = inputLoudness.add(inputEnergy)
+            acquisitionSum += inputEnergy-acquisition[acquisitionPos]
+            acquisition[acquisitionPos] = inputEnergy
+            acquisitionPos = (acquisitionPos+1)%acquisition.size
+            if (acquisitionCount < acquisition.size) acquisitionCount++
+            acquisitionClock++
+            if (acquisitionClock >= acquisitionHop || updatedMomentary) {
+                acquisitionClock = 0
                 val target = settings.loudnessMode.target
-                val measured = inputLoudness.loudness
-                val short = inputLoudness.shortTerm
+                val fast = if (acquisitionCount >= rate/25 && acquisitionSum > 0.0)
+                    -0.691+10*log10(acquisitionSum/acquisitionCount) else null
+                val measured = inputLoudness.momentary ?: fast
                 targetNormalizationDb = when {
                     target == null -> 0.0
-                    !inputLoudness.ready || measured == null || short == null || short < -55 -> normalizationDb
-                    else -> (target-measured).coerceIn(-12.0,18.0).let {
-                        if (short < measured-6) minOf(it,normalizationDb) else it
-                    }
+                    measured == null || measured < -55.0 -> normalizationDb
+                    else -> (target-measured).coerceIn(-12.0,18.0)
                 }
             }
-            val step = if (targetNormalizationDb > normalizationDb) 1.0/rate else 3.0/rate
-            normalizationDb += (targetNormalizationDb-normalizationDb).coerceIn(-step,step)
-            if (i == 0 || frame%64L == 0L) normalizationGain = dbGain(normalizationDb)
+            val response = if (targetNormalizationDb > normalizationDb) boostResponse else cutResponse
+            normalizationDb += (targetNormalizationDb-normalizationDb)*response
+            if (frame%32L == 0L) normalizationGain = dbGain(normalizationDb)
             val l = rawL*inputGain*normalizationGain; val r = rawR*inputGain*normalizationGain
             val peak = truePeak.peak(l,r)
             val size = peakValues.size

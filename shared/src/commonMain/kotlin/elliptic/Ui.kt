@@ -914,7 +914,7 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
         }
     } }
     SubControls {
-        Text("Normalization adjusts gradually. Player volume remains independent.",style = MaterialTheme.typography.bodySmall)
+        Text("Normalization adapts quickly to the signal. Player volume remains independent.",style = MaterialTheme.typography.bodySmall)
         Text("Rolling loudness ${state.meter.integratedLufs?.let { number(it) } ?: "—"} LUFS · " +
             "Auto gain ${number(state.meter.normalizationDb)} dB · limiter ${number(state.meter.reductionDb)} dB",
             style = MaterialTheme.typography.bodySmall)

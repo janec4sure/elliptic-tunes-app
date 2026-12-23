@@ -7,12 +7,12 @@ class LoudnessNormalizationTest {
     private fun tone(rate: Int, seconds: Int, amplitude: Double): FloatArray =
         FloatArray(rate*seconds*2) { (amplitude*sin(2*PI*440*(it/2)/rate)).toFloat() }
 
-    @Test fun normalIsDefaultAndRaisesQuietAudioGradually() {
+    @Test fun normalIsDefaultAndRaisesQuietAudioQuickly() {
         assertEquals(LoudnessMode.Normal,MasterSettings().loudnessMode)
         val master = MasterProcessor(8000)
-        val audio = tone(8000,12,0.04)
+        val audio = tone(8000,1,0.04)
         master.process(audio)
-        assertTrue(master.meter.normalizationDb in 8.0..10.0)
+        assertTrue(master.meter.normalizationDb in 13.0..16.0)
         assertNotNull(master.meter.integratedLufs)
         assertTrue(audio.all { it.isFinite() && abs(it) < 1 })
     }
