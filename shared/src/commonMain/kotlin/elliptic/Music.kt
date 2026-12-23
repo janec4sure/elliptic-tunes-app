@@ -200,6 +200,18 @@ fun midiFrequency(note: Double) = 440.0 * 2.0.pow((note-69.0)/12.0)
 
 data class ScoreEvent(val voice: Voice, val pitch: Int, val start: Long, val duration: Int, val velocity: Double,
     val drum: Drum? = null, val response: Boolean = false, val toneFactor: Double = 1.0, val trackId: String? = null)
+
+/** A lighter pulse for automatic groove sections. Explicit track choices bypass this reduction. */
+private fun keepSparseDrum(e: ScoreEvent, meter: Meter, section: SectionType): Boolean {
+    val local = (e.start % meter.ticks).toInt()
+    return when(e.drum) {
+        Drum.Kick -> local == 0 || local == meter.ticks/2
+        Drum.Snare, Drum.Clap -> section == SectionType.Breakdown && local == meter.ticks-meter.unit
+        Drum.Hat, Drum.ClosedHat, Drum.OpenHat -> local % meter.unit == meter.unit/2
+        Drum.Rim -> false
+        null -> true
+    }
+}
 data class MotifNote(val offset: Int, val duration: Int, val degree: Int, val rest: Boolean)
 data class CompositionState(val random: UInt, val bar: Long = 0, val previousPitch: Int? = null,
     val motif: List<MotifNote> = emptyList(), val previousChord: List<Int> = emptyList(),
@@ -295,15 +307,7 @@ class CompositionEngine {
                 // Keep the pulse through quieter sections while leaving room for the theme.
                 val sparse = c.arrangement.automatic && c.arrangement.style != ArrangementStyle.Ambient &&
                     section.type in setOf(SectionType.Intro,SectionType.Breakdown)
-                if (!sparse || e.drum == null) true else {
-                    val local = (e.start % c.meter.ticks).toInt()
-                    when(e.drum) {
-                        Drum.Kick -> local == 0 || local == QUARTER*2
-                        Drum.Snare, Drum.Clap -> section.type == SectionType.Breakdown && local == QUARTER*3
-                        Drum.Hat, Drum.ClosedHat, Drum.OpenHat -> local % QUARTER == QUARTER/2
-                        Drum.Rim -> false
-                    }
-                }
+                !sparse || keepSparseDrum(e,c.meter,section.type)
             }
             .filterNot { boundary && section.type == SectionType.Build && it.start >= end-c.meter.unit/2 }
             .map { e ->
@@ -333,7 +337,7 @@ class CompositionEngine {
         } else c.progression
         val events = mutableMapOf<String,List<ScoreEvent>>()
         val next = mutableMapOf<String,CompositionState>()
-        val drumSegments = mutableMapOf<DrumGroove,Segment>()
+        val drumSegments = mutableMapOf<Pair<DrumGroove,Boolean>,Segment>()
         val melodyStates = mutableMapOf<String,MelodyMemory>()
         val phraseTracks = if (c.melodyEngine == MelodyEngine.Phrase)
             tracks.filter { it.role == TrackRole.Melody && it.follows == null } else emptyList()
@@ -367,10 +371,14 @@ class CompositionEngine {
                 track.drumGroove == null && track.participation == TrackParticipation.Auto && track.sections.isEmpty()
             val segment = if (track.role == TrackRole.Drums && track.density == null) {
                 val groove = track.drumGroove ?: c.drumGroove
-                drumSegments.getOrPut(groove) {
-                    if (groove == c.drumGroove && c.drumsEnabled && (!c.arrangement.enabled || section.drums)) canonical else generate(
-                        c.copy(tracks = null, arrangement = open, drumsEnabled = true, drumGroove = groove),
-                        state.copy(trackStates = emptyMap()))
+                val forced = track.participation == TrackParticipation.On || section.type in track.sections
+                drumSegments.getOrPut(groove to forced) {
+                    // Generate the full groove before applying track participation. A forced-on
+                    // track must still have notes when the section's drums are disabled.
+                    if (!forced && groove == c.drumGroove && c.drumsEnabled &&
+                        (!c.arrangement.enabled || section.drums)) canonical
+                    else generate(c.copy(tracks = null, arrangement = open, drumsEnabled = true, drumGroove = groove),
+                            state.copy(trackStates = emptyMap()))
                 }
             } else if (unchangedPattern) canonical else {
                 val prior = state.trackStates[track.id] ?: CompositionState(
@@ -388,10 +396,16 @@ class CompositionEngine {
             val raw = segment.events.filter { e ->
                 if (track.role == TrackRole.Drums) e.drum != null && (track.drumParts.isEmpty() || e.drum in track.drumParts) else e.drum == null && e.voice == role
             }
+            val sparseDrums = c.arrangement.enabled && c.arrangement.automatic &&
+                c.arrangement.style != ArrangementStyle.Ambient &&
+                section.type in setOf(SectionType.Intro,SectionType.Breakdown) &&
+                track.participation == TrackParticipation.Auto && section.type !in track.sections
+            val arrangedRaw = if (track.role == TrackRole.Drums && sparseDrums)
+                raw.filter { keepSparseDrum(it,c.meter,section.type) } else raw
             val shaped = if (track.role == TrackRole.Atmosphere || track.role == TrackRole.FX)
-                raw.filterIndexed { index, _ -> index % (if (track.role == TrackRole.Atmosphere) 4 else 8) == 0 }
+                arrangedRaw.filterIndexed { index, _ -> index % (if (track.role == TrackRole.Atmosphere) 4 else 8) == 0 }
                     .map { it.copy(duration = (it.duration * 2).coerceAtMost((c.meter.ticks-it.start % c.meter.ticks).toInt()),velocity = it.velocity*0.65) }
-                else raw
+                else arrangedRaw
             events[track.id] = shaped.map { it.copy(trackId = track.id, pitch = (it.pitch+track.transpose).coerceIn(0,127)) }
         }
         val result = tracks.filter {

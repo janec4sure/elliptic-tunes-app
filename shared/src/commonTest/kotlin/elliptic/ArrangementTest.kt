@@ -3,6 +3,62 @@ package elliptic
 import kotlin.test.*
 
 class ArrangementTest {
+    @Test fun unchangedFactorySelectionsUpgradeWithoutChangingEdits() {
+        for ((name,id) in listOf("Dancefloor DnB" to "hook","Neuro DnB" to "metal",
+                "Dance DnB" to "hook","Dancehall DnB" to "vocal")) {
+            val current = FactoryPresets.all.getValue(name).copy(seed = 123,volume = 0.7)
+            val old = current.copy(tracks = current.tracks!!.map {
+                if (it.id == id) it.copy(sections = it.sections+(SectionType.Breakdown to false)) else it
+            })
+            assertEquals(current,old.upgradeFactoryBreakdown())
+            val edited = old.copy(bpm = old.bpm-1)
+            assertEquals(edited,edited.upgradeFactoryBreakdown())
+        }
+    }
+    @Test fun automaticBreakdownsKeepGrooveAndRespectAmbientStyle() {
+        val engine = CompositionEngine()
+        for (style in ArrangementStyle.entries) {
+            val c = GenerationConfig(arrangement = ArrangementSettings(style = style),
+                drumGroove = DrumGroove.DeepHouse,drumLevel = 0.8)
+            val sections = c.arrangement.timeline()
+            val index = sections.indexOfFirst { it.type == SectionType.Breakdown }
+            val bar = sections.take(index).sumOf { it.phrases }.toLong()*c.phraseBars
+            val events = engine.generate(c,engine.initial(c.seed).copy(bar = bar)).events
+            assertTrue(events.any { it.voice == Voice.Melody || it.voice == Voice.Harmony })
+            if (style != ArrangementStyle.Ambient) {
+                assertTrue(events.any { it.voice == Voice.Bass && it.drum == null })
+                assertTrue(events.any { it.drum == Drum.Kick })
+            } else assertTrue(events.none { it.drum != null || it.voice == Voice.Bass })
+        }
+    }
+    @Test fun factoryBreakdownsHaveAMusicalForeground() {
+        val engine = CompositionEngine()
+        for (name in modernDnbNames + listOf("Deep House","Japanese Chill Hop","Atmospheric Liquid DnB")) {
+            val c = FactoryPresets.all.getValue(name)
+            val sections = c.arrangement.timeline()
+            val index = sections.indexOfFirst { it.type == SectionType.Breakdown }
+            assertTrue(index >= 0,name)
+            val start = sections.take(index).sumOf { it.phrases }.toLong()*c.phraseBars
+            repeat(sections[index].phrases) { phrase ->
+                val state = engine.initial(c.seed).copy(bar = start+phrase*c.phraseBars)
+                val events = engine.generate(c,state).events
+                val foreground = c.tracks.orEmpty().filter { it.role == TrackRole.Melody || it.role == TrackRole.Harmony }
+                    .map { it.id }.toSet()
+                assertTrue(events.any { it.trackId in foreground && it.drum == null }, "$name breakdown phrase $phrase")
+            }
+        }
+    }
+    @Test fun forcedTracksGenerateEvenWhenSectionIsMuted() {
+        val c = GenerationConfig(drumGroove = DrumGroove.DeepHouse,
+            arrangement = ArrangementSettings(automatic = false,sections = listOf(
+                ArrangementSection(SectionType.Breakdown,1,0.2,emptySet(),false))),
+            tracks = listOf(MusicTrack("kick","Kick",TrackRole.Drums,participation = TrackParticipation.On,
+                drumParts = setOf(Drum.Kick)),MusicTrack("off","Off",TrackRole.Bass,participation = TrackParticipation.Off)))
+        val engine = CompositionEngine()
+        val events = engine.generate(c,engine.initial(c.seed)).events
+        assertTrue(events.any { it.trackId == "kick" && it.drum == Drum.Kick })
+        assertTrue(events.none { it.trackId == "off" })
+    }
     @Test fun timelineAndThemeSurviveCycles() {
         val config = GenerationConfig()
         val engine = CompositionEngine()

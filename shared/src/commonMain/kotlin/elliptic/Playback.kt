@@ -251,7 +251,8 @@ class PlaybackController {
             if (old.version == 1) old.copy(version = 2, current = old.current.migrateTrackMix(),
                 presets = old.presets.mapValues { it.value.migrateTrackMix() }) else old
         } ?: SavedSettings()
-    private val mutable = MutableStateFlow(PlayerState(config = saved.current.validated(), activeConfig = saved.current.validated()))
+    private val initialConfig = saved.current.validated().upgradeFactoryBreakdown()
+    private val mutable = MutableStateFlow(PlayerState(config = initialConfig, activeConfig = initialConfig))
     val state: StateFlow<PlayerState> = mutable.asStateFlow()
     private val presetFlow = MutableStateFlow(saved.presets.mapValues { it.value.validated() })
     val presets: StateFlow<Map<String,GenerationConfig>> = presetFlow.asStateFlow()

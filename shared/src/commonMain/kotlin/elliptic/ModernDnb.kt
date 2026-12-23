@@ -3,6 +3,20 @@ package elliptic
 /** Four independent factory compositions, sharing only construction helpers. */
 internal val modernDnbNames = listOf("Dancefloor DnB","Neuro DnB","Dance DnB","Dancehall DnB")
 
+/** Upgrade unchanged factory selections while preserving edited compositions. */
+internal fun GenerationConfig.upgradeFactoryBreakdown(): GenerationConfig {
+    val anchors = mapOf("Dancefloor DnB" to "hook","Neuro DnB" to "metal",
+        "Dance DnB" to "hook","Dancehall DnB" to "vocal")
+    for ((name,id) in anchors) {
+        val current = FactoryPresets.all[name] ?: continue
+        val previous = current.copy(tracks = current.tracks?.map { t ->
+            if (t.id == id) t.copy(sections = t.sections+(SectionType.Breakdown to false)) else t
+        }).validated().copy(seed = seed,volume = volume)
+        if (validated() == previous) return current.copy(seed = seed,volume = volume)
+    }
+    return this
+}
+
 internal fun modernDnb(name: String): GenerationConfig {
     val index = modernDnbNames.indexOf(name)
     require(index >= 0)
@@ -39,7 +53,7 @@ internal fun modernDnb(name: String): GenerationConfig {
     when(index) {
         0 -> {
             tracks += MusicTrack("hook","Synth hook",TrackRole.Melody,synth(SynthTimbre.Supersaw,0.28,-0.1,4900.0,pluck,0.6,0.45),
-                melodyPart = MelodyPart.Hook,sections = full,reverbSend = 0.19,delaySend = 0.12)
+                melodyPart = MelodyPart.Hook,sections = full+(SectionType.Breakdown to true),reverbSend = 0.19,delaySend = 0.12)
             tracks += MusicTrack("chords","Chord pulse",TrackRole.Harmony,synth(SynthTimbre.Pluck,0.17,0.22,3400.0,stab),
                 texture = Texture.Stabs,sections = drops,reverbSend = 0.14)
             tracks += MusicTrack("air","Wide pad",TrackRole.Atmosphere,synth(SynthTimbre.CloudPad,0.13,0.0,2300.0,pad,0.6,0.8),
@@ -54,13 +68,13 @@ internal fun modernDnb(name: String): GenerationConfig {
                         movement = 0.55,division = BassDivision.Beat)),
                 bassPattern = BassPattern.NeuroAnswer,transpose = 12,sections = drops)
             tracks += MusicTrack("metal","Metallic motif",TrackRole.Melody,synth(SynthTimbre.Growl,0.17,-0.16,4800.0,pluck,0.8),
-                melodyPart = MelodyPart.Hook,sections = full,delaySend = 0.08)
+                melodyPart = MelodyPart.Hook,sections = full+(SectionType.Breakdown to true),delaySend = 0.08)
             tracks += MusicTrack("fx","Distant texture",TrackRole.Atmosphere,synth(SynthTimbre.CloudPad,0.07,0.2,1800.0,pad),
                 texture = Texture.Blocks,sections = sections(SectionType.Intro,SectionType.Breakdown),reverbSend = 0.3)
         }
         2 -> {
             tracks += MusicTrack("hook","Dance hook",TrackRole.Melody,synth(SynthTimbre.Pluck,0.31,-0.08,5300.0,pluck),
-                melodyPart = MelodyPart.Hook,sections = sections(SectionType.Intro,SectionType.Main,SectionType.Build,SectionType.Drop,SectionType.Return),delaySend = 0.12,reverbSend = 0.13)
+                melodyPart = MelodyPart.Hook,sections = sections(SectionType.Intro,SectionType.Main,SectionType.Build,SectionType.Drop,SectionType.Breakdown,SectionType.Return),delaySend = 0.12,reverbSend = 0.13)
             tracks += MusicTrack("answer","Vocal chop",TrackRole.Melody,sample("vocal-cut",0.18,0.22,4800.0),
                 melodyPart = MelodyPart.Answer,sections = drops,delaySend = 0.13)
             tracks += MusicTrack("chords","Organ stabs",TrackRole.Harmony,synth(SynthTimbre.Pluck,0.15,-0.22,3000.0,stab),
@@ -68,7 +82,7 @@ internal fun modernDnb(name: String): GenerationConfig {
         }
         3 -> {
             tracks += MusicTrack("vocal","Wordless vocal rhythm",TrackRole.Melody,sample("vocal-cut",0.25,-0.08,4700.0),
-                melodyPart = MelodyPart.Hook,sections = sections(SectionType.Intro,SectionType.Main,SectionType.Build,SectionType.Drop,SectionType.Return),delaySend = 0.08,reverbSend = 0.09)
+                melodyPart = MelodyPart.Hook,sections = sections(SectionType.Intro,SectionType.Main,SectionType.Build,SectionType.Drop,SectionType.Breakdown,SectionType.Return),delaySend = 0.08,reverbSend = 0.09)
             tracks += MusicTrack("reply","Vocal synth reply",TrackRole.Melody,synth(SynthTimbre.VocalFormant,0.17,0.23,3500.0,pluck,0.8),
                 melodyPart = MelodyPart.Answer,sections = drops)
             tracks += MusicTrack("stab","Dark stabs",TrackRole.Harmony,synth(SynthTimbre.Pluck,0.12,-0.2,2200.0,stab),

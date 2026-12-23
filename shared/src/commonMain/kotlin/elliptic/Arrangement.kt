@@ -49,7 +49,9 @@ import kotlin.math.PI
         }
         fun section(t: SectionType, e: Double): ArrangementSection {
             val layers = when(t) {
-                SectionType.Intro, SectionType.Breakdown -> setOf(Voice.Melody, Voice.Harmony)
+                SectionType.Breakdown -> if (style == ArrangementStyle.Ambient)
+                    setOf(Voice.Melody, Voice.Harmony) else Voice.entries.toSet()
+                SectionType.Intro -> setOf(Voice.Melody, Voice.Harmony)
                 SectionType.Build -> setOf(Voice.Melody, Voice.Harmony)
                 else -> Voice.entries.toSet()
             }

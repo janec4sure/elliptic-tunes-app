@@ -52,8 +52,10 @@ fun MusicTrack.withSectionParticipation(section: SectionType, mode: TrackPartici
             } else when(role) {
                 TrackRole.Atmosphere -> section.energy >= 0.25
                 TrackRole.FX -> section.type in setOf(SectionType.Build,SectionType.Drop,SectionType.Return)
-                TrackRole.Bass -> Voice.Bass in section.layers && section.energy >= 0.6
-                TrackRole.Drums -> section.drums && section.energy >= 0.5
+                TrackRole.Bass -> Voice.Bass in section.layers &&
+                    (section.energy >= 0.6 || section.type == SectionType.Breakdown)
+                TrackRole.Drums -> section.drums &&
+                    (section.energy >= 0.5 || section.type == SectionType.Breakdown)
                 else -> role.voice() in section.layers
             }
     }
