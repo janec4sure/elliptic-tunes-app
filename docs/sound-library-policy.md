@@ -19,3 +19,15 @@ SAMPLE_LICENSES.json for source and modification details.
 Use only recordings licensed for redistribution in a sample library. CC0 and
 CC BY are accepted with the required attribution and change notices. Avoid
 samples licensed only for use in finished music.
+
+## Freesound sourcing
+
+The project owner has signed in to [Freesound](https://freesound.org/) in
+Chrome. The existing browser session may be used to search, preview and
+download candidate recordings for the sound library. If the session expires,
+ask the owner to sign in again. Do not store credentials in the repository.
+
+Check each recording's original uploader and license before importing it.
+Prefer CC0 or CC BY, record the sound URL, author, license and modifications
+in the project's credits, and retain attribution where required. A Freesound
+account does not grant redistribution rights to every recording.

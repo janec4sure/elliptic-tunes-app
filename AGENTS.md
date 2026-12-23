@@ -1,5 +1,8 @@
 # Repository workflow
 
+For sound sourcing, the owner has signed in to Freesound in Chrome. See
+`docs/sound-library-policy.md` for use and licensing checks.
+
 ## Changes and commits
 
 - Inspect `git status` before editing and before committing. Preserve unrelated
