@@ -1825,9 +1825,7 @@ private fun TrackParticipation.label() = when(this) {
         if (t.participation == TrackParticipation.Auto) {
             FieldLabel("Section participation")
             Text("Choose a state for each section.",style = MaterialTheme.typography.bodySmall)
-            SubControls {
-                SectionParticipationGrid(t) { update(it) }
-            }
+            SectionParticipationGrid(t) { update(it) }
         }
     }
     if (t.role == TrackRole.Drums) SubControls {
@@ -1844,10 +1842,22 @@ private fun TrackParticipation.label() = when(this) {
         }
     }
     FieldLabel("Generate notes")
-    Choices {
-        Choice("Independent",t.follows == null) { update(t.copy(follows = null)) }
-        tracks.filter { it.id != t.id && it.follows == null }.forEach {
-            Choice("Follow ${it.name}",t.follows == it.id) { update(t.copy(follows = it.id)) }
+    var sourceMenu by remember(t.id) { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { sourceMenu = true },modifier = Modifier.fillMaxWidth()) {
+            Text(t.follows?.let { id -> tracks.firstOrNull { it.id == id }?.let { "Follow ${it.name}" } }
+                ?: "Independent",Modifier.weight(1f))
+            Text("▾")
+        }
+        DropdownMenu(expanded = sourceMenu,onDismissRequest = { sourceMenu = false }) {
+            DropdownMenuItem(text = { Text("Independent") },onClick = {
+                update(t.copy(follows = null)); sourceMenu = false
+            })
+            tracks.filter { it.id != t.id && it.follows == null }.forEach { source ->
+                DropdownMenuItem(text = { Text("Follow ${source.name}") },onClick = {
+                    update(t.copy(follows = source.id)); sourceMenu = false
+                })
+            }
         }
     }
     SubControls {

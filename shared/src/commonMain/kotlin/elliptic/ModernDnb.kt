@@ -4,7 +4,7 @@ package elliptic
 internal val modernDnbNames = listOf("Dancefloor DnB","Neuro DnB","Dance DnB","Dancehall DnB")
 
 /** Upgrade unchanged factory selections while preserving edited compositions. */
-internal fun GenerationConfig.upgradeFactoryBreakdown(): GenerationConfig {
+internal fun GenerationConfig.upgradeFactoryArrangement(): GenerationConfig {
     val anchors = mapOf("Dancefloor DnB" to "hook","Neuro DnB" to "metal",
         "Dance DnB" to "hook","Dancehall DnB" to "vocal")
     for ((name,id) in anchors) {
@@ -13,6 +13,17 @@ internal fun GenerationConfig.upgradeFactoryBreakdown(): GenerationConfig {
             if (t.id == id) t.copy(sections = t.sections+(SectionType.Breakdown to false)) else t
         }).validated().copy(seed = seed,volume = volume)
         if (validated() == previous) return current.copy(seed = seed,volume = volume)
+        if (name == "Neuro DnB") {
+            for (breakdown in listOf(false,true)) {
+                val old = current.copy(tracks = current.tracks?.map { t ->
+                    if (t.id != id) t else t.copy(name = "Metallic motif",
+                        instrument = Instrument(timbre = SynthTimbre.Growl,gain = 0.17,pan = -0.16,
+                            cutoff = 4800.0,envelope = Envelope(0.006,0.16,0.34,0.10),harmonicContent = 0.8),
+                        reverbSend = 0.0,sections = t.sections+(SectionType.Breakdown to breakdown))
+                }).validated().copy(seed = seed,volume = volume)
+                if (validated() == old) return current.copy(seed = seed,volume = volume)
+            }
+        }
     }
     return this
 }
@@ -67,8 +78,10 @@ internal fun modernDnb(name: String): GenerationConfig {
                     .copy(stereoWidth = 0.8,bassDesign = BassDesign(character = BassCharacter.Reese,
                         movement = 0.55,division = BassDivision.Beat)),
                 bassPattern = BassPattern.NeuroAnswer,transpose = 12,sections = drops)
-            tracks += MusicTrack("metal","Metallic motif",TrackRole.Melody,synth(SynthTimbre.Growl,0.17,-0.16,4800.0,pluck,0.8),
-                melodyPart = MelodyPart.Hook,sections = full+(SectionType.Breakdown to true),delaySend = 0.08)
+            tracks += MusicTrack("metal","Grand piano motif",TrackRole.Melody,
+                sample("steinway-grand",0.24,-0.12,7500.0).copy(envelope = Envelope(0.008,0.35,0.8,1.1)),
+                melodyPart = MelodyPart.Hook,sections = full+(SectionType.Breakdown to true),
+                reverbSend = 0.22,delaySend = 0.08)
             tracks += MusicTrack("fx","Distant texture",TrackRole.Atmosphere,synth(SynthTimbre.CloudPad,0.07,0.2,1800.0,pad),
                 texture = Texture.Blocks,sections = sections(SectionType.Intro,SectionType.Breakdown),reverbSend = 0.3)
         }

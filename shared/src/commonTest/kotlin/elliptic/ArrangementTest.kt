@@ -10,10 +10,21 @@ class ArrangementTest {
             val old = current.copy(tracks = current.tracks!!.map {
                 if (it.id == id) it.copy(sections = it.sections+(SectionType.Breakdown to false)) else it
             })
-            assertEquals(current,old.upgradeFactoryBreakdown())
+            assertEquals(current,old.upgradeFactoryArrangement())
             val edited = old.copy(bpm = old.bpm-1)
-            assertEquals(edited,edited.upgradeFactoryBreakdown())
+            assertEquals(edited,edited.upgradeFactoryArrangement())
         }
+    }
+    @Test fun unchangedNeuroGrowlMelodyUpgradesToPiano() {
+        val current = FactoryPresets.all.getValue("Neuro DnB")
+        val old = current.copy(tracks = current.tracks!!.map {
+            if (it.id != "metal") it else it.copy(name = "Metallic motif",
+                instrument = Instrument(timbre = SynthTimbre.Growl,gain = 0.17,pan = -0.16,
+                    cutoff = 4800.0,envelope = Envelope(0.006,0.16,0.34,0.10),harmonicContent = 0.8),
+                reverbSend = 0.0)
+        })
+        assertEquals(current,old.upgradeFactoryArrangement())
+        assertEquals(old.copy(bpm = 160),old.copy(bpm = 160).upgradeFactoryArrangement())
     }
     @Test fun automaticBreakdownsKeepGrooveAndRespectAmbientStyle() {
         val engine = CompositionEngine()
