@@ -2133,7 +2133,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTimeDividers(
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (available) {
-                                    TextButton(onClick = { Tunes.controller.preview(sound.instrument) }) { Text("Preview") }
+                                    TextButton(onClick = { Tunes.controller.preview(sound) }) { Text("Preview") }
                                     TextButton(onClick = { onSelect(sound) }) {
                                         Text(if (selectedIds == null) "Select" else if (sound.id in selection) "Remove" else "Add")
                                     }

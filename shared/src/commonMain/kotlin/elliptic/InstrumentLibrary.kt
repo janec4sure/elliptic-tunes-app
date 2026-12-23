@@ -64,8 +64,14 @@ object InstrumentLibrary {
             LibrarySound("wave-${it.name}", "${it.name} wave",SoundFamily.Synths,
                 setOf(SoundUse.Bass,SoundUse.Melody,SoundUse.Harmony),Instrument(wave = it))
         }
-        patches + synths + waves
+        val bassPatches = BassPatch.entries.map { patch ->
+            LibrarySound("bass-patch-${patch.name}",patch.label,SoundFamily.Bass,setOf(SoundUse.Bass),
+                patch.applyTo(Instrument(stereoWidth = 0.7)))
+        }
+        patches + synths + bassPatches + waves
     }
-    fun id(i: Instrument): String = i.sample ?: if (i.timbre == SynthTimbre.Basic) "wave-${i.wave.name}" else "synth-${i.timbre.name}"
+    fun id(i: Instrument): String = i.sample ?: if (i.timbre == SynthTimbre.FoundationMid && i.bassDesign.patch != null)
+        "bass-patch-${i.bassDesign.patch.name}"
+        else if (i.timbre == SynthTimbre.Basic) "wave-${i.wave.name}" else "synth-${i.timbre.name}"
     fun available(s: LibrarySound, installed: Set<String>) = s.pack == null || s.pack in installed
 }

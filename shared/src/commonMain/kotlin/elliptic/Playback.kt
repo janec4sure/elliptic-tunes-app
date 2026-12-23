@@ -407,6 +407,13 @@ class PlaybackController {
     }
     fun preview(instrument: Instrument) = previewSound(SoundPreview(instrument))
 
+    fun preview(sound: LibrarySound) {
+        if (SoundUse.Bass !in sound.uses) return preview(sound.instrument)
+        val transpose = if (sound.instrument.timbre == SynthTimbre.FoundationMid) 12 else 0
+        previewTrack(MusicTrack(sound.id,sound.label,TrackRole.Bass,sound.instrument,transpose = transpose),
+            GenerationConfig(tonic = 0,bpm = 110))
+    }
+
     fun previewTrack(track: MusicTrack, config: GenerationConfig) = previewSound(trackSoundPreview(track,config))
 
     private fun previewSound(phrase: SoundPreview) {
