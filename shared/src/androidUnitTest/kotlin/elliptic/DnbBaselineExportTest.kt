@@ -56,7 +56,11 @@ class DnbBaselineExportTest {
         for (name in names) {
             val base = FactoryPresets.all.getValue(name)
             for (seed in seeds) {
-                val config = base.copy(seed = seed)
+                val detailOverride = System.getenv("DNB_BASELINE_DRUM_DETAIL")?.let {
+                    when (it) { "on" -> true; "off" -> false; else -> error("Use on or off") }
+                }
+                val config = base.copy(seed = seed, dnbDrumDetail = base.dnbDrumDetail.copy(
+                    enabled = detailOverride ?: base.dnbDrumDetail.enabled))
                 val engine = CompositionEngine()
                 val evolution = EvolutionPlanner()
                 var memory = EvolutionMemory()
@@ -116,7 +120,9 @@ class DnbBaselineExportTest {
                     }
                     put("sourceRevision",System.getenv("DNB_SOURCE_REVISION") ?: "unrecorded")
                     putJsonObject("renders") {
-                        for (stem in listOf<TrackRole?>(null)+TrackRole.entries) {
+                        val stems = if (System.getenv("DNB_BASELINE_MIX_ONLY") == "1") listOf<TrackRole?>(null)
+                            else listOf<TrackRole?>(null)+TrackRole.entries
+                        for (stem in stems) {
                             val selected = if (stem == null) events else events.filter { role(it) == stem }
                             val label = stem?.name?.lowercase() ?: "mix"
                             val mixer = SessionMixer(rate,bank)

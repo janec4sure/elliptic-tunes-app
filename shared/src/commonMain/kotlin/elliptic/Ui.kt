@@ -1757,6 +1757,31 @@ private fun TrackParticipation.label() = when(this) {
     val t = tracks.firstOrNull { it.id == selected }
     if (t == null) {
         Text("Tracks can share a role and play independently.")
+        val detail = c.dnbDrumDetail
+        Toggle("DnB drum detail",detail.enabled) { change(c.copy(dnbDrumDetail = detail.copy(enabled = it))) }
+        if (detail.enabled) SubControls {
+            Text("Applies to DnB grooves. Main kicks and snares stay on the grid.",
+                style = MaterialTheme.typography.bodySmall)
+            SliderSetting("Groove intensity",detail.intensity,0f..1f) {
+                change(c.copy(dnbDrumDetail = detail.copy(intensity = it)))
+            }
+            SliderSetting("Fill frequency",detail.fills,0f..1f) {
+                change(c.copy(dnbDrumDetail = detail.copy(fills = it)))
+            }
+            AdvancedControls("drum timing") {
+                SubControls {
+                    SliderSetting("Swing",detail.swing,0f..0.45f) {
+                        change(c.copy(dnbDrumDetail = detail.copy(swing = it)))
+                    }
+                    SliderSetting("Timing variation",detail.timing,0f..1f) {
+                        change(c.copy(dnbDrumDetail = detail.copy(timing = it)))
+                    }
+                    SliderSetting("Ghost notes",detail.ghosts,0f..1f) {
+                        change(c.copy(dnbDrumDetail = detail.copy(ghosts = it)))
+                    }
+                }
+            }
+        }
         AdvancedControls("shared drum sound") {
             SubControls {
                 Text("These settings apply to all drum tracks.")

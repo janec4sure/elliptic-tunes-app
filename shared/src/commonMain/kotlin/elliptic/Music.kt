@@ -144,7 +144,7 @@ internal fun Instrument.withSoundFrom(sound: Instrument): Instrument {
     val drumKit: DrumKit = DrumKit.Synth,
     val melodyEngine: MelodyEngine = MelodyEngine.Legacy,
     val leapRecovery: Double = 0.65, val melodyTemperature: Double = 1.0,
-    val dnbPhrasePlanner: Boolean = false
+    val dnbPhrasePlanner: Boolean = false, val dnbDrumDetail: DnbDrumDetail = DnbDrumDetail()
 ) {
     fun validated(): GenerationConfig {
         val m = meter.takeIf { it.numerator in 1..12 && it.denominator in listOf(2,4,8,16) } ?: Meter()
@@ -156,7 +156,7 @@ internal fun Instrument.withSoundFrom(sound: Instrument): Instrument {
             effects = i.effects.validated(), chorus = i.chorus.validated(), bassDesign = i.bassDesign.validated(),
             envelope = i.envelope.let { Envelope(it.attack.coerceIn(0.001,5.0), it.decay.coerceIn(0.001,5.0), it.sustain.coerceIn(0.0,1.0), it.release.coerceIn(0.005,5.0)) }) }
         val lo = lowOctave.coerceIn(1,6)
-        return copy(tracks = validTracks(), trackMix = trackMix.validated(), arrangement = arrangement.validated(), mixing = mixing.validated(), evolution = evolution.validated(), tonic = ((tonic % 12)+12)%12, bpm = bpm.coerceIn(40,240), meter = safeMeter,
+        return copy(tracks = validTracks(), dnbDrumDetail = dnbDrumDetail.validated(), trackMix = trackMix.validated(), arrangement = arrangement.validated(), mixing = mixing.validated(), evolution = evolution.validated(), tonic = ((tonic % 12)+12)%12, bpm = bpm.coerceIn(40,240), meter = safeMeter,
             progression = progression.filter { it in scale.intervals.indices }.take(32).ifEmpty { listOf(0) },
             harmonicTension = harmonicTension.coerceIn(0.0,1.0), drumLevel = drumLevel.coerceIn(0.0,1.0),
             chordSize = chordSize.coerceIn(3,5), chordBars = chordBars.coerceIn(1,8),
@@ -470,10 +470,15 @@ class CompositionEngine {
         var lastMelodyEnd = -1L
         for (bar in 0 until c.phraseBars) {
             val globalBar = state.bar+bar
-            val sectionBar = if (c.dnbPhrasePlanner && c.arrangement.enabled) {
-                val position = c.arrangement.position(globalBar,c.phraseBars)
+            val position = if ((c.dnbPhrasePlanner || c.dnbDrumDetail.enabled) && c.arrangement.enabled)
+                c.arrangement.position(globalBar,c.phraseBars) else null
+            val sectionBar = if (position != null) {
                 position.phrase.toLong()*c.phraseBars + globalBar%c.phraseBars
             } else globalBar
+            val timeline = if (position != null) c.arrangement.timeline() else emptyList()
+            val transition = position != null && timeline.isNotEmpty() &&
+                sectionBar == timeline[position.section].phrases.toLong()*c.phraseBars-1 &&
+                timeline[(position.section+1)%timeline.size].type in setOf(SectionType.Drop,SectionType.Return)
             val at = start+bar.toLong()*barTicks
             if (c.fixedChord) degree = c.progression.first()
             else if (c.randomHarmony) {
@@ -636,14 +641,15 @@ class CompositionEngine {
                             c.meter.numerator == 4 && c.meter.denominator == 4)
                             dnbPlannedDrums(c.seed,globalBar,c.drumVariation,sectionBar)
                             else dnbDrumHits(c.drumGroove,globalBar,c.drumVariation)
-                        hits.forEach { hit ->
-                            drum(hit.kind,hit.sixteenths*QUARTER/4,hit.length*QUARTER/4,hit.level)
+                        detailedDnbDrums(hits,c.seed,globalBar,sectionBar,c.dnbDrumDetail,transition).forEach { hit ->
+                            drum(hit.kind,hit.sixteenths*QUARTER/4+hit.tickOffset,hit.length*QUARTER/4,hit.level)
                         }
                     }
                     DrumGroove.DrumAndBass -> {
-                        if (useDnbPlan) {
-                            dnbPlannedDrums(c.seed,globalBar,c.drumVariation,sectionBar).forEach { hit ->
-                                drum(hit.kind,hit.sixteenths*QUARTER/4,hit.length*QUARTER/4,hit.level)
+                        if (useDnbPlan || c.dnbDrumDetail.enabled) {
+                            detailedDnbDrums(dnbPlannedDrums(c.seed,globalBar,c.drumVariation,sectionBar),
+                                c.seed,globalBar,sectionBar,c.dnbDrumDetail,transition).forEach { hit ->
+                                drum(hit.kind,hit.sixteenths*QUARTER/4+hit.tickOffset,hit.length*QUARTER/4,hit.level)
                             }
                             continue
                         }

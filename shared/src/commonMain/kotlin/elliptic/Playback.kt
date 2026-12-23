@@ -261,7 +261,13 @@ object FactoryPresets {
                 "Liquid DnB (Legacy)" to liquid) +
                 preserved.filterKeys { it !in setOf("Liquid DnB (Legacy)","Japanese Chill Hop (Legacy)") } +
                 ("Japanese Chill Hop (Legacy)" to preserved.getValue("Japanese Chill Hop (Legacy)")))
-                .mapValues { (name, config) -> config.withDnbArticulations(name) }
+                .mapValues { (name, config) ->
+                    val articulated = config.withDnbArticulations(name)
+                    if (name.contains("DnB",ignoreCase = true))
+                        articulated.copy(dnbDrumDetail = dnbDrumDefaults(config.drumGroove)
+                            .copy(enabled = name == "Neuro DnB"))
+                    else articulated
+                }
         }
     }
 

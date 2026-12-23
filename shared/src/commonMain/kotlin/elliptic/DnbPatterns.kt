@@ -25,7 +25,8 @@ internal fun dnbBassNotes(pattern: BassPattern,bar: Long): List<DnbBassNote> {
         else -> emptyList()
     }
 }
-internal data class DnbDrumHit(val kind: Drum,val sixteenths: Int,val length: Int,val level: Double)
+internal data class DnbDrumHit(val kind: Drum,val sixteenths: Int,val length: Int,val level: Double,
+    val tickOffset: Int = 0)
 internal fun dnbDrumHits(groove: DrumGroove,bar: Long,variation: Double): List<DnbDrumHit> = buildList {
     fun hit(kind: Drum,at: Int,len: Int,level: Double) { add(DnbDrumHit(kind,at,len,level)) }
     val odd = bar%2 != 0L

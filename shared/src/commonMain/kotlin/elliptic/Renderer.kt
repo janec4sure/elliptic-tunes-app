@@ -118,6 +118,9 @@ private class Slot {
     var noise = 1u
     var lastNoise = 0.0
     var softNoise = 0.0
+    var drumFilterState = 0.0
+    var drumFilterCoefficient = 1.0
+    var drumAttackFrames = 1.0
     var fadeRemaining = 0
     var fadeTotal = 0
     var fadeInFrames = 0
@@ -198,6 +201,7 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
     private var drumKit = DrumKit.Synth
     private val kitSamples = listOf("kit-kick","kit-snare","kit-hat","kit-shaker").map { samples[it]?.firstOrNull() }
     private var drumTone = 0.45
+    private var drumDetail = DnbDrumDetail()
     private var drumLowL = 0.0
     private var drumLowR = 0.0
     fun setDrumParts(levels: Map<Drum,Double>, solo: Drum?, tone: Double, effects: Map<Drum,Effects> = emptyMap()) {
@@ -259,6 +263,7 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         }
         setDrumEffects(scene.config.drumEffects)
         drumKit = scene.config.drumKit
+        drumDetail = scene.config.dnbDrumDetail
         setDrumParts(scene.config.drumLevels,scene.config.soloDrum,scene.config.drumTone,scene.config.drumPartEffects)
         setLoFi(scene.config.loFi)
         val section = scene.config.arrangement.timeline()[scene.config.arrangement.position(scene.bar,scene.config.phraseBars).section]
@@ -440,6 +445,16 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         s.noise = (e.frame.toUInt() xor 0x9e3779b9u) or 1u
         s.lastNoise = 0.0
         s.softNoise = 0.0
+        s.drumFilterState = 0.0
+        if (e.drum != null && drumDetail.enabled) {
+            val brightness = (0.5+(e.velocity-0.5)*drumDetail.intensity).coerceIn(0.0,1.0)
+            val hz = 7000.0+brightness*minOf(13000.0,rate*0.43-7000.0).coerceAtLeast(0.0)
+            s.drumFilterCoefficient = 1.0-kotlin.math.exp(-2.0*PI*hz/rate)
+            s.drumAttackFrames = maxOf(1.0,rate*0.0008*(1.0-brightness))
+        } else {
+            s.drumFilterCoefficient = 1.0
+            s.drumAttackFrames = 1.0
+        }
         val pitch = (e.pitch + i.octave*12).toDouble()
         s.step = (midiFrequency(pitch)/rate).coerceAtMost(0.45)
         if (i.timbre == SynthTimbre.VocalFormant && i.sample == null) {
@@ -734,6 +749,10 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                 var stereo = false
                 if (drum != null) {
                     signalL = drumSignal(s,drum)
+                    if (s.drumFilterCoefficient < 1.0) {
+                        s.drumFilterState += s.drumFilterCoefficient*(signalL-s.drumFilterState)
+                        signalL = s.drumFilterState*minOf(1.0,s.age/s.drumAttackFrames)
+                    }
                     signalR = signalL
                 } else if (sample != null) {
                     if (sample.pcm.size < 2) { s.active = false; continue }
