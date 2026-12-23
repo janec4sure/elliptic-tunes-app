@@ -1463,46 +1463,43 @@ private fun evolutionLabel(key: EvolutionKey) =
 @Composable private fun InstrumentSetsEditor(c: GenerationConfig, update: (EvolutionSettings)->Unit) {
     val e = c.evolution
     Column {
-        Voice.entries.forEach { voice ->
-            val sets = EvolutionSounds.sets(e,voice)
-            val selected = when(voice) { Voice.Melody -> e.melodySet; Voice.Bass -> e.bassSet; Voice.Harmony -> e.harmonySet }
-            fun select(name: String) = update(when(voice) {
-                Voice.Melody -> e.copy(melodySet = name)
-                Voice.Bass -> e.copy(bassSet = name)
-                Voice.Harmony -> e.copy(harmonySet = name)
-            })
-            val savedSets = sets.filter { it.name !in EvolutionSounds.builtInNames }
-            fun save(list: List<InstrumentSet>, name: String) = update(when(voice) {
-                Voice.Melody -> e.copy(melodySets = list,melodySet = name)
-                Voice.Bass -> e.copy(bassSets = list,bassSet = name)
-                Voice.Harmony -> e.copy(harmonySets = list,harmonySet = name)
-            })
-            FieldLabel("${voice.name} sounds")
-            Choices { sets.forEach { Choice(it.name,it.name == selected) { select(it.name) } } }
-            var name by remember(voice) { mutableStateOf("") }
-            TextField(name,{ name = it.take(40) },label = { Text("New set name") })
+        SoundUse.entries.forEach { use ->
+            val sets = PaletteCatalog.sets(e,use)
+            val selected = PaletteCatalog.selectedName(e,use)
+            val saved = sets.filter { it.name !in PaletteCatalog.builtInNames }
+            fun save(list: List<InstrumentSet>, name: String) = update(e.withPalette(use,list,name))
+            FieldLabel("${use.name} palette")
+            Choices { sets.forEach { Choice(it.name,it.name == selected) { save(saved,it.name) } } }
+            var name by remember(use) { mutableStateOf("") }
+            TextField(name,{ name = it.take(40) },label = { Text("New palette name") })
             OutlinedButton(onClick = {
                 val n = name.trim()
-                if (n.isNotEmpty() && sets.none { it.name == n } && sets.size < 17) {
-                    save(savedSets+InstrumentSet(n,EvolutionSounds.selected(e,voice)),n)
+                if (n.isNotEmpty() && sets.none { it.name == n } && saved.size < 16) {
+                    val resolved = PaletteCatalog.resolve(e,use)
+                    save(saved + InstrumentSet(n,resolved.sounds),n)
                     name = ""
                 }
-            }) { Text("Create set") }
-            val custom = savedSets.firstOrNull { it.name == selected }
+            }) { Text("Create palette") }
+            val custom = saved.firstOrNull { it.name == selected }
             if (custom != null) {
-                var browser by remember(voice,selected) { mutableStateOf(false) }
-                Text(custom.sounds.joinToString { sound ->
-                    InstrumentLibrary.sounds.firstOrNull { it.id == InstrumentLibrary.id(sound) }?.label ?: InstrumentLibrary.id(sound)
-                },style = MaterialTheme.typography.bodySmall)
+                var browser by remember(use,selected) { mutableStateOf(false) }
+                Text(custom.sounds.joinToString { InstrumentLibrary.find(InstrumentLibrary.id(it))?.label ?: InstrumentLibrary.id(it) },
+                    style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(onClick = { browser = true }) { Text("Edit sounds") }
-                if (browser) InstrumentBrowser(onDismiss = { browser = false }, selectedIds = custom.sounds.map { InstrumentLibrary.id(it) }.toSet(),
-                    onSelect = { sound ->
-                        val exists = custom.sounds.any { InstrumentLibrary.id(it) == sound.id }
-                        val sounds = if (exists) custom.sounds.filterNot { InstrumentLibrary.id(it) == sound.id }
-                            else custom.sounds + sound.instrument
-                        if (sounds.isNotEmpty()) save(savedSets.map { if (it.name == selected) it.copy(sounds = sounds) else it },selected)
-                    })
-                TextButton(onClick = { save(savedSets.filter { it.name != selected },"All instruments") }) { Text("Delete set") }
+                fun toggle(sound: LibrarySound, override: Boolean) {
+                    val exists = custom.sounds.any { InstrumentLibrary.id(it) == sound.id }
+                    val sounds = if (exists) custom.sounds.filterNot { InstrumentLibrary.id(it) == sound.id }
+                        else custom.sounds + sound.instrument
+                    val exceptions = if (exists) custom.exceptions - sound.id
+                        else if (override) custom.exceptions + sound.id else custom.exceptions
+                    if (sounds.isNotEmpty()) save(saved.map {
+                        if (it.name == selected) it.copy(sounds = sounds,exceptions = exceptions) else it
+                    },selected)
+                }
+                if (browser) InstrumentBrowser(onDismiss = { browser = false }, use = use,
+                    selectedIds = custom.sounds.map(InstrumentLibrary::id).toSet(),
+                    onSelect = { toggle(it,false) }, onOverride = { toggle(it,true) })
+                TextButton(onClick = { save(saved.filter { it.name != selected },"Curated") }) { Text("Delete palette") }
             }
         }
     }
@@ -1870,13 +1867,48 @@ private fun TrackParticipation.label() = when(this) {
             }
             ActionIcon(Glyph.Volume,"Preview selected sound") { Tunes.controller.previewTrack(t,c) }
         }
-        if (soundMenu) InstrumentBrowser(onDismiss = { soundMenu = false }, onSelect = { sound ->
-            update(t.copy(instrument = t.instrument.withSoundFrom(sound.instrument)))
+        fun selectSound(sound: LibrarySound, exception: Boolean) {
+            val use = t.role.soundUse()!!
+            val current = t.paletteOverride
+            val palette = if (!exception) current else {
+                val ids = current?.ids ?: PaletteCatalog.resolve(c.evolution,use).sounds.map(InstrumentLibrary::id)
+                TrackPalette((ids + sound.id).distinct(),current?.exceptions.orEmpty() + sound.id)
+            }
+            update(t.copy(instrument = t.instrument.withSoundFrom(sound.instrument),paletteOverride = palette))
             soundMenu = false
-        })
+        }
+        if (soundMenu) InstrumentBrowser(onDismiss = { soundMenu = false }, use = t.role.soundUse(),
+            onSelect = { selectSound(it,false) }, onOverride = { selectSound(it,true) })
+        val use = t.role.soundUse()!!
+        val resolved = PaletteCatalog.resolve(c.evolution,use,t.paletteOverride)
+        FieldLabel("Evolution palette")
+        Text(if (t.paletteOverride == null) "Following ${PaletteCatalog.selectedName(c.evolution,use)}"
+            else "Custom track palette",style = MaterialTheme.typography.bodySmall)
+        if (resolved.usedFallback) Text("No available sounds in this palette. Using a bundled fallback.",
+            style = MaterialTheme.typography.bodySmall)
+        if (t.paletteOverride == null) {
+            OutlinedButton(onClick = { update(t.copy(paletteOverride = TrackPalette(resolved.sounds.map(InstrumentLibrary::id)))) }) {
+                Text("Customize palette")
+            }
+        } else SubControls {
+            val palette = t.paletteOverride
+            var editing by remember(t.id) { mutableStateOf(false) }
+            Text(palette.ids.joinToString { InstrumentLibrary.find(it)?.label ?: it },style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = { editing = true }) { Text("Edit track palette") }
+            TextButton(onClick = { update(t.copy(paletteOverride = null)) }) { Text("Follow role palette") }
+            fun toggle(sound: LibrarySound, override: Boolean) {
+                val exists = sound.id in palette.ids
+                val ids = if (exists) palette.ids - sound.id else palette.ids + sound.id
+                val exceptions = if (exists) palette.exceptions - sound.id
+                    else if (override) palette.exceptions + sound.id else palette.exceptions
+                update(t.copy(paletteOverride = TrackPalette(ids,exceptions)))
+            }
+            if (editing) InstrumentBrowser(onDismiss = { editing = false }, use = use,
+                selectedIds = palette.ids.toSet(), onSelect = { toggle(it,false) }, onOverride = { toggle(it,true) })
+        }
     } else Text("Synthesized drum kit")
     FieldLabel("Role")
-    Choices { TrackRole.entries.forEach { Choice(it.name,t.role == it) { update(t.copy(role = it,legacy = false)) } } }
+    Choices { TrackRole.entries.forEach { Choice(it.name,t.role == it) { update(t.copy(role = it,legacy = false,paletteOverride = null)) } } }
     FieldLabel("Participation")
     Choices { TrackParticipation.entries.forEach { Choice(it.name,t.participation == it) { update(t.copy(participation = it)) } } }
     SubControls {
@@ -2111,16 +2143,18 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTimeDividers(
 
 /** Shared browser for track sounds and custom Evolution sets. */
 @Composable private fun InstrumentBrowser(onDismiss: () -> Unit, onSelect: (LibrarySound) -> Unit,
-    selectedIds: Set<String>? = null) {
+    selectedIds: Set<String>? = null, use: SoundUse? = null, onOverride: ((LibrarySound) -> Unit)? = null) {
     val status by SoundPacks.status.collectAsState()
     val favorites by Tunes.controller.favoriteSounds.collectAsState()
     var query by remember { mutableStateOf("") }
     var family by remember { mutableStateOf<SoundFamily?>(null) }
     var onlyFavorites by remember { mutableStateOf(false) }
+    var showOtherRoles by remember { mutableStateOf(false) }
     var audition by remember { mutableStateOf<LibrarySound?>(null) }
     val selection = selectedIds.orEmpty()
     val sounds = InstrumentLibrary.sounds.filter {
-        (family == null || it.family == family) && (!onlyFavorites || it.id in favorites) &&
+        (use == null || use in it.uses || showOtherRoles && onOverride != null) &&
+            (family == null || it.family == family) && (!onlyFavorites || it.id in favorites) &&
             (query.isBlank() || it.label.contains(query.trim(),ignoreCase = true) ||
                 it.family.name.contains(query.trim(),ignoreCase = true))
     }
@@ -2137,6 +2171,10 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTimeDividers(
                     Choice("All",family == null) { family = null }
                     SoundFamily.entries.forEach { f -> Choice(f.name,family == f) { family = f } }
                     Choice("Favorites",onlyFavorites) { onlyFavorites = !onlyFavorites }
+                }
+                if (use != null) {
+                    Text("Role · ${use.name}",style = MaterialTheme.typography.bodySmall)
+                    if (onOverride != null) Choice("Include other roles",showOtherRoles) { showOtherRoles = !showOtherRoles }
                 }
                 if (sounds.isEmpty()) Text("No matching sounds")
                 LazyColumn(Modifier.fillMaxWidth().weight(1f,fill = false)) {
@@ -2156,8 +2194,9 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTimeDividers(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (available) {
                                     TextButton(onClick = { Tunes.controller.preview(sound) }) { Text("Preview") }
-                                    TextButton(onClick = { onSelect(sound) }) {
-                                        Text(if (selectedIds == null) "Select" else if (sound.id in selection) "Remove" else "Add")
+                                    val outsideRole = use != null && use !in sound.uses
+                                    TextButton(onClick = { if (outsideRole) onOverride?.invoke(sound) else onSelect(sound) }) {
+                                        Text(if (outsideRole && selectedIds == null) "Select override" else if (outsideRole && sound.id !in selection) "Add override" else if (selectedIds == null) "Select" else if (sound.id in selection) "Remove" else "Add")
                                     }
                                 } else TextButton(enabled = status.busy == null,onClick = {
                                     sound.pack?.let { SoundPacks.download(it) }

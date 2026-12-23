@@ -46,10 +46,7 @@ internal fun EvolutionKey.isSoundControl() = group in setOf(
     val low: Double? = null, val high: Double? = null,
     val allowInactive: Boolean = false
 )
-@Serializable data class InstrumentSet(val name: String, val sounds: List<Instrument>)
-private fun migrateSets(sets: List<InstrumentSet>) = sets.take(16).map { set ->
-    set.copy(sounds = set.sounds.map(InstrumentLibrary::migrate).distinctBy(InstrumentLibrary::id))
-}
+@Serializable data class InstrumentSet(val name: String, val sounds: List<Instrument>, val exceptions: Set<String> = emptySet())
 @Serializable data class EvolutionSettings(
     val enabled: Boolean = true, val amount: Double = 0.12,
     val fixedGroups: Set<EvolutionGroup> = emptySet(),
@@ -59,7 +56,9 @@ private fun migrateSets(sets: List<InstrumentSet>) = sets.take(16).map { set ->
     val harmonySets: List<InstrumentSet> = emptyList(),
     val melodySet: String = "All instruments", val bassSet: String = "All instruments", val harmonySet: String = "All instruments",
     val phrasesPerChange: Int = 8, val maxGroupsPerChange: Int = 2,
-    val roleRules: Map<TrackRole,Map<EvolutionKey,EvolutionRule>> = emptyMap()
+    val roleRules: Map<TrackRole,Map<EvolutionKey,EvolutionRule>> = emptyMap(),
+    val extraSets: Map<SoundUse,List<InstrumentSet>> = emptyMap(),
+    val extraSelections: Map<SoundUse,String> = emptyMap()
 ) {
     fun validated() = copy(amount = amount.coerceIn(0.0,1.0),
         phrasesPerChange = if (phrasesPerChange in listOf(4,8,16,32)) phrasesPerChange else 8,
@@ -70,7 +69,12 @@ private fun migrateSets(sets: List<InstrumentSet>) = sets.take(16).map { set ->
             r.copy(low = if (low != null && high != null) minOf(low,high) else low,
                 high = if (low != null && high != null) maxOf(low,high) else high)
         }, roleRules = roleRules.mapValues { validateRules(it.value) },
-        melodySets = migrateSets(melodySets), bassSets = migrateSets(bassSets), harmonySets = migrateSets(harmonySets))
+        melodySets = PaletteCatalog.migrateSets(melodySets, SoundUse.Melody),
+        bassSets = PaletteCatalog.migrateSets(bassSets, SoundUse.Bass),
+        harmonySets = PaletteCatalog.migrateSets(harmonySets, SoundUse.Harmony),
+        extraSets = extraSets.filterKeys { it == SoundUse.Texture || it == SoundUse.FX }
+            .mapValues { PaletteCatalog.migrateSets(it.value, it.key) },
+        extraSelections = extraSelections.filterKeys { it == SoundUse.Texture || it == SoundUse.FX })
     fun forTrack(track: MusicTrack) = copy(rules = rules + roleRules[track.role].orEmpty() + track.evolutionRules)
     fun rule(key: EvolutionKey) = rules[key] ?: EvolutionRule(
         if (key in setOf(EvolutionKey.DrumGrooveChoice,EvolutionKey.BassPatternChoice,
@@ -81,47 +85,22 @@ private fun migrateSets(sets: List<InstrumentSet>) = sets.take(16).map { set ->
             (!inactive || rule(key).allowInactive)
 }
 
+/** Compatibility facade for callers using the three synthesis voices. */
 object EvolutionSounds {
-    private fun sampled(id: String) = Instrument(sample = id, envelope = InstrumentCatalog.find(id)!!.envelope)
-    fun curated(voice: Voice): List<Instrument> = when(voice) {
-        Voice.Melody -> listOf(sampled("steinway-grand"),sampled("stereo-piano"),sampled("stereo-vibraphone"),sampled("koto"),sampled("flute"),
-            Instrument(timbre = SynthTimbre.Pluck),Instrument(timbre = SynthTimbre.CloudPad))
-        Voice.Bass -> listOf(Instrument(timbre = SynthTimbre.WarmBass),Instrument(Wave.Sine),sampled("cello"))
-        Voice.Harmony -> listOf(sampled("electric-piano"),sampled("harp"),sampled("steinway-grand"),
-            Instrument(timbre = SynthTimbre.CloudPad),Instrument(timbre = SynthTimbre.ElectricPiano))
+    val builtInNames get() = PaletteCatalog.builtInNames
+    fun curated(voice: Voice) = PaletteCatalog.builtIn("Curated", voice.soundUse()).map { it.instrument }
+    fun sets(settings: EvolutionSettings, voice: Voice) = PaletteCatalog.sets(settings, voice.soundUse())
+    fun selected(settings: EvolutionSettings, voice: Voice) = PaletteCatalog.resolve(settings, voice.soundUse()).sounds
+    fun selected(settings: EvolutionSettings, track: MusicTrack): List<Instrument> {
+        val use = track.role.soundUse() ?: return emptyList()
+        return PaletteCatalog.resolve(settings, use, track.paletteOverride).sounds
     }
-    val builtInNames = setOf("All instruments","Curated","Deep House")
-    private fun allInstruments(): List<Instrument> =
-        InstrumentLibrary.sounds.map { it.instrument }
-
-    private fun house(voice: Voice): List<Instrument> = when (voice) {
-        Voice.Melody -> listOf(sampled("vocal-cut"),sampled("vocal-ah"),sampled("stereo-piano"),
-            Instrument(timbre = SynthTimbre.VocalFormant),Instrument(timbre = SynthTimbre.Pluck),
-            Instrument(timbre = SynthTimbre.DrawbarOrgan))
-        Voice.Bass -> listOf(Instrument(timbre = SynthTimbre.WarmBass),Instrument(wave = Wave.Sine),
-            Instrument(wave = Wave.Triangle))
-        Voice.Harmony -> listOf(sampled("electric-piano"),sampled("stereo-piano"),
-            Instrument(timbre = SynthTimbre.DrawbarOrgan),Instrument(timbre = SynthTimbre.CloudPad),
-            Instrument(timbre = SynthTimbre.VocalFormant),sampled("vocal-ah"))
-    }
-    fun sets(settings: EvolutionSettings, voice: Voice): List<InstrumentSet> =
-        listOf(InstrumentSet("All instruments",allInstruments()),InstrumentSet("Deep House",house(voice)),
-            InstrumentSet("Curated",curated(voice))) + when(voice) {
-            Voice.Melody -> settings.melodySets
-            Voice.Bass -> settings.bassSets
-            Voice.Harmony -> settings.harmonySets
-        }.filter { it.name !in builtInNames }
-
-    /** Every installed sound remains possible, with a preference for bass-friendly timbres. */
     fun pick(sounds: List<Instrument>, voice: Voice, random: Double): Instrument {
-        if (voice != Voice.Bass) return sounds[(random*sounds.size).toInt().coerceIn(0,sounds.lastIndex)]
+        require(sounds.isNotEmpty())
+        if (voice != Voice.Bass) return sounds[(random.coerceIn(0.0,1.0)*sounds.size).toInt().coerceIn(0,sounds.lastIndex)]
         val weights = sounds.map {
-            when {
-                it.sample == null && (it.timbre == SynthTimbre.WarmBass ||
-                    it.timbre == SynthTimbre.Basic && it.wave in setOf(Wave.Sine,Wave.Triangle)) -> 3.0
-                it.sample in setOf("vocal-ah","vocal-cut") || it.timbre == SynthTimbre.VocalFormant -> 0.35
-                else -> 1.0
-            }
+            if (it.sample == null && (it.timbre == SynthTimbre.WarmBass ||
+                it.timbre == SynthTimbre.Basic && it.wave in setOf(Wave.Sine,Wave.Triangle))) 3.0 else 1.0
         }
         var point = random.coerceIn(0.0,1.0)*weights.sum()
         for (index in sounds.indices) {
@@ -129,22 +108,6 @@ object EvolutionSounds {
             if (point < 0) return sounds[index]
         }
         return sounds.last()
-    }
-
-    fun selected(settings: EvolutionSettings, voice: Voice): List<Instrument> {
-        val name = when(voice) {
-            Voice.Melody -> settings.melodySet
-            Voice.Bass -> settings.bassSet
-            Voice.Harmony -> settings.harmonySet
-        }
-        val sounds = sets(settings,voice).firstOrNull { it.name == name }?.sounds ?: curated(voice)
-        val installed = SoundPacks.status.value.installed
-        val use = when (voice) { Voice.Melody -> SoundUse.Melody; Voice.Bass -> SoundUse.Bass; Voice.Harmony -> SoundUse.Harmony }
-        return sounds.map(InstrumentLibrary::migrate).filter { sound ->
-            val entry = InstrumentLibrary.sounds.firstOrNull { it.id == InstrumentLibrary.id(sound) }
-            entry != null && (entry.pack == null || entry.pack in installed) &&
-                (name != "All instruments" || use in entry.uses)
-        }.distinctBy { InstrumentLibrary.id(it) }
     }
 }
 

@@ -10,8 +10,8 @@ android {
         applicationId = "elliptic.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 106
-        versionName = "0.8.31"
+        versionCode = 107
+        versionName = "0.8.32"
     }
     buildTypes {
         release {

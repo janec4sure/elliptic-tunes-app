@@ -1,7 +1,7 @@
 package elliptic
 
 enum class SoundFamily { Keys, Bass, Strings, Winds, Synths, Percussion, Voices }
-enum class SoundUse { Melody, Bass, Harmony, Texture }
+enum class SoundUse { Melody, Bass, Harmony, Texture, FX }
 
 data class LibrarySound(val id: String, val label: String, val family: SoundFamily,
     val uses: Set<SoundUse>, val instrument: Instrument, val pack: String? = null)
@@ -27,26 +27,36 @@ object InstrumentLibrary {
         id in setOf("clavisynth","fm-piano","digital-piano") -> SoundFamily.Synths
         else -> SoundFamily.Keys
     }
-    private fun uses(f: SoundFamily): Set<SoundUse> = when (f) {
-        SoundFamily.Voices -> setOf(SoundUse.Texture,SoundUse.Harmony)
-        SoundFamily.Winds -> setOf(SoundUse.Melody,SoundUse.Texture)
-        SoundFamily.Strings -> setOf(SoundUse.Melody,SoundUse.Harmony,SoundUse.Texture)
-        SoundFamily.Percussion -> setOf(SoundUse.Melody,SoundUse.Harmony)
-        else -> setOf(SoundUse.Melody,SoundUse.Harmony)
+    // Eligibility is deliberately independent of the browsing family.
+    private val melodicKeys = setOf(SoundUse.Melody, SoundUse.Harmony)
+    private val sampleUses: Map<String, Set<SoundUse>> = buildMap {
+        for (id in listOf("steinway-grand","stereo-piano","electric-piano","upright-piano",
+            "harpsichord","fm-piano","digital-piano","clavisynth","harp","koto","shamisen",
+            "stereo-vibraphone","marimba","xylophone","hard-vibes","glockenspiel")) put(id, melodicKeys)
+        for (id in listOf("flute","shakuhachi","tenor-sax","cello","psaltery"))
+            put(id, setOf(SoundUse.Melody, SoundUse.Texture))
+        for (id in listOf("pipe-organ-quiet","pipe-organ-full"))
+            put(id, setOf(SoundUse.Harmony, SoundUse.Texture))
+        for (id in listOf("vocal-ah","vocal-cut","voice-glint","voice-bloom","voice-velvet","voice-echo"))
+            put(id, setOf(SoundUse.Melody, SoundUse.Texture, SoundUse.FX))
+        for (id in listOf("tubular-bells","taiko")) put(id, setOf(SoundUse.FX))
+        put("pizzicato-bass", setOf(SoundUse.Bass))
     }
     val sounds: List<LibrarySound> by lazy {
         // Keep the old one-shot loadable for saved presets, outside pitched sound selection.
         val patches = InstrumentCatalog.patches.filter { it.id !in retired && it.id != "stereo-growl" }.map {
             val family = family(it.id)
-            val roles = if (it.id in setOf("pizzicato-bass","stereo-growl")) setOf(SoundUse.Bass)
-                else if (it.id.startsWith("pipe-organ-")) setOf(SoundUse.Melody,SoundUse.Harmony,SoundUse.Texture)
-                else uses(family)
+            val roles = sampleUses[it.id].orEmpty()
             LibrarySound(it.id,it.label,family,ImportedSounds.uses[it.id] ?: roles,Instrument(sample = it.id,envelope = it.envelope),it.pack)
         }
         val synths = SynthTimbre.entries.filter { it != SynthTimbre.Basic && it != SynthTimbre.DrawbarOrgan }.map {
             val uses = if (it in setOf(SynthTimbre.WarmBass,SynthTimbre.Reese,SynthTimbre.Growl,
                     SynthTimbre.FoundationSub,SynthTimbre.FoundationMid))
-                setOf(SoundUse.Bass) else setOf(SoundUse.Melody,SoundUse.Harmony,SoundUse.Texture)
+                setOf(SoundUse.Bass) else when (it) {
+                    SynthTimbre.CloudPad -> setOf(SoundUse.Harmony,SoundUse.Texture)
+                    SynthTimbre.VocalFormant -> setOf(SoundUse.Melody,SoundUse.Texture,SoundUse.FX)
+                    else -> setOf(SoundUse.Melody,SoundUse.Harmony,SoundUse.FX)
+                }
             val label = when(it) {
                 SynthTimbre.FoundationSub -> "Sub · Sine"
                 SynthTimbre.FoundationMid -> "Mid bass · Synth"
@@ -62,7 +72,8 @@ object InstrumentLibrary {
         }
         val waves = Wave.entries.map {
             LibrarySound("wave-${it.name}", "${it.name} wave",SoundFamily.Synths,
-                setOf(SoundUse.Bass,SoundUse.Melody,SoundUse.Harmony),Instrument(wave = it))
+                if (it == Wave.Sine || it == Wave.Triangle) setOf(SoundUse.Bass,SoundUse.Melody,SoundUse.Harmony)
+                else setOf(SoundUse.Melody,SoundUse.Harmony,SoundUse.FX),Instrument(wave = it))
         }
         val bassPatches = BassPatch.entries.map { patch ->
             LibrarySound("bass-patch-${patch.name}",patch.label,SoundFamily.Bass,setOf(SoundUse.Bass),
@@ -73,5 +84,8 @@ object InstrumentLibrary {
     fun id(i: Instrument): String = i.sample ?: if (i.timbre == SynthTimbre.FoundationMid && i.bassDesign.patch != null)
         "bass-patch-${i.bassDesign.patch.name}"
         else if (i.timbre == SynthTimbre.Basic) "wave-${i.wave.name}" else "synth-${i.timbre.name}"
+    fun find(id: String): LibrarySound? = sounds.firstOrNull { it.id == id }
+    fun eligible(id: String, use: SoundUse, exceptions: Set<String> = emptySet()): Boolean =
+        find(id)?.let { use in it.uses || id in exceptions } == true
     fun available(s: LibrarySound, installed: Set<String>) = s.pack == null || s.pack in installed
 }

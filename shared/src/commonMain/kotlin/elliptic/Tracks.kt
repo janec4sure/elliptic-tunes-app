@@ -41,7 +41,8 @@ fun MusicTrack.withSectionParticipation(section: SectionType, mode: TrackPartici
     val delaySend: Double = 0.0,
     val evolutionRules: Map<EvolutionKey,EvolutionRule> = emptyMap(),
     val eq: TrackEq? = null, val duckDepthDb: Double? = null,
-    val melodyPart: MelodyPart = MelodyPart.Hook
+    val melodyPart: MelodyPart = MelodyPart.Hook,
+    val paletteOverride: TrackPalette? = null
 ) {
     fun participates(section: ArrangementSection, arrangementEnabled: Boolean): Boolean = when(participation) {
         TrackParticipation.On -> true
@@ -119,6 +120,13 @@ internal fun GenerationConfig.validTracks(): List<MusicTrack>? {
             density = t.density?.coerceIn(0.0,1.0), eq = t.eq?.validated(), duckDepthDb = t.duckDepthDb?.coerceIn(0.0,18.0),
             reverbSend = t.reverbSend.coerceIn(0.0,1.0), delaySend = t.delaySend.coerceIn(0.0,1.0),
             evolutionRules = validateRules(t.evolutionRules),
+            paletteOverride = t.paletteOverride?.let { palette ->
+                val use = t.role.soundUse()
+                val ids = palette.ids.distinct().filter { id ->
+                    use != null && InstrumentLibrary.eligible(id,use,palette.exceptions)
+                }
+                TrackPalette(ids,palette.exceptions.intersect(ids.toSet()))
+            }.takeIf { t.role != TrackRole.Drums },
             follows = t.follows?.takeUnless { it == t.id || retained.none { other -> other.id == it && other.follows == null } },
             instrument = InstrumentLibrary.migrate(t.instrument).copy(gain = t.instrument.gain.coerceIn(0.0,1.0),
                 pan = t.instrument.pan.coerceIn(-1.0,1.0),
@@ -287,7 +295,7 @@ internal fun evolveTracks(base: GenerationConfig, phrase: Long, previous: List<M
             })
         }
         else -> {
-            val sounds = EvolutionSounds.selected(settings,v)
+            val sounds = EvolutionSounds.selected(settings,t)
             if (t.role == TrackRole.Drums || sounds.isEmpty()) i else {
                 val s = EvolutionSounds.pick(sounds,v,hash(4).toDouble()/4294967296.0)
                 i.withSoundFrom(s)

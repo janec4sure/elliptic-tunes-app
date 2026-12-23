@@ -144,7 +144,11 @@ internal fun modernDnb(name: String): GenerationConfig {
             harmonySets = listOf(InstrumentSet(name,tracks.filter { it.role == TrackRole.Harmony }.map { it.instrument }
                 .ifEmpty { listOf(Instrument(timbre = SynthTimbre.CloudPad)) })),
             melodySet = name,bassSet = name,harmonySet = name))
-    val mixed = config.withFactorySpatial("Liquid DnB").withFactoryDynamics("Liquid DnB")
+    val clean = if (name == "Neuro DnB") config.copy(evolution = config.evolution.copy(
+        melodySets = emptyList(), bassSets = emptyList(), harmonySets = emptyList(),
+        melodySet = name, bassSet = name, harmonySet = name,
+        extraSelections = mapOf(SoundUse.Texture to name, SoundUse.FX to name))) else config
+    val mixed = clean.withFactorySpatial("Liquid DnB").withFactoryDynamics("Liquid DnB")
     val eq = mapOf(TrackRole.Bass to TrackEq(low = EqBand(-0.5,110.0),mid = EqBand(-0.7,420.0)),
         TrackRole.Drums to TrackEq(high = EqBand(0.5,6500.0)),
         TrackRole.Harmony to TrackEq(low = EqBand(-1.5,110.0)))
