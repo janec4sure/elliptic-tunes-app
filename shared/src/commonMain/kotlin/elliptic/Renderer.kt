@@ -31,14 +31,15 @@ suspend fun loadSamples(config: GenerationConfig? = null, preview: Instrument? =
 /** Load only the instruments needed by the current and queued scenes. */
 @OptIn(ExperimentalResourceApi::class)
 suspend fun loadRequiredSamples(bank: MutableMap<String,List<Sample>>, config: GenerationConfig? = null,
-    preview: Instrument? = null) {
-    for (id in listOf("kit-kick","kit-snare","kit-hat","kit-shaker")) {
+    preview: Instrument? = null, previewOnly: Boolean = false) {
+    for (id in if (previewOnly) emptyList() else listOf("kit-kick","kit-snare","kit-hat","kit-shaker")) {
         if (id !in bank) bank[id] = normalizeSamples(listOf(decodeWave(Res.readBytes("files/samples/$id-C4.wav"),60)))
     }
     val instruments = if (config == null) listOfNotNull(preview)
         else listOf(config.melody,config.bass,config.harmony)+config.tracks.orEmpty().map { it.instrument }+listOfNotNull(preview)
     val patches = (instruments.mapNotNull { InstrumentCatalog.find(it.sample) } +
-        listOfNotNull(InstrumentCatalog.find("shakuhachi"))).distinctBy { it.id }.filter { it.id !in bank }
+        if (previewOnly) emptyList() else listOfNotNull(InstrumentCatalog.find("shakuhachi")))
+        .distinctBy { it.id }.filter { it.id !in bank }
     for (patch in patches.filter { it.pack == null }) {
         bank[patch.id] = normalizeSamples(patch.roots.map { (label,root) ->
             prepareSample(Res.readBytes("files/samples/${patch.id}-$label.wav"),patch,root,label)

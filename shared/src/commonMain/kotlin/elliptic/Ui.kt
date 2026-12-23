@@ -1840,7 +1840,14 @@ private fun TrackParticipation.label() = when(this) {
         FieldLabel("Sound")
         var soundMenu by remember(t.id) { mutableStateOf(false) }
         val selected = InstrumentLibrary.sounds.firstOrNull { it.id == InstrumentLibrary.id(t.instrument) }
-        OutlinedButton(onClick = { soundMenu = true }) { Text(selected?.label ?: InstrumentLibrary.id(t.instrument)) }
+        Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = { soundMenu = true },modifier = Modifier.weight(1f)) {
+                Text(t.instrument.bassDesign.patch?.label?.takeIf {
+                    t.instrument.sample == null && t.instrument.timbre == SynthTimbre.FoundationMid
+                } ?: selected?.label ?: InstrumentLibrary.id(t.instrument))
+            }
+            ActionIcon(Glyph.Volume,"Preview selected sound") { Tunes.controller.previewTrack(t,c) }
+        }
         if (soundMenu) InstrumentBrowser(onDismiss = { soundMenu = false }, onSelect = { sound ->
             update(t.copy(instrument = t.instrument.withSoundFrom(sound.instrument)))
             soundMenu = false

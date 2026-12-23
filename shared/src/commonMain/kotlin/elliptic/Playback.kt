@@ -66,6 +66,31 @@ data class PlayerState(val status: PlayStatus = PlayStatus.Stopped, val config: 
     val missingPacks: Set<String> = emptySet(), val meter: MixMeter = MixMeter(), val playTick: Double = 0.0, val liveEvents: List<ScoreEvent> = emptyList(),
     val liveSections: List<VisibleSection> = emptyList(), val mixVisual: MixVisual? = null,
     val scene: SceneVisual? = null, val upcomingScene: String? = null, val mixCountdownSeconds: Int? = null, val nextMixDelaySeconds: Int = 1)
+
+internal data class SoundPreview(val instrument: Instrument, val pitches: List<Int> = listOf(60),
+    val bpm: Double = 60.0, val offsets: List<Double> = listOf(0.0), val lengths: List<Double> = listOf(1.0)) {
+    fun events(rate: Int, start: Long): List<RenderEvent> {
+        val beat = rate*60.0/bpm.coerceIn(40.0,240.0)
+        return pitches.indices.map { n ->
+            RenderEvent(start+(offsets[n]*beat).toLong(),(lengths[n]*beat).toLong().coerceAtLeast(1),
+                pitches[n].coerceIn(0,127),0.8,instrument,bpm = bpm)
+        }
+    }
+}
+
+internal fun trackSoundPreview(track: MusicTrack, config: GenerationConfig): SoundPreview {
+    val octave = when (track.role) {
+        TrackRole.Bass -> 2
+        TrackRole.Harmony -> 3
+        else -> 4
+    }
+    val root = config.pitch(0,octave)+track.transpose
+    val fifth = config.pitch(4,octave)-config.pitch(0,octave)
+    val third = config.pitch(2,octave)-config.pitch(0,octave)
+    val sound = if (track.instrument.gain <= 0.0) track.instrument.copy(gain = 0.6) else track.instrument
+    return SoundPreview(sound, listOf(root,root,root+fifth,root+third),config.bpm.toDouble(),
+        listOf(0.0,1.0,1.5,2.5),listOf(0.72,0.38,0.72,1.0))
+}
 @Serializable data class SavedSettings(val version: Int = 2, val current: GenerationConfig = GenerationConfig(),
     val presets: Map<String,GenerationConfig> = emptyMap(), val bluetoothDelayMs: Int = 0,
     val randomizeFactorySeed: Boolean = true, val favoriteSounds: Set<String> = emptySet())
@@ -261,7 +286,7 @@ class PlaybackController {
     private var job: Job? = null
     private var audition: Job? = null
     private var metadataSave: Job? = null
-    private val previews = Channel<Instrument>(Channel.CONFLATED)
+    private val previews = Channel<SoundPreview>(Channel.CONFLATED)
     private val presetRevision = MutableStateFlow(0L)
     private val evolutionRevision = MutableStateFlow(0L)
     fun requestEvolution() { evolutionRevision.value += 1 }
@@ -380,7 +405,12 @@ class PlaybackController {
         presetFlow.value = (presetFlow.value - old) + (n to value)
         persist()
     }
-    fun preview(instrument: Instrument) {
+    fun preview(instrument: Instrument) = previewSound(SoundPreview(instrument))
+
+    fun previewTrack(track: MusicTrack, config: GenerationConfig) = previewSound(trackSoundPreview(track,config))
+
+    private fun previewSound(phrase: SoundPreview) {
+        val instrument = phrase.instrument
         val pack = InstrumentCatalog.find(instrument.sample)?.pack
         SoundPacks.refresh()
         if (pack != null && pack !in SoundPacks.status.value.installed) {
@@ -388,22 +418,31 @@ class PlaybackController {
             return
         }
         when (mutable.value.status) {
-            PlayStatus.Playing -> previews.trySend(instrument)
-            PlayStatus.Stopped, PlayStatus.Error -> {
-                audition?.cancel()
+            PlayStatus.Playing -> previews.trySend(phrase)
+            PlayStatus.Stopped, PlayStatus.Paused, PlayStatus.Error -> {
+                val old = audition
+                old?.cancel()
                 audition = scope.launch {
                     var sink: PlatformOutput? = null
                     try {
-                        val bank = withContext(Dispatchers.Default) { loadSamples(preview = instrument) }
+                        old?.join()
+                        val bank = withContext(Dispatchers.Default) {
+                            mutableMapOf<String,List<Sample>>().also {
+                                loadRequiredSamples(it,preview = instrument,previewOnly = true)
+                            }
+                        }
+                        ensureActive()
                         val out = PlatformOutput(44100)
                         sink = out
                         out.start()
                         withContext(Dispatchers.Default) {
                             val renderer = PcmRenderer(44100,bank)
-                            renderer.enqueue(listOf(RenderEvent(0,44100,60,0.8,instrument)))
-                            val previewRetainUntil = mutableMapOf<String,Long>()
-                    val buffer = FloatArray(1024)
-                            repeat(150) {
+                            val events = phrase.events(44100,0)
+                            renderer.enqueue(events)
+                            val end = events.maxOf { it.frame+it.length } +
+                                (44100*(instrument.envelope.release+0.25).coerceIn(0.4,3.0)).toLong()
+                            val buffer = FloatArray(1024)
+                            while (renderer.frame < end) {
                                 ensureActive()
                                 renderer.render(buffer)
                                 out.write(buffer)
@@ -427,7 +466,13 @@ class PlaybackController {
         if (absent.isNotEmpty()) { requestPacks(mutable.value.config,absent,true); return }
         if (mutable.value.status == PlayStatus.Playing || mutable.value.status == PlayStatus.Loading) return
         if (mutable.value.status == PlayStatus.Paused) {
-            output?.start(); status(PlayStatus.Playing); return
+            scope.launch {
+                audition?.cancelAndJoin()
+                if (mutable.value.status == PlayStatus.Paused) {
+                    output?.start(); status(PlayStatus.Playing)
+                }
+            }
+            return
         }
         status(PlayStatus.Loading)
         job = scope.launch {
@@ -474,6 +519,10 @@ class PlaybackController {
                     val visualTimeline = mutableListOf<Timeline>()
                     val previewRetainUntil = mutableMapOf<String,Long>()
                     val buffer = FloatArray(1024)
+                    val previewBuffer = FloatArray(buffer.size)
+                    var livePreview: PcmRenderer? = null
+                    var previewEnd = 0L
+                    var previewDuck = 1.0
                     var lastVisualFrame = -rate.toLong()
                     var lastRouteCheck = -rate.toLong()
                     var bluetoothRoute = false
@@ -568,10 +617,14 @@ class PlaybackController {
                         } else if (!config.evolution.enabled || config.evolution.amount <= 0) {
                             appliedEvolution = evolutionRevision.value
                         }
-                        previews.tryReceive().getOrNull()?.let { instrument ->
-                            withContext(Dispatchers.Default) { loadRequiredSamples(bank,preview = instrument) }
-                            instrument.sample?.let { previewRetainUntil[it] = renderer.frame+rate*2L }
-                            renderer.enqueue(listOf(RenderEvent(renderer.frame+512,rate.toLong(),60,0.8,instrument)))
+                        previews.tryReceive().getOrNull()?.let { phrase ->
+                            val instrument = phrase.instrument
+                            withContext(Dispatchers.Default) { loadRequiredSamples(bank,preview = instrument,previewOnly = true) }
+                            val events = phrase.events(rate,0)
+                            livePreview = PcmRenderer(rate,bank,voices = 8).also { it.enqueue(events) }
+                            previewEnd = events.maxOf { it.frame+it.length } +
+                                (rate*(instrument.envelope.release+0.25).coerceIn(0.4,3.0)).toLong()
+                            instrument.sample?.let { previewRetainUntil[it] = renderer.frame+previewEnd+rate }
                         }
                         val lookahead = (rate*60.0/config.bpm * config.meter.ticks/QUARTER *
                             if (visualEnabled.value) 4 else 2).toLong()
@@ -791,6 +844,15 @@ class PlaybackController {
                                 chords = playing.segment.chords.map { mark -> mark.second }, preview = playing.segment.events) }
                         }
                         renderer.render(buffer)
+                        val preview = livePreview
+                        if (preview != null || previewDuck < 0.9999) {
+                            if (preview != null) preview.render(previewBuffer) else previewBuffer.fill(0f)
+                            for (n in buffer.indices) {
+                                if (n % 2 == 0) previewDuck += ((if (preview != null) 0.3 else 1.0)-previewDuck)*0.003
+                                buffer[n] = (buffer[n]*previewDuck+previewBuffer[n]).coerceIn(-1.0,1.0).toFloat()
+                            }
+                            if (preview != null && preview.frame >= previewEnd) livePreview = null
+                        }
                         meterHistory.record(renderer.frame,renderer.meter)
                         sink.write(buffer)
                     }
