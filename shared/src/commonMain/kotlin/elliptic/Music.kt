@@ -25,7 +25,7 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
     Major9(listOf(0,4,7,11,14)), Minor9(listOf(0,3,7,10,14)), Dominant9(listOf(0,4,7,10,14))
 }
 @Serializable enum class Texture { Blocks, Arpeggio, Off, Stabs, Metered }
-@Serializable enum class BassPattern { Root, RootFifth, Walking, House, Metered, ChillHop, DrumAndBass, Dancefloor, Neuro, DanceDnB, Dancehall, NeuroAnswer }
+@Serializable enum class BassPattern { Root, RootFifth, Walking, House, Metered, ChillHop, DrumAndBass, Dancefloor, Neuro, DanceDnB, Dancehall, NeuroAnswer, NeuroMid }
 @Serializable enum class DrumGroove { Off, DeepHouse, ChillHop, Backbeat, Latin, DrumAndBass, Dancefloor, Neuro, DanceDnB, Dancehall }
 @Serializable enum class DrumKit { Synth, Liquid, House, Dusty, Studio }
 @Serializable enum class Drum { Kick, Clap, Hat, ClosedHat, Snare, Rim, OpenHat }
@@ -116,7 +116,8 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
     val evolution: EvolutionSettings = EvolutionSettings(), val tracks: List<MusicTrack>? = null,
     val drumKit: DrumKit = DrumKit.Synth,
     val melodyEngine: MelodyEngine = MelodyEngine.Legacy,
-    val leapRecovery: Double = 0.65, val melodyTemperature: Double = 1.0
+    val leapRecovery: Double = 0.65, val melodyTemperature: Double = 1.0,
+    val dnbPhrasePlanner: Boolean = false
 ) {
     fun validated(): GenerationConfig {
         val m = meter.takeIf { it.numerator in 1..12 && it.denominator in listOf(2,4,8,16) } ?: Meter()
@@ -262,7 +263,9 @@ class CompositionEngine {
             (0 until 4).map { i ->
                 ScoreEvent(Voice.Harmony,60,end-beat+i*beat/4,beat/8,
                     0.35+i*0.08,Drum.Snare)
-            }
+            }.filterNot { fill -> c.dnbPhrasePlanner && raw.events.any {
+                it.drum == fill.drum && it.start == fill.start
+            } }
         } else emptyList()
         val events = (raw.events.filter { it.voice != Voice.Melody || it.drum != null || it.response } + melody + fills)
             .filter { if (it.drum != null) section.drums else it.voice in section.layers }
@@ -426,6 +429,10 @@ class CompositionEngine {
         var lastMelodyEnd = -1L
         for (bar in 0 until c.phraseBars) {
             val globalBar = state.bar+bar
+            val sectionBar = if (c.dnbPhrasePlanner && c.arrangement.enabled) {
+                val position = c.arrangement.position(globalBar,c.phraseBars)
+                position.phrase.toLong()*c.phraseBars + globalBar%c.phraseBars
+            } else globalBar
             val at = start+bar.toLong()*barTicks
             if (c.fixedChord) degree = c.progression.first()
             else if (c.randomHarmony) {
@@ -468,7 +475,17 @@ class CompositionEngine {
                     }
                 }
             }
-            if (c.bassPattern == BassPattern.DrumAndBass) {
+            val useDnbPlan = c.dnbPhrasePlanner && c.meter.numerator == 4 && c.meter.denominator == 4
+            fun plannedBass(notes: List<DnbPhraseNote>) {
+                for (note in notes) {
+                    val unit = QUARTER/4
+                    events += ScoreEvent(Voice.Bass,(bassRoot+note.pitch).coerceIn(0,127),
+                        at+note.step*unit,note.length*unit,note.level)
+                }
+            }
+            if (c.bassPattern == BassPattern.DrumAndBass && useDnbPlan)
+                plannedBass(DnbPhrasePlanner.bar(c.seed,globalBar,c.drumVariation,sectionBar).sub)
+            else if (c.bassPattern == BassPattern.DrumAndBass) {
                 val offsets = listOf(0, QUARTER*3/2, QUARTER*5/2, QUARTER*7/2)
                 val notes = listOf(bassRoot, bassRoot, bassRoot+12, bassRoot)
                 offsets.forEachIndexed { index, offset ->
@@ -480,7 +497,15 @@ class CompositionEngine {
                 }
             }
             if (c.bassPattern in dnbBassPatterns) {
-                dnbBassNotes(c.bassPattern,globalBar).forEach { note ->
+                if (useDnbPlan) {
+                    val plan = DnbPhrasePlanner.bar(c.seed,globalBar,c.drumVariation,sectionBar)
+                    val notes = when(c.bassPattern) {
+                        BassPattern.NeuroMid -> plan.mid
+                        BassPattern.NeuroAnswer -> plan.answer
+                        else -> plan.sub
+                    }
+                    plannedBass(notes)
+                } else dnbBassNotes(c.bassPattern,globalBar).forEach { note ->
                     val offset = note.eighths*QUARTER/2
                     val duration = (note.length*QUARTER/2).toInt()
                     if (offset < barTicks) events += ScoreEvent(Voice.Bass,(bassRoot+note.pitch).coerceIn(0,127),
@@ -502,7 +527,7 @@ class CompositionEngine {
                     BassPattern.Walking -> if (bassStep%2 == 0) bassRoot else c.pitch(degree+1,2)
                     BassPattern.House -> bassRoot
                     BassPattern.Metered -> bassRoot
-                    BassPattern.ChillHop, BassPattern.DrumAndBass, BassPattern.Dancefloor, BassPattern.Neuro, BassPattern.DanceDnB, BassPattern.Dancehall, BassPattern.NeuroAnswer -> bassRoot
+                    BassPattern.ChillHop, BassPattern.DrumAndBass, BassPattern.Dancefloor, BassPattern.Neuro, BassPattern.DanceDnB, BassPattern.Dancehall, BassPattern.NeuroAnswer, BassPattern.NeuroMid -> bassRoot
                 }
                 events += ScoreEvent(Voice.Bass,p.coerceIn(0,127),at+bassAt,(dur*0.92).toInt().coerceAtLeast(1),0.7)
                 bassAt += dur; bassStep++
@@ -566,11 +591,21 @@ class CompositionEngine {
             } else if (c.drumGroove != DrumGroove.Off && c.drumLevel > 0) {
                 when (c.drumGroove) {
                     DrumGroove.Dancefloor, DrumGroove.Neuro, DrumGroove.DanceDnB, DrumGroove.Dancehall -> {
-                        dnbDrumHits(c.drumGroove,globalBar,c.drumVariation).forEach { hit ->
+                        val hits = if (c.dnbPhrasePlanner &&
+                            c.meter.numerator == 4 && c.meter.denominator == 4)
+                            dnbPlannedDrums(c.seed,globalBar,c.drumVariation,sectionBar)
+                            else dnbDrumHits(c.drumGroove,globalBar,c.drumVariation)
+                        hits.forEach { hit ->
                             drum(hit.kind,hit.sixteenths*QUARTER/4,hit.length*QUARTER/4,hit.level)
                         }
                     }
                     DrumGroove.DrumAndBass -> {
+                        if (useDnbPlan) {
+                            dnbPlannedDrums(c.seed,globalBar,c.drumVariation,sectionBar).forEach { hit ->
+                                drum(hit.kind,hit.sixteenths*QUARTER/4,hit.length*QUARTER/4,hit.level)
+                            }
+                            continue
+                        }
                         // Two step break with a stable backbeat and alternating kick syncopation.
                         val kicks = if (globalBar%2 == 0L) listOf(0,QUARTER*5/2)
                             else listOf(0,QUARTER*3/2,QUARTER*5/2)

@@ -33,7 +33,8 @@ internal fun modernDnb(name: String): GenerationConfig {
     tracks += MusicTrack("mid","Mid bass",TrackRole.Bass,
         synth(if (index == 1) SynthTimbre.Growl else SynthTimbre.Reese,
             if (index == 1) 0.34 else 0.29,0.0,if (index == 1) 3300.0 else 2100.0,stab,
-            if (index == 1) 0.9 else 0.65),follows = "sub",transpose = 12,sections = full)
+            if (index == 1) 0.9 else 0.65),follows = if (index == 1) null else "sub",
+        bassPattern = if (index == 1) BassPattern.NeuroMid else null,transpose = 12,sections = full)
     when(index) {
         0 -> {
             tracks += MusicTrack("hook","Synth hook",TrackRole.Melody,synth(SynthTimbre.Supersaw,0.28,-0.1,4900.0,pluck,0.6,0.45),
@@ -86,6 +87,7 @@ internal fun modernDnb(name: String): GenerationConfig {
         density = if (index == 1) 0.33 else 0.48,restChance = 0.42,syncopation = 0.68,
         motifBars = 2,phraseBars = 4,periodPhrases = 2,lowOctave = 4,highOctave = 5,
         stepWeight = 0.8,maxLeap = 7,gate = 0.78,tracks = tracks,seed = 91374021+index*13471,
+        dnbPhrasePlanner = index == 1,
         arrangement = ArrangementSettings(style = ArrangementStyle.Dance,automatic = false,sections = arrangement),
         evolution = EvolutionSettings(amount = 0.10,phrasesPerChange = 16,maxGroupsPerChange = 2,
             rules = listOf(EvolutionKey.DrumGrooveChoice,EvolutionKey.BassPatternChoice,EvolutionKey.BassSound,

@@ -85,8 +85,9 @@ Each slice is a separate planning and review unit. The listed exit evidence
 determines readiness for the next dependent slice.
 
 Slice A has an [offline baseline](dnb-phase-1-results.md) and a
-[listening review plan](dnb-phase-1-baseline-plan.md). Phone listening sign-off
-remains pending.
+[listening review plan](dnb-phase-1-baseline-plan.md). The user approved Phase 1.
+Slice B is implemented for Neuro. See the [Phase 2 results](dnb-phase-2-results.md)
+for measurements and the remaining listening review.
 
 | Slice | Deliverable | Dependency and exit evidence |
 |---|---|---|

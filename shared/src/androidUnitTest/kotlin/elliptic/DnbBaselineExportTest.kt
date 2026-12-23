@@ -46,7 +46,11 @@ class DnbBaselineExportTest {
         val dir = File(destination).absoluteFile
         require(dir.mkdirs() || dir.isDirectory)
         val rate = 44100
-        val names = listOf("Neuro DnB","Atmospheric Liquid DnB")
+        val available = listOf("Neuro DnB","Atmospheric Liquid DnB")
+        val names = System.getenv("DNB_BASELINE_PRESET")?.let { selected ->
+            require(selected in available) { "Unknown baseline preset: $selected" }
+            listOf(selected)
+        } ?: available
         val seeds = listOf(101,202,303)
         val json = Json { prettyPrint = true; encodeDefaults = true }
         for (name in names) {

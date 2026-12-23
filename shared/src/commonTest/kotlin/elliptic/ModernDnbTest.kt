@@ -20,7 +20,9 @@ class ModernDnbTest {
             assertTrue(tracks.size <= MAX_TRACKS)
             assertEquals(tracks.size,tracks.map { it.id }.distinct().size)
             assertTrue(tracks.any { it.id == "sub" && it.evolution == TrackEvolution.Fixed })
-            assertTrue(tracks.any { it.id == "mid" && it.follows == "sub" })
+            assertTrue(tracks.any { it.id == "mid" &&
+                if (name == "Neuro DnB") it.bassPattern == BassPattern.NeuroMid && it.follows == null
+                else it.follows == "sub" })
             val json = Json { encodeDefaults = true }
             assertEquals(c,json.decodeFromString<GenerationConfig>(json.encodeToString(c)))
         }

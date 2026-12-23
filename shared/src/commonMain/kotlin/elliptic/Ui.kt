@@ -675,6 +675,13 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                     }
                 }
                 3 -> {
+                    Toggle("DnB phrase planner",c.dnbPhrasePlanner) {
+                        controller.configure(c.copy(dnbPhrasePlanner = it))
+                    }
+                    if (c.dnbPhrasePlanner) SubControls {
+                        Text("Coordinates DnB drum and bass patterns in a 16 bar arc. Requires 4/4.",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
                     ArrangementEditor(c.arrangement,state.bar,c.phraseBars) {
                         controller.configure(c.copy(arrangement = it,
                             phraseBars = if (it.form != MusicalForm.StyleDefault && it.automatic) 4 else c.phraseBars))
