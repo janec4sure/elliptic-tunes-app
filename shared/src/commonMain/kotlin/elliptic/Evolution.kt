@@ -295,8 +295,7 @@ class EvolutionPlanner {
         if (EvolutionGroup.Drums in groups) c = c.copy(drumsEnabled = next.drumsEnabled,drumGroove = next.drumGroove)
         if (EvolutionGroup.Instruments in groups) for (v in Voice.entries) {
             val a = c.instrument(v); val b = next.instrument(v)
-            c = EvolutionValues.instrument(c,v,a.copy(sample = b.sample,timbre = b.timbre,wave = b.wave,
-                envelope = b.envelope,harmonicContent = b.harmonicContent))
+            c = EvolutionValues.instrument(c,v,a.withSoundFrom(b))
         }
         return c
     }
@@ -418,8 +417,7 @@ class EvolutionPlanner {
             val sounds = EvolutionSounds.selected(settings,voice).filter { it.sample == null || InstrumentCatalog.find(it.sample) != null }
             if (key == changedSound && sounds.isNotEmpty() && hash(base.seed,phrase,key.ordinal) < amount*0.65) {
                 val sound = EvolutionSounds.pick(sounds,voice,hash(base.seed,phrase,key.ordinal+100))
-                c = EvolutionValues.instrument(c,voice,i.copy(sample = sound.sample,timbre = sound.timbre,
-                    wave = sound.wave,envelope = sound.envelope,harmonicContent = sound.harmonicContent))
+                c = EvolutionValues.instrument(c,voice,i.withSoundFrom(sound))
             }
         }
         fun pickIndex(size: Int, key: EvolutionKey) = (hash(base.seed,phrase,key.ordinal)*size).toInt().coerceIn(0,size-1)

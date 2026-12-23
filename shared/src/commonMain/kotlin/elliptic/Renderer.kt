@@ -94,8 +94,10 @@ fun decodeWave(bytes: ByteArray, root: Int): Sample {
 }
 
 data class RenderEvent(val frame: Long, val length: Long, val pitch: Int, val velocity: Double, val instrument: Instrument,
-    val drum: Drum? = null, val layer: Voice = Voice.Melody, val fadeInFrames: Int = 0, val trackId: String? = null)
+    val drum: Drum? = null, val layer: Voice = Voice.Melody, val fadeInFrames: Int = 0, val trackId: String? = null,
+    val bpm: Double = 120.0)
 private class Slot {
+    var bassVoice: BassMidVoice? = null
     val vocalPartials = DoubleArray(24)
     var active = false
     var age = 0L
@@ -275,13 +277,20 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                 s.targetLevel = i.gain
                 val stereo = s.sample?.right != null
                 val spatial = spatialInstrument(s.trackId,s.layer) ?: i
-                s.targetLeft = if (stereo) sqrt(1-spatial.pan.coerceAtLeast(0.0)) else sqrt((1-spatial.pan)/2)
-                s.targetRight = if (stereo) sqrt(1+spatial.pan.coerceAtMost(0.0)) else sqrt((1+spatial.pan)/2)
+                if (s.inst.timbre == SynthTimbre.FoundationMid)
+                    s.bassVoice?.update(i.bassDesign,i.cutoff,spatial.stereoWidth,scene.config.bpm.toDouble())
+                val pan = if (s.inst.timbre == SynthTimbre.FoundationSub) 0.0 else spatial.pan
+                s.targetLeft = if (stereo) sqrt(1-pan.coerceAtLeast(0.0)) else sqrt((1-pan)/2)
+                s.targetRight = if (stereo) sqrt(1+pan.coerceAtMost(0.0)) else sqrt((1+pan)/2)
                 s.targetWidth = spatial.stereoWidth; s.targetSpread = spatial.synthSpread
                 val omega = 2*PI*i.cutoff.coerceAtMost(rate*0.45)/rate
                 val cosine = cos(omega); val alpha = sin(omega)/(2*i.resonance); val norm = 1/(1+alpha)
-                s.tb0 = (1-cosine)*0.5*norm; s.tb1 = (1-cosine)*norm; s.tb2 = s.tb0
-                s.ta1 = -2*cosine*norm; s.ta2 = (1-alpha)*norm
+                if (s.inst.timbre in setOf(SynthTimbre.FoundationMid,SynthTimbre.FoundationSub)) {
+                    s.tb0 = 1.0; s.tb1 = 0.0; s.tb2 = 0.0; s.ta1 = 0.0; s.ta2 = 0.0
+                } else {
+                    s.tb0 = (1-cosine)*0.5*norm; s.tb1 = (1-cosine)*norm; s.tb2 = s.tb0
+                    s.ta1 = -2*cosine*norm; s.ta2 = (1-alpha)*norm
+                }
                 s.ramp = (rate*0.08).toInt().coerceAtLeast(1)
             }
         }
@@ -330,14 +339,17 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         }
         for (s in slots) if (s.active && (s.drum == null || s.trackId != null)) {
             val i = spatialInstrument(s.trackId,s.layer) ?: continue
+            if (s.inst.timbre == SynthTimbre.FoundationMid)
+                s.bassVoice?.update(i.bassDesign,i.cutoff,i.stereoWidth,config.bpm.toDouble())
             s.targetWidth = i.stereoWidth; s.targetSpread = i.synthSpread
             if (s.ramp == 0) {
                 s.targetLevel = s.level
                 s.tb0 = s.b0; s.tb1 = s.b1; s.tb2 = s.b2; s.ta1 = s.a1; s.ta2 = s.a2
             }
             val stereo = s.sample?.right != null
-            s.targetLeft = if (stereo) sqrt(1-i.pan.coerceAtLeast(0.0)) else sqrt((1-i.pan)/2)
-            s.targetRight = if (stereo) sqrt(1+i.pan.coerceAtMost(0.0)) else sqrt((1+i.pan)/2)
+            val pan = if (s.inst.timbre == SynthTimbre.FoundationSub) 0.0 else i.pan
+            s.targetLeft = if (stereo) sqrt(1-pan.coerceAtLeast(0.0)) else sqrt((1-pan)/2)
+            s.targetRight = if (stereo) sqrt(1+pan.coerceAtMost(0.0)) else sqrt((1+pan)/2)
             s.ramp = (rate*0.08).toInt().coerceAtLeast(1)
         }
     }
@@ -462,13 +474,22 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
         val spatial = spatialInstrument(e.trackId,e.layer) ?: i
         s.width = spatial.stereoWidth; s.targetWidth = spatial.stereoWidth
         s.spread = spatial.synthSpread; s.targetSpread = spatial.synthSpread
+        if (i.sample == null && i.timbre == SynthTimbre.FoundationMid) {
+            val voice = s.bassVoice ?: BassMidVoice(rate).also { s.bassVoice = it }
+            voice.start(i.bassDesign,i.cutoff,spatial.stereoWidth,e.bpm,e.frame)
+        }
         val omega = 2.0*PI*i.cutoff.coerceAtMost(rate*0.45)/rate
         val cosine = cos(omega)
         val alpha = sin(omega)/(2.0*i.resonance)
         val norm = 1.0/(1.0+alpha)
         s.b0 = (1.0-cosine)*0.5*norm; s.b1 = (1.0-cosine)*norm; s.b2 = s.b0
         s.a1 = -2.0*cosine*norm; s.a2 = (1.0-alpha)*norm
-        if (s.sample?.right != null) {
+        if (i.sample == null && i.timbre in setOf(SynthTimbre.FoundationMid,SynthTimbre.FoundationSub)) {
+            s.b0 = 1.0; s.b1 = 0.0; s.b2 = 0.0; s.a1 = 0.0; s.a2 = 0.0
+        }
+        if (i.timbre == SynthTimbre.FoundationSub && i.sample == null) {
+            s.left = sqrt(0.5); s.right = sqrt(0.5)
+        } else if (s.sample?.right != null) {
             s.left = sqrt(1-spatial.pan.coerceAtLeast(0.0)); s.right = sqrt(1+spatial.pan.coerceAtMost(0.0))
         } else {
             s.left = sqrt((1.0-spatial.pan)/2.0); s.right = sqrt((1.0+spatial.pan)/2.0)
@@ -605,6 +626,8 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                 val color = s.inst.harmonicContent*2
                 (partial(1)+color*(0.22*partial(2)+0.08*partial(3)))*0.85
             }
+            SynthTimbre.FoundationSub -> sin(2*PI*p)
+            SynthTimbre.FoundationMid -> 0.0 // Rendered as a stereo voice in render().
             SynthTimbre.Supersaw, SynthTimbre.CloudPad -> {
                 val spread = 0.001+0.009*s.inst.harmonicContent
                 fun saw(ratio: Double): Double {
@@ -730,6 +753,13 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                         signalL = mid+side; signalR = mid-side; stereo = true
                     } else { signalL = left; signalR = left }
                     s.samplePos += s.sampleStep
+                } else if (s.inst.timbre == SynthTimbre.FoundationMid) {
+                    val voice = requireNotNull(s.bassVoice)
+                    voice.process(s.step)
+                    signalL = voice.left; signalR = voice.right; stereo = true
+                } else if (s.inst.timbre == SynthTimbre.FoundationSub) {
+                    signalL = sin(2*PI*s.phase); signalR = signalL
+                    s.phase = (s.phase+s.step)%1.0
                 } else {
                     val center = synthSignal(s)
                     val lowGuard = ((s.step*rate-80.0)/170.0).coerceIn(0.0,1.0)

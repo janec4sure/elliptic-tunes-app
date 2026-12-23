@@ -88,7 +88,8 @@ class DnbBaselineExportTest {
                             else if (e.response && e.trackId == null) c.melody.copy(sample = "shakuhachi",
                                 envelope = InstrumentCatalog.find("shakuhachi")!!.envelope,gain = c.melody.gain*0.7)
                             else c.instrumentFor(e).let { it.copy(cutoff = (it.cutoff*e.toneFactor).coerceAtLeast(40.0)) }
-                        events += RenderEvent(at,(stop-at).coerceAtLeast(1),e.pitch,e.velocity,inst,e.drum,e.voice,trackId = e.trackId)
+                        events += RenderEvent(at,(stop-at).coerceAtLeast(1),e.pitch,e.velocity,inst,e.drum,e.voice,
+                            trackId = e.trackId,bpm = tempo)
                     }
                     frame = clock.frameAt(tick+config.phraseBars.toLong()*config.meter.ticks).roundToLong()
                     tempo = targetTempo

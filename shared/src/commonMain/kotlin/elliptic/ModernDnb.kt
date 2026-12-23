@@ -28,10 +28,12 @@ internal fun modernDnb(name: String): GenerationConfig {
     drum("tops","Hats",setOf(Drum.Hat,Drum.ClosedHat,Drum.OpenHat),0.48,0.19)
     drum("perc","Percussion",setOf(Drum.Rim),if (index == 3) 0.67 else 0.38,-0.25,0.08)
     tracks += MusicTrack("sub","Sub",TrackRole.Bass,
-        synth(SynthTimbre.Basic,0.72,0.0,160.0,Envelope(0.009,0.12,0.85,0.07)).copy(wave = Wave.Sine),
+        synth(if (index == 1) SynthTimbre.FoundationSub else SynthTimbre.Basic,
+            if (index == 1) 0.68 else 0.72,0.0,160.0,Envelope(0.009,0.12,0.85,0.07)).copy(wave = Wave.Sine),
         bassPattern = bassPattern,sections = full,evolution = TrackEvolution.Fixed)
     tracks += MusicTrack("mid","Mid bass",TrackRole.Bass,
-        if (index == 1) sample("stereo-growl",0.34,0.0,3300.0) else
+        if (index == 1) synth(SynthTimbre.FoundationMid,0.58,0.0,2600.0,stab,0.65)
+            .copy(stereoWidth = 0.85,bassDesign = BassDesign(character = BassCharacter.Neuro)) else
             synth(SynthTimbre.Reese,0.29,0.0,2100.0,stab,0.65),follows = if (index == 1) null else "sub",
         bassPattern = if (index == 1) BassPattern.NeuroMid else null,transpose = 12,sections = full)
     when(index) {
@@ -47,7 +49,10 @@ internal fun modernDnb(name: String): GenerationConfig {
         }
         1 -> {
             tracks += MusicTrack("growl","Growl answer",TrackRole.Bass,
-                synth(SynthTimbre.Reese,0.22,0.0,2800.0,pluck,0.9),bassPattern = BassPattern.NeuroAnswer,transpose = 12,sections = drops)
+                synth(SynthTimbre.FoundationMid,0.30,0.0,3100.0,pluck,0.9)
+                    .copy(stereoWidth = 0.8,bassDesign = BassDesign(character = BassCharacter.Reese,
+                        movement = 0.55,division = BassDivision.Beat)),
+                bassPattern = BassPattern.NeuroAnswer,transpose = 12,sections = drops)
             tracks += MusicTrack("metal","Metallic motif",TrackRole.Melody,synth(SynthTimbre.Growl,0.17,-0.16,4800.0,pluck,0.8),
                 melodyPart = MelodyPart.Hook,sections = full,delaySend = 0.08)
             tracks += MusicTrack("fx","Distant texture",TrackRole.Atmosphere,synth(SynthTimbre.CloudPad,0.07,0.2,1800.0,pad),
@@ -92,7 +97,8 @@ internal fun modernDnb(name: String): GenerationConfig {
             rules = listOf(EvolutionKey.DrumGrooveChoice,EvolutionKey.BassPatternChoice,EvolutionKey.BassSound,
                 EvolutionKey.Tempo).associateWith { EvolutionRule(EvolutionMode.Fixed) },
             melodySets = listOf(InstrumentSet(name,tracks.filter { it.role == TrackRole.Melody }.map { it.instrument })),
-            bassSets = listOf(InstrumentSet(name,tracks.filter { it.role == TrackRole.Bass }.map { it.instrument })),
+            bassSets = listOf(InstrumentSet(name,tracks.filter { it.role == TrackRole.Bass &&
+                it.instrument.timbre != SynthTimbre.FoundationSub }.map { it.instrument })),
             harmonySets = listOf(InstrumentSet(name,tracks.filter { it.role == TrackRole.Harmony }.map { it.instrument }
                 .ifEmpty { listOf(Instrument(timbre = SynthTimbre.CloudPad)) })),
             melodySet = name,bassSet = name,harmonySet = name))

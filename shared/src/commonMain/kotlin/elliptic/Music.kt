@@ -64,7 +64,22 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
     fun validated() = copy(warmth = warmth.coerceIn(0.0,1.0), noise = noise.coerceIn(0.0,1.0),
         flutter = flutter.coerceIn(0.0,1.0))
 }
-@Serializable enum class SynthTimbre { Basic, ElectricPiano, WarmBass, Supersaw, Pluck, CloudPad, DrawbarOrgan, MutedGuitar, VocalFormant, Reese, Growl }
+@Serializable enum class SynthTimbre { Basic, ElectricPiano, WarmBass, Supersaw, Pluck, CloudPad, DrawbarOrgan, MutedGuitar, VocalFormant, Reese, Growl, FoundationSub, FoundationMid }
+@Serializable enum class BassCharacter { Warm, Reese, Neuro }
+@Serializable enum class BassDivision(val beats: Double) {
+    Half(0.5), Beat(1.0), TwoBeats(2.0), FourBeats(4.0)
+}
+@Serializable data class BassDesign(
+    val character: BassCharacter = BassCharacter.Reese, val movement: Double = 0.35,
+    val detuneCents: Double = 9.0, val highPassHz: Double = 110.0,
+    val sync: Boolean = true, val division: BassDivision = BassDivision.TwoBeats,
+    val rateHz: Double = 0.7
+) {
+    fun validated() = copy(movement = movement.takeIf { it.isFinite() }?.coerceIn(0.0,1.0) ?: 0.35,
+        detuneCents = detuneCents.takeIf { it.isFinite() }?.coerceIn(0.0,24.0) ?: 9.0,
+        highPassHz = highPassHz.takeIf { it.isFinite() }?.coerceIn(60.0,250.0) ?: 110.0,
+        rateHz = rateHz.takeIf { it.isFinite() }?.coerceIn(0.1,8.0) ?: 0.7)
+}
 @Serializable data class Instrument(
     val wave: Wave = Wave.Triangle, val sample: String? = null,
     val envelope: Envelope = Envelope(), val gain: Double = 0.6, val pan: Double = 0.0,
@@ -72,8 +87,15 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
     val effects: Effects = Effects(), val timbre: SynthTimbre = SynthTimbre.Basic,
     val harmonicContent: Double = 0.5,
     val stereoWidth: Double = 1.0, val synthSpread: Double = 0.0,
-    val chorus: ChorusSettings = ChorusSettings()
+    val chorus: ChorusSettings = ChorusSettings(), val bassDesign: BassDesign = BassDesign()
 )
+/** Transfer sound identity while retaining the track's mix settings. */
+internal fun Instrument.withSoundFrom(sound: Instrument): Instrument {
+    val mid = sound.sample == null && sound.timbre == SynthTimbre.FoundationMid
+    return copy(sample = sound.sample,timbre = sound.timbre,wave = sound.wave,envelope = sound.envelope,
+        harmonicContent = sound.harmonicContent,bassDesign = if (mid) sound.bassDesign else bassDesign,
+        cutoff = if (mid) sound.cutoff else cutoff,stereoWidth = if (mid) sound.stereoWidth else stereoWidth)
+}
 @Serializable data class WeightedDuration(val ticks: Int, val weight: Double = 1.0)
 @Serializable data class GenerationConfig(
     val tonic: Int = 9, val scale: Scale = Scale.NaturalMinor,
@@ -126,7 +148,7 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
             harmonicContent = i.harmonicContent.coerceIn(0.0,1.0),
             stereoWidth = i.stereoWidth.coerceIn(0.0,1.0), synthSpread = i.synthSpread.coerceIn(0.0,1.0),
             octave = i.octave.coerceIn(-2,2), cutoff = i.cutoff.coerceIn(40.0,20000.0), resonance = i.resonance.coerceIn(0.5,8.0),
-            effects = i.effects.validated(), chorus = i.chorus.validated(),
+            effects = i.effects.validated(), chorus = i.chorus.validated(), bassDesign = i.bassDesign.validated(),
             envelope = i.envelope.let { Envelope(it.attack.coerceIn(0.001,5.0), it.decay.coerceIn(0.001,5.0), it.sustain.coerceIn(0.0,1.0), it.release.coerceIn(0.005,5.0)) }) }
         val lo = lowOctave.coerceIn(1,6)
         return copy(tracks = validTracks(), trackMix = trackMix.validated(), arrangement = arrangement.validated(), mixing = mixing.validated(), evolution = evolution.validated(), tonic = ((tonic % 12)+12)%12, bpm = bpm.coerceIn(40,240), meter = safeMeter,

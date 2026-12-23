@@ -88,6 +88,8 @@ Slice A has an [offline baseline](dnb-phase-1-results.md) and a
 [listening review plan](dnb-phase-1-baseline-plan.md). The user approved Phase 1.
 Slice B is implemented for Neuro. See the [Phase 2 results](dnb-phase-2-results.md)
 for measurements and the remaining listening review.
+Slice C is implemented. See the [Phase 3 results](dnb-phase-3-results.md)
+for bass diagnostics and the listening checklist.
 
 | Slice | Deliverable | Dependency and exit evidence |
 |---|---|---|

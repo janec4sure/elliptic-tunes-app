@@ -35,7 +35,8 @@ object InstrumentLibrary {
         else -> setOf(SoundUse.Melody,SoundUse.Harmony)
     }
     val sounds: List<LibrarySound> by lazy {
-        val patches = InstrumentCatalog.patches.filter { it.id !in retired }.map {
+        // Keep the old one-shot loadable for saved presets, outside pitched sound selection.
+        val patches = InstrumentCatalog.patches.filter { it.id !in retired && it.id != "stereo-growl" }.map {
             val family = family(it.id)
             val roles = if (it.id in setOf("pizzicato-bass","stereo-growl")) setOf(SoundUse.Bass)
                 else if (it.id.startsWith("pipe-organ-")) setOf(SoundUse.Melody,SoundUse.Harmony,SoundUse.Texture)
@@ -43,9 +44,21 @@ object InstrumentLibrary {
             LibrarySound(it.id,it.label,family,ImportedSounds.uses[it.id] ?: roles,Instrument(sample = it.id,envelope = it.envelope),it.pack)
         }
         val synths = SynthTimbre.entries.filter { it != SynthTimbre.Basic && it != SynthTimbre.DrawbarOrgan }.map {
-            val uses = if (it in setOf(SynthTimbre.WarmBass,SynthTimbre.Reese,SynthTimbre.Growl))
+            val uses = if (it in setOf(SynthTimbre.WarmBass,SynthTimbre.Reese,SynthTimbre.Growl,
+                    SynthTimbre.FoundationSub,SynthTimbre.FoundationMid))
                 setOf(SoundUse.Bass) else setOf(SoundUse.Melody,SoundUse.Harmony,SoundUse.Texture)
-            LibrarySound("synth-${it.name}",it.name,if (SoundUse.Bass in uses) SoundFamily.Bass else SoundFamily.Synths,uses,Instrument(timbre = it))
+            val label = when(it) {
+                SynthTimbre.FoundationSub -> "Sub · Sine"
+                SynthTimbre.FoundationMid -> "Mid bass · Synth"
+                else -> it.name
+            }
+            val sound = when(it) {
+                SynthTimbre.FoundationSub -> Instrument(timbre = it, envelope = Envelope(0.009,0.12,0.85,0.07))
+                SynthTimbre.FoundationMid -> Instrument(timbre = it,cutoff = 2600.0,stereoWidth = 0.7,
+                    envelope = Envelope(0.008,0.13,0.58,0.08))
+                else -> Instrument(timbre = it)
+            }
+            LibrarySound("synth-${it.name}",label,if (SoundUse.Bass in uses) SoundFamily.Bass else SoundFamily.Synths,uses,sound)
         }
         val waves = Wave.entries.map {
             LibrarySound("wave-${it.name}", "${it.name} wave",SoundFamily.Synths,

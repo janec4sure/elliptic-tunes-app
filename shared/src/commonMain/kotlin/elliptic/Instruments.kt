@@ -11,7 +11,7 @@ object InstrumentCatalog {
     private val cRoots = mapOf("C3" to 48,"C4" to 60,"C5" to 72)
     val patches = listOf(
         // Freesound CC0 stereo recording. Pitch is approximate for this modulated one-shot.
-        SamplePatch("stereo-growl","Bass growl · Stereo",null,mapOf("D2" to 38),
+        SamplePatch("stereo-growl","Legacy growl · FX one-shot",null,mapOf("D2" to 38),
             envelope = Envelope(0.006,0.12,0.72,0.08),stereo = true),
         SamplePatch("pizzicato-bass","Contrabass · Pizzicato",null,
             // VSCO labels contrabass at written pitch. Roots here use sounding MIDI pitch.

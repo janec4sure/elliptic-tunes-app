@@ -740,13 +740,42 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
 }
 
 @Composable private fun SpatialSoundControls(i: Instrument, change: (Instrument)->Unit) {
+    if (i.timbre == SynthTimbre.FoundationSub && i.sample == null) {
+        Text("Centered sine sub",style = MaterialTheme.typography.bodySmall)
+        return
+    }
     SliderSetting("Pan",i.pan,-1f..1f) { change(i.copy(pan = it)) }
-    if (InstrumentCatalog.find(i.sample)?.stereo == true) {
+    if (i.timbre == SynthTimbre.FoundationMid && i.sample == null) {
+        SliderSetting("Width",i.stereoWidth,0f..1f) { change(i.copy(stereoWidth = it)) }
+    } else if (InstrumentCatalog.find(i.sample)?.stereo == true) {
         SliderSetting("Width",i.stereoWidth,0f..1f) { change(i.copy(stereoWidth = it)) }
         SubControls { Text("0% folds to mono. 100% preserves the recording.",style = MaterialTheme.typography.bodySmall) }
     } else if (i.sample == null) {
         SliderSetting("Synth spread",i.synthSpread,0f..1f) { change(i.copy(synthSpread = it)) }
         SubControls { Text("Detuned voices widen the synth above the low bass range.",style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+@Composable private fun BassDesignControls(i: Instrument, change: (Instrument)->Unit) {
+    val b = i.bassDesign
+    fun set(value: BassDesign) = change(i.copy(bassDesign = value))
+    FieldLabel("Bass character")
+    Choices { BassCharacter.entries.forEach { Choice(it.name,b.character == it) { set(b.copy(character = it)) } } }
+    SliderSetting("Movement",b.movement,0f..1f) { set(b.copy(movement = it)) }
+    AdvancedControls("bass movement") {
+        SubControls {
+            SliderSetting("Detune (cents)",b.detuneCents,0f..24f) { set(b.copy(detuneCents = it)) }
+            SliderSetting("High-pass (Hz)",b.highPassHz,60f..250f) { set(b.copy(highPassHz = it)) }
+            Toggle("Tempo sync",b.sync) { set(b.copy(sync = it)) }
+            SubControls {
+                if (b.sync) {
+                    FieldLabel("Movement period")
+                    Choices { BassDivision.entries.forEach { Choice("${it.beats} beats",b.division == it) {
+                        set(b.copy(division = it))
+                    } } }
+                } else SliderSetting("Rate (Hz)",b.rateHz,0.1f..8f) { set(b.copy(rateHz = it)) }
+            }
+        }
     }
 }
 
@@ -1774,15 +1803,17 @@ private fun trackColor(role: TrackRole): Color = when (role) {
         val selected = InstrumentLibrary.sounds.firstOrNull { it.id == InstrumentLibrary.id(t.instrument) }
         OutlinedButton(onClick = { soundMenu = true }) { Text(selected?.label ?: InstrumentLibrary.id(t.instrument)) }
         if (soundMenu) InstrumentBrowser(onDismiss = { soundMenu = false }, onSelect = { sound ->
-            update(t.copy(instrument = t.instrument.copy(sample = sound.instrument.sample,
-                timbre = sound.instrument.timbre,wave = sound.instrument.wave,envelope = sound.instrument.envelope)))
+            update(t.copy(instrument = t.instrument.withSoundFrom(sound.instrument)))
             soundMenu = false
         })
     } else Text("Synthesized drum kit")
     SliderSetting("Gain",t.instrument.gain,0f..1f) { update(t.copy(instrument = t.instrument.copy(gain = it))) }
     if (t.role == TrackRole.Drums)
         SliderSetting("Pan",t.instrument.pan,-1f..1f) { update(t.copy(instrument = t.instrument.copy(pan = it))) }
-    SliderSetting("Low-pass cutoff",t.instrument.cutoff,40f..20000f) { update(t.copy(instrument = t.instrument.copy(cutoff = it))) }
+    if (t.instrument.sample != null || t.instrument.timbre != SynthTimbre.FoundationSub)
+        SliderSetting("Low-pass cutoff",t.instrument.cutoff,40f..20000f) { update(t.copy(instrument = t.instrument.copy(cutoff = it))) }
+    if (t.instrument.sample == null && t.instrument.timbre == SynthTimbre.FoundationMid)
+        BassDesignControls(t.instrument) { update(t.copy(instrument = it)) }
     if (t.role != TrackRole.Drums) {
         AdvancedControls("sound shaping") {
           SubControls {
@@ -1796,7 +1827,8 @@ private fun trackColor(role: TrackRole): Color = when (role) {
                 } }
             }
             SliderSetting("Octave",t.instrument.octave.toDouble(),-2f..2f) { update(t.copy(instrument = t.instrument.copy(octave = it.roundToInt()))) }
-            SliderSetting("Harmonic content",t.instrument.harmonicContent,0f..1f) { update(t.copy(instrument = t.instrument.copy(harmonicContent = it))) }
+            if (t.instrument.sample != null || t.instrument.timbre !in setOf(SynthTimbre.FoundationSub,SynthTimbre.FoundationMid))
+                SliderSetting("Harmonic content",t.instrument.harmonicContent,0f..1f) { update(t.copy(instrument = t.instrument.copy(harmonicContent = it))) }
             SliderSetting("Attack",t.instrument.envelope.attack,0.001f..2f) { update(t.copy(instrument = t.instrument.copy(envelope = t.instrument.envelope.copy(attack = it)))) }
             SliderSetting("Decay",t.instrument.envelope.decay,0.001f..2f) { update(t.copy(instrument = t.instrument.copy(envelope = t.instrument.envelope.copy(decay = it)))) }
             SliderSetting("Sustain",t.instrument.envelope.sustain,0f..1f) { update(t.copy(instrument = t.instrument.copy(envelope = t.instrument.envelope.copy(sustain = it)))) }

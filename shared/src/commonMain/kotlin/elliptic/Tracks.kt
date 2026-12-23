@@ -274,7 +274,7 @@ internal fun evolveTracks(base: GenerationConfig, phrase: Long, previous: List<M
             val sounds = EvolutionSounds.selected(settings,v)
             if (t.role == TrackRole.Drums || sounds.isEmpty()) i else {
                 val s = EvolutionSounds.pick(sounds,v,hash(4).toDouble()/4294967296.0)
-                i.copy(sample = s.sample,timbre = s.timbre,wave = s.wave,envelope = s.envelope,harmonicContent = s.harmonicContent)
+                i.withSoundFrom(s)
             }
         }
     }

@@ -603,7 +603,7 @@ class PlaybackController {
                                         if (at >= mixEnd) null else RenderEvent(at,
                                             minOf((e.duration*framesPerTick).toLong(),mixEnd-at),e.pitch,e.velocity,
                                             if (e.drum != null && e.trackId == null) Instrument(Wave.Sine,gain = 0.95)
-                                            else config.instrumentFor(e),e.drum,e.voice,trackId = e.trackId)
+                                            else config.instrumentFor(e),e.drum,e.voice,trackId = e.trackId,bpm = tempo)
                                     })
                                     tailFrame += (config.phraseBars*framesPerBar).toLong().coerceAtLeast(1)
                                     tail = segment.next
@@ -680,7 +680,7 @@ class PlaybackController {
                                     } else if (e.trackId != null && effective.tracks?.firstOrNull { it.id == e.trackId }?.instrument?.let {
                                         val old = previousSceneConfig.tracks?.firstOrNull { t -> t.id == e.trackId }?.instrument
                                         old != null && soundIdentity(old) != soundIdentity(it)
-                                    } == true) rate*80/1000 else 0, e.trackId)
+                                    } == true) rate*80/1000 else 0, e.trackId, bpm = tempo)
                             })
                             val entry = Timeline(nextFrame,end,initial.bar,clock.barFrames, effective,segment,initial,clock,sceneVisual,memory)
                             timeline += entry
