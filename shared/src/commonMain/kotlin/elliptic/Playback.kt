@@ -224,7 +224,7 @@ object FactoryPresets {
                     tracks = dnb.tracks?.map { if (it.role == TrackRole.Melody)
                         it.copy(melodyPart = MelodyPart.Flow) else it })
             }
-            linkedMapOf("Atmospheric Liquid DnB" to atmosphericLiquidDnb(),
+            (linkedMapOf("Atmospheric Liquid DnB" to atmosphericLiquidDnb(),
                 keyboardPresetNames[0] to keyboardPreset(true),
                 "Dancefloor DnB" to modernDnb("Dancefloor DnB"),
                 "Neuro DnB" to modernDnb("Neuro DnB"),
@@ -235,7 +235,8 @@ object FactoryPresets {
                 "Japanese Chill Hop" to japaneseChillHop(),
                 "Liquid DnB (Legacy)" to liquid) +
                 preserved.filterKeys { it !in setOf("Liquid DnB (Legacy)","Japanese Chill Hop (Legacy)") } +
-                ("Japanese Chill Hop (Legacy)" to preserved.getValue("Japanese Chill Hop (Legacy)"))
+                ("Japanese Chill Hop (Legacy)" to preserved.getValue("Japanese Chill Hop (Legacy)")))
+                .mapValues { (name, config) -> config.withDnbArticulations(name) }
         }
     }
 

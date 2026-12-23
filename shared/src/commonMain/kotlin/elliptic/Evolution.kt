@@ -32,7 +32,8 @@ import kotlin.math.abs
     DuckDepth(EvolutionGroup.Effects,0.0,18.0), DrumThreshold(EvolutionGroup.Drums,-40.0,0.0),
     DrumRatio(EvolutionGroup.Drums,1.0,8.0), EqLow(EvolutionGroup.Instruments,-12.0,12.0),
     EqMid(EvolutionGroup.Instruments,-12.0,12.0), EqHigh(EvolutionGroup.Instruments,-12.0,12.0),
-    Tempo(EvolutionGroup.Tempo,40.0,240.0), HarmonyChange(EvolutionGroup.Harmony)
+    Tempo(EvolutionGroup.Tempo,40.0,240.0), HarmonyChange(EvolutionGroup.Harmony),
+    BassArticulation(EvolutionGroup.Bass)
 }
 
 @Serializable data class EvolutionRule(
@@ -68,7 +69,7 @@ private fun migrateSets(sets: List<InstrumentSet>) = sets.take(16).map { set ->
     fun forTrack(track: MusicTrack) = copy(rules = rules + roleRules[track.role].orEmpty() + track.evolutionRules)
     fun rule(key: EvolutionKey) = rules[key] ?: EvolutionRule(
         if (key in setOf(EvolutionKey.DrumGrooveChoice,EvolutionKey.BassPatternChoice,
-            EvolutionKey.BassPan,EvolutionKey.Tempo)) EvolutionMode.Fixed else EvolutionMode.Evolving)
+            EvolutionKey.BassPan,EvolutionKey.BassArticulation,EvolutionKey.Tempo)) EvolutionMode.Fixed else EvolutionMode.Evolving)
     fun permits(key: EvolutionKey, inactive: Boolean = false): Boolean =
         enabled && key.group !in fixedGroups && rule(key).mode == EvolutionMode.Evolving &&
             (!inactive || rule(key).allowInactive)
@@ -270,7 +271,8 @@ object EvolutionValues {
 }
 
 data class EvolutionScene(val name: String, val config: GenerationConfig)
-data class EvolutionMemory(val previous: String = "", val scenes: Map<Int, EvolutionScene> = emptyMap())
+data class EvolutionMemory(val previous: String = "", val scenes: Map<Int, EvolutionScene> = emptyMap(),
+    val lastBassPhrase: Long = -1)
 
 class EvolutionPlanner {
     private val names = listOf("1 · Establish", "2 · Answer", "3 · Develop", "4 · Space", "5 · Return")
@@ -318,9 +320,14 @@ class EvolutionPlanner {
                 texture = if (settings.rule(EvolutionKey.TextureChoice).mode == EvolutionMode.Off) Texture.Off else initial.texture,
                 drumGroove = if (settings.rule(EvolutionKey.DrumGrooveChoice).mode == EvolutionMode.Off) DrumGroove.Off else initial.drumGroove)
             val scene = EvolutionScene(names[0],initial.withLegacyTrackSwitches(base).applyTrackMutes())
-            return scene to EvolutionMemory(scene.name,mapOf(0 to scene,-1 to scene))
+            return scene to EvolutionMemory(scene.name,mapOf(0 to scene,-1 to scene),phrase)
         }
-        if (!requested && previous != null && phrase % cadence != 0L) return previous to memory
+        if (!requested && previous != null && phrase % cadence != 0L) {
+            if (memory.lastBassPhrase == phrase) return previous to memory
+            val tracks = previous.config.tracks?.let { evolveBassArticulation(base,phrase,it) }
+            val scene = if (tracks == null) previous else previous.copy(config = previous.config.copy(tracks = tracks))
+            return scene to memory.copy(scenes = memory.scenes+(-1 to scene),lastBassPhrase = phrase)
+        }
         val sectionStart = pos.phrase == 0
         val role = when(base.arrangement.timeline()[pos.section].type) {
             SectionType.Intro -> 0
@@ -448,7 +455,7 @@ class EvolutionPlanner {
         val scenes = memory.scenes.toMutableMap()
         scenes[choice] = scene
         scenes[-1] = scene
-        return scene to EvolutionMemory(scene.name,scenes)
+        return scene to EvolutionMemory(scene.name,scenes,phrase)
     }
 }
 

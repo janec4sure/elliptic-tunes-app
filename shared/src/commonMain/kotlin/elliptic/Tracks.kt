@@ -190,6 +190,7 @@ internal fun evolveTracks(base: GenerationConfig, phrase: Long, previous: List<M
         t.evolution == TrackEvolution.Evolving && t.participation != TrackParticipation.Off
     }
     if (eligible.isEmpty()) return result
+    if (previous != null) evolveBassArticulation(base,phrase,result)?.let { return it }
     val index = eligible[(hash(1).toLong()%eligible.size).toInt()]
     val t = result[index]
     val original = tracks[index].instrument
@@ -295,6 +296,32 @@ internal fun evolveTracks(base: GenerationConfig, phrase: Long, previous: List<M
     }
     result[index] = t.copy(instrument = sound)
     return result
+}
+
+/** One optional bass sound change per phrase, independent of the slower scene cadence. */
+internal fun evolveBassArticulation(base: GenerationConfig, phrase: Long,
+    tracks: List<MusicTrack>): List<MusicTrack>? {
+    val settings = base.evolution
+    if (!settings.enabled || settings.amount <= 0.0) return null
+    fun hash(salt: Int): UInt {
+        var x = base.seed.toUInt() xor (phrase.toUInt()*2654435761u) xor salt.toUInt()
+        x = (x xor (x shr 16))*0x7feb352du
+        return x xor (x shr 15)
+    }
+    val candidates = tracks.indices.filter { n ->
+        val t = tracks[n]
+        t.evolution == TrackEvolution.Evolving && t.participation != TrackParticipation.Off &&
+            t.role == TrackRole.Bass && t.instrument.gain > 0.0 && t.instrument.sample == null &&
+            t.instrument.timbre == SynthTimbre.FoundationMid && t.instrument.bassDesign.patch != null &&
+            settings.forTrack(t).permits(EvolutionKey.BassArticulation)
+    }
+    if (candidates.isEmpty() || hash(71).toDouble()/4294967296.0 >= 0.25+settings.amount*0.75) return null
+    val n = candidates[(hash(72).toLong()%candidates.size).toInt()]
+    val t = tracks[n]
+    val patch = nextBassPatch(t.instrument.bassDesign,hash(73)) ?: return null
+    return tracks.mapIndexed { index, track ->
+        if (index == n) t.copy(instrument = patch.applyTo(t.instrument)) else track
+    }
 }
 
 /** Apply legacy role switches to migrated tracks while respecting explicit track overrides. */

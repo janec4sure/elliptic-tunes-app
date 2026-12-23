@@ -773,11 +773,41 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
 @Composable private fun BassDesignControls(i: Instrument, change: (Instrument)->Unit) {
     val b = i.bassDesign
     fun set(value: BassDesign) = change(i.copy(bassDesign = value))
+    var patchMenu by remember { mutableStateOf(false) }
+    FieldLabel("Bass articulation")
+    Box {
+        OutlinedButton(onClick = { patchMenu = true }) { Text(b.patch?.label ?: "Custom") }
+        DropdownMenu(expanded = patchMenu,onDismissRequest = { patchMenu = false }) {
+            DropdownMenuItem(text = { Text("Custom") },onClick = {
+                set(b.copy(patch = null)); patchMenu = false
+            })
+            BassPatch.entries.forEach { patch ->
+                DropdownMenuItem(text = { Text(patch.label) },onClick = {
+                    change(patch.applyTo(i)); patchMenu = false
+                })
+            }
+        }
+    }
+    if (b.patch != null) SubControls {
+        Text("Evolution can change articulations within ${b.patch.family.name} when enabled.",
+            style = MaterialTheme.typography.bodySmall)
+        AdvancedControls("additional articulation families") {
+            SubControls {
+                BassFamily.entries.filter { it != b.patch.family }.forEach { family ->
+                    Toggle(family.name, family in b.extraFamilies) {
+                        set(b.copy(extraFamilies = if (it) b.extraFamilies+family else b.extraFamilies-family))
+                    }
+                }
+            }
+        }
+    }
     FieldLabel("Bass character")
     Choices { BassCharacter.entries.forEach { Choice(it.name,b.character == it) { set(b.copy(character = it)) } } }
     SliderSetting("Movement",b.movement,0f..1f) { set(b.copy(movement = it)) }
     AdvancedControls("bass movement") {
         SubControls {
+            SliderSetting("FM depth",b.fm,0f..1f) { set(b.copy(fm = it)) }
+            SliderSetting("Drive",b.drive,0f..1f) { set(b.copy(drive = it)) }
             SliderSetting("Detune (cents)",b.detuneCents,0f..24f) { set(b.copy(detuneCents = it)) }
             SliderSetting("High-pass (Hz)",b.highPassHz,60f..250f) { set(b.copy(highPassHz = it)) }
             Toggle("Tempo sync",b.sync) { set(b.copy(sync = it)) }
@@ -1236,6 +1266,10 @@ private fun evolutionChanged(key: EvolutionKey, base: GenerationConfig, live: Ge
         EvolutionKey.BassPatternChoice -> base.bassPattern != live.bassPattern
         EvolutionKey.DrumGrooveChoice -> base.drumGroove != live.drumGroove
         EvolutionKey.HarmonyChange -> base.progression != live.progression
+        EvolutionKey.BassArticulation -> base.tracks.orEmpty().any { t ->
+            t.role == TrackRole.Bass && t.instrument.bassDesign.patch !=
+                live.tracks?.firstOrNull { it.id == t.id }?.instrument?.bassDesign?.patch
+        }
         EvolutionKey.MelodySound, EvolutionKey.BassSound, EvolutionKey.HarmonySound -> {
             val voice = when(key) {
                 EvolutionKey.MelodySound -> Voice.Melody
@@ -1972,7 +2006,8 @@ private fun TrackParticipation.label() = when(this) {
         val roleRules = c.evolution.roleRules[t.role].orEmpty()
         val keys = when (t.role) {
             TrackRole.Drums -> listOf(EvolutionKey.DrumLevel,EvolutionKey.DrumPan)
-            TrackRole.Bass -> listOf(EvolutionKey.BassGain,EvolutionKey.BassPan,EvolutionKey.BassCutoff,EvolutionKey.BassSound)
+            TrackRole.Bass -> listOf(EvolutionKey.BassGain,EvolutionKey.BassPan,EvolutionKey.BassCutoff,EvolutionKey.BassSound) +
+                listOfNotNull(EvolutionKey.BassArticulation.takeIf { t.instrument.bassDesign.patch != null })
             TrackRole.Harmony,TrackRole.Atmosphere -> listOf(EvolutionKey.HarmonyGain,EvolutionKey.HarmonyPan,EvolutionKey.HarmonyCutoff,EvolutionKey.HarmonySound)
             else -> listOf(EvolutionKey.MelodyGain,EvolutionKey.MelodyPan,EvolutionKey.MelodyCutoff,EvolutionKey.MelodySound)
         }
@@ -1998,7 +2033,7 @@ private fun TrackParticipation.label() = when(this) {
             }
             if (rule?.mode == EvolutionMode.Evolving) SubControls {
                 Toggle("Allow inactive values",rule.allowInactive) { setRule(rule.copy(allowInactive = it)) }
-                if (key.maximum > key.minimum && key !in setOf(EvolutionKey.BassSound,EvolutionKey.HarmonySound,EvolutionKey.MelodySound)) {
+                if (key.maximum > key.minimum && key !in setOf(EvolutionKey.BassSound,EvolutionKey.HarmonySound,EvolutionKey.MelodySound,EvolutionKey.BassArticulation)) {
                     val low = rule.low ?: key.minimum
                     val high = rule.high ?: key.maximum
                     val range = key.minimum.toFloat()..key.maximum.toFloat()

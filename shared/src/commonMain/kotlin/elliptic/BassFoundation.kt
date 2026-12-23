@@ -19,6 +19,8 @@ internal class BassMidVoice(private val rate: Int) {
     private var color = 0.0; private var hz = 0.0
     private var highPass = 110.0; private var cutoff = 2400.0
     private var width = 1.0
+    private var fm = 0.0; private var drive = 0.0
+    private var levelTrim = 1.0
     private var target = BassDesign()
     private var targetCutoff = 2400.0
     private var targetWidth = 1.0
@@ -38,6 +40,8 @@ internal class BassMidVoice(private val rate: Int) {
         movement = target.movement; detune = target.detuneCents
         highPass = target.highPassHz; cutoff = targetCutoff; width = targetWidth
         color = characterValue(target.character)
+        fm = target.fm; drive = target.drive
+        levelTrim = target.levelTrim
         hz = if (target.sync) bpm/(60*target.division.beats) else target.rateHz
         hpL = 0.0; hpR = 0.0; hp2L = 0.0; hp2R = 0.0; lpL = 0.0; lpR = 0.0
         tick = 0; hp = 0.0; lp = 0.0; ratio = 1.0; ratioDelta = 0.0
@@ -80,6 +84,9 @@ internal class BassMidVoice(private val rate: Int) {
         cutoff += smooth*(targetCutoff-cutoff)
         width += smooth*(targetWidth-width)
         color += smooth*(characterValue(target.character)-color)
+        fm += smooth*(target.fm-fm)
+        drive += smooth*(target.drive-drive)
+        levelTrim += smooth*(target.levelTrim-levelTrim)
         val targetHz = if (target.sync) bpm/(60*target.division.beats) else target.rateHz
         hz += smooth*(targetHz-hz)
         if (tick == 0) {
@@ -96,7 +103,11 @@ internal class BassMidVoice(private val rate: Int) {
         val b = (a/ratio).coerceAtMost(0.45)
         val c = (a*ratio).coerceAtMost(0.45)
         val fundamental = sin(2*PI*center)
-        val base = fundamental*(0.30-0.14*color)+saw(center,a)*(0.04+0.23*color)
+        // Phase modulation with a 2:1 modulator. Reduce depth near Nyquist.
+        val safeFm = fm*(1.0-a/0.18).coerceIn(0.0,1.0)
+        val modulated = if (safeFm > 0.0001)
+            sin(2*PI*center + 2.8*safeFm*sin(4*PI*center)) else fundamental
+        val base = (fundamental*(1-safeFm)+modulated*safeFm)*(0.30-0.14*color)+saw(center,a)*(0.04+0.23*color)
         fun sideVoice(phase: Double, dt: Double): Double {
             val wave = saw(phase,dt)*(0.2+0.8*color) + pulse(phase,dt)*maxOf(0.0,2*color-1)*0.5
             return wave*(0.14+0.17*color)
@@ -105,12 +116,17 @@ internal class BassMidVoice(private val rate: Int) {
         val r = base+sideVoice(rightPhase,c)
         val mid = (l+r)*0.5
         val side = (l-r)*0.5*width
-        val inL = mid+side; val inR = mid-side
+        fun saturate(x: Double): Double {
+            if (drive < 0.0001) return x
+            val k = 1.0+drive*3.0
+            return x*(1.0-drive) + (tanh(x*k)/k)*drive
+        }
+        val inL = saturate(mid+side); val inR = saturate(mid-side)
         hpL += hp*(inL-hpL); hpR += hp*(inR-hpR)
         val highL = inL-hpL; val highR = inR-hpR
         hp2L += hp*(highL-hp2L); hp2R += hp*(highR-hp2R)
         lpL += lp*((highL-hp2L)-lpL); lpR += lp*((highR-hp2R)-lpR)
-        left = lpL; right = lpR
+        left = lpL*levelTrim; right = lpR*levelTrim
         center = advance(center,a); leftPhase = advance(leftPhase,b); rightPhase = advance(rightPhase,c)
         lfo = advance(lfo,hz/rate)
         tick = (tick+1) and 15

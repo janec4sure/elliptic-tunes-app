@@ -73,12 +73,17 @@ val NOTE_NAMES = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭",
     val character: BassCharacter = BassCharacter.Reese, val movement: Double = 0.35,
     val detuneCents: Double = 9.0, val highPassHz: Double = 110.0,
     val sync: Boolean = true, val division: BassDivision = BassDivision.TwoBeats,
-    val rateHz: Double = 0.7
+    val rateHz: Double = 0.7, val fm: Double = 0.0, val drive: Double = 0.0,
+    val patch: BassPatch? = null, val extraFamilies: Set<BassFamily> = emptySet(),
+    val levelTrim: Double = 1.0
 ) {
     fun validated() = copy(movement = movement.takeIf { it.isFinite() }?.coerceIn(0.0,1.0) ?: 0.35,
         detuneCents = detuneCents.takeIf { it.isFinite() }?.coerceIn(0.0,24.0) ?: 9.0,
         highPassHz = highPassHz.takeIf { it.isFinite() }?.coerceIn(60.0,250.0) ?: 110.0,
-        rateHz = rateHz.takeIf { it.isFinite() }?.coerceIn(0.1,8.0) ?: 0.7)
+        rateHz = rateHz.takeIf { it.isFinite() }?.coerceIn(0.1,8.0) ?: 0.7,
+        fm = fm.takeIf { it.isFinite() }?.coerceIn(0.0,1.0) ?: 0.0,
+        drive = drive.takeIf { it.isFinite() }?.coerceIn(0.0,1.0) ?: 0.0,
+        levelTrim = levelTrim.takeIf { it.isFinite() }?.coerceIn(0.65,1.5) ?: 1.0)
 }
 @Serializable data class Instrument(
     val wave: Wave = Wave.Triangle, val sample: String? = null,

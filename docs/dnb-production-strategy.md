@@ -90,6 +90,8 @@ Slice B is implemented for Neuro. See the [Phase 2 results](dnb-phase-2-results.
 for measurements and the remaining listening review.
 Slice C is implemented. See the [Phase 3 results](dnb-phase-3-results.md)
 for bass diagnostics and the listening checklist.
+Slice D is implemented. See the [Phase 4 results](dnb-phase-4-results.md) for
+articulation diagnostics and the listening checklist.
 
 | Slice | Deliverable | Dependency and exit evidence |
 |---|---|---|
