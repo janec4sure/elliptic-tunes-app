@@ -55,3 +55,14 @@ The optional Acoustic Bass pack uses pizzicato contrabass recordings from
 under CC0 1.0. The recordings were resampled and trimmed. Source URLs and
 hashes are in `SAMPLE_LICENSES.json`. Rebuild with
 `python3 tools/import_acoustic_bass.py` and ffmpeg.
+
+## DnB breaks
+
+The bundled Original 174 break is synthesized by `tools/generate_breaks.py`.
+The optional Acoustic break recordings pack contains **108 bpm breakbeat**
+by [EatMe](https://archive.org/details/108_bpm_breakbeat_to_use), dedicated
+to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+The source was obtained through [Phazite Sounds](https://github.com/august-byrne/phazite-sounds),
+whose source manifest records the original file and license. It was trimmed,
+normalized and resampled to 22050 Hz PCM16. Playback slices and repitches it.
+See SAMPLE_LICENSES.json for provenance and checksums.

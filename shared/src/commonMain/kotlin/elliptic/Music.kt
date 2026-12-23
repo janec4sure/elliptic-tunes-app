@@ -144,7 +144,8 @@ internal fun Instrument.withSoundFrom(sound: Instrument): Instrument {
     val drumKit: DrumKit = DrumKit.Synth,
     val melodyEngine: MelodyEngine = MelodyEngine.Legacy,
     val leapRecovery: Double = 0.65, val melodyTemperature: Double = 1.0,
-    val dnbPhrasePlanner: Boolean = false, val dnbDrumDetail: DnbDrumDetail = DnbDrumDetail()
+    val dnbPhrasePlanner: Boolean = false, val dnbDrumDetail: DnbDrumDetail = DnbDrumDetail(),
+    val breakSettings: BreakSettings = BreakSettings()
 ) {
     fun validated(): GenerationConfig {
         val m = meter.takeIf { it.numerator in 1..12 && it.denominator in listOf(2,4,8,16) } ?: Meter()
@@ -156,7 +157,7 @@ internal fun Instrument.withSoundFrom(sound: Instrument): Instrument {
             effects = i.effects.validated(), chorus = i.chorus.validated(), bassDesign = i.bassDesign.validated(),
             envelope = i.envelope.let { Envelope(it.attack.coerceIn(0.001,5.0), it.decay.coerceIn(0.001,5.0), it.sustain.coerceIn(0.0,1.0), it.release.coerceIn(0.005,5.0)) }) }
         val lo = lowOctave.coerceIn(1,6)
-        return copy(tracks = validTracks(), dnbDrumDetail = dnbDrumDetail.validated(), trackMix = trackMix.validated(), arrangement = arrangement.validated(), mixing = mixing.validated(), evolution = evolution.validated(), tonic = ((tonic % 12)+12)%12, bpm = bpm.coerceIn(40,240), meter = safeMeter,
+        return copy(tracks = validTracks(), breakSettings = breakSettings.validated(), dnbDrumDetail = dnbDrumDetail.validated(), trackMix = trackMix.validated(), arrangement = arrangement.validated(), mixing = mixing.validated(), evolution = evolution.validated(), tonic = ((tonic % 12)+12)%12, bpm = bpm.coerceIn(40,240), meter = safeMeter,
             progression = progression.filter { it in scale.intervals.indices }.take(32).ifEmpty { listOf(0) },
             harmonicTension = harmonicTension.coerceIn(0.0,1.0), drumLevel = drumLevel.coerceIn(0.0,1.0),
             chordSize = chordSize.coerceIn(3,5), chordBars = chordBars.coerceIn(1,8),
@@ -204,7 +205,8 @@ internal fun Instrument.withSoundFrom(sound: Instrument): Instrument {
 fun midiFrequency(note: Double) = 440.0 * 2.0.pow((note-69.0)/12.0)
 
 data class ScoreEvent(val voice: Voice, val pitch: Int, val start: Long, val duration: Int, val velocity: Double,
-    val drum: Drum? = null, val response: Boolean = false, val toneFactor: Double = 1.0, val trackId: String? = null)
+    val drum: Drum? = null, val response: Boolean = false, val toneFactor: Double = 1.0, val trackId: String? = null,
+    val breakSlice: BreakSlice? = null)
 
 /** A lighter pulse for automatic groove sections. Explicit track choices bypass this reduction. */
 private fun keepSparseDrum(e: ScoreEvent, meter: Meter, section: SectionType): Boolean {
@@ -359,6 +361,11 @@ class CompositionEngine {
             melodyEvents[track.id] = shaped.map { it.copy(trackId = track.id, pitch = (it.pitch+track.transpose).coerceIn(0,127)) }
         }
         for (track in tracks) {
+            if (track.id == BREAK_TRACK) {
+                val firstBar = state.bar
+                events[track.id] = (firstBar until firstBar+c.phraseBars).flatMap { breakEvents(c,it) }
+                continue
+            }
             if (track.id in phraseIds) {
                 events[track.id] = melodyEvents[track.id].orEmpty()
                 continue
@@ -399,15 +406,15 @@ class CompositionEngine {
             }
             next[track.id] = segment.next.copy(trackStates = emptyMap())
             val raw = segment.events.filter { e ->
-                if (track.role == TrackRole.Drums) e.drum != null && (track.drumParts.isEmpty() || e.drum in track.drumParts) else e.drum == null && e.voice == role
+                if (track.id == BREAK_TRACK) e.breakSlice != null else if (track.role == TrackRole.Drums) e.drum != null && (track.drumParts.isEmpty() || e.drum in track.drumParts) else e.drum == null && e.voice == role
             }
             val sparseDrums = c.arrangement.enabled && c.arrangement.automatic &&
                 c.arrangement.style != ArrangementStyle.Ambient &&
                 section.type in setOf(SectionType.Intro,SectionType.Breakdown) &&
                 track.participation == TrackParticipation.Auto && section.type !in track.sections
-            val arrangedRaw = if (track.role == TrackRole.Drums && sparseDrums)
+            val arrangedRaw = if (track.id == BREAK_TRACK) raw else if (track.role == TrackRole.Drums && sparseDrums)
                 raw.filter { keepSparseDrum(it,c.meter,section.type) } else raw
-            val shaped = if (track.role == TrackRole.Atmosphere || track.role == TrackRole.FX)
+            val shaped = if (track.id == BREAK_TRACK) arrangedRaw else if (track.role == TrackRole.Atmosphere || track.role == TrackRole.FX)
                 arrangedRaw.filterIndexed { index, _ -> index % (if (track.role == TrackRole.Atmosphere) 4 else 8) == 0 }
                     .map { it.copy(duration = (it.duration * 2).coerceAtMost((c.meter.ticks-it.start % c.meter.ticks).toInt()),velocity = it.velocity*0.65) }
                 else arrangedRaw

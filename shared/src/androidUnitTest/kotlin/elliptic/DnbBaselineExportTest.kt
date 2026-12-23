@@ -21,6 +21,20 @@ class DnbBaselineExportTest {
         val samples = File(shared,"src/commonMain/composeResources/files/samples")
         val packs = listOf(File(root,"sound-packs"),File(root,"../sound-packs")).first { it.isDirectory }
         val result = mutableMapOf<String,List<Sample>>()
+        val breakSources = configs.filter { it.breakSettings.enabled || it.breakSettings.allowEvolution }
+            .map { it.breakSettings.source }.distinct()
+        for (source in breakSources) {
+            val raw = when (source) {
+                BreakSource.Original -> File(samples.parentFile,"breaks/original-174.wav").readBytes()
+                BreakSource.EatMe -> {
+                    val spec = requireNotNull(PackCatalog.find("break-recordings"))
+                    val bytes = File(packs,spec.asset).readBytes()
+                    verifyPack(spec,bytes)
+                    unpackSoundPack(bytes,spec.id).getValue("eatme-108.wav")
+                }
+            }
+            result[source.sampleId] = listOf(decodeWave(raw,60))
+        }
         for (id in listOf("kit-kick","kit-snare","kit-hat","kit-shaker"))
             result[id] = normalizeSamples(listOf(decodeWave(File(samples,"$id-C4.wav").readBytes(),60)))
         val patches = configs.flatMap { listOf(it.melody,it.bass,it.harmony)+it.tracks.orEmpty().map { t -> t.instrument } }
@@ -46,7 +60,7 @@ class DnbBaselineExportTest {
         val dir = File(destination).absoluteFile
         require(dir.mkdirs() || dir.isDirectory)
         val rate = 44100
-        val available = listOf("Neuro DnB","Atmospheric Liquid DnB")
+        val available = listOf("Neuro DnB","Atmospheric Liquid DnB","Jungle DnB","Drumfunk DnB")
         val names = System.getenv("DNB_BASELINE_PRESET")?.let { selected ->
             require(selected in available) { "Unknown baseline preset: $selected" }
             listOf(selected)
@@ -59,8 +73,17 @@ class DnbBaselineExportTest {
                 val detailOverride = System.getenv("DNB_BASELINE_DRUM_DETAIL")?.let {
                     when (it) { "on" -> true; "off" -> false; else -> error("Use on or off") }
                 }
+                val breakOverride = System.getenv("DNB_BASELINE_BREAKS")?.let {
+                    when (it) { "on" -> true; "off" -> false; else -> error("Use on or off") }
+                }
+                val source = System.getenv("DNB_BASELINE_BREAK_SOURCE")?.let {
+                    when (it) { "original" -> BreakSource.Original; "eatme" -> BreakSource.EatMe
+                        else -> error("Use original or eatme") }
+                } ?: base.breakSettings.source
                 val config = base.copy(seed = seed, dnbDrumDetail = base.dnbDrumDetail.copy(
-                    enabled = detailOverride ?: base.dnbDrumDetail.enabled))
+                    enabled = detailOverride ?: base.dnbDrumDetail.enabled),
+                    breakSettings = if (breakOverride == null) base.breakSettings else
+                        base.breakSettings.copy(enabled = breakOverride,allowEvolution = false,source = source))
                 val engine = CompositionEngine()
                 val evolution = EvolutionPlanner()
                 var memory = EvolutionMemory()
@@ -93,7 +116,7 @@ class DnbBaselineExportTest {
                                 envelope = InstrumentCatalog.find("shakuhachi")!!.envelope,gain = c.melody.gain*0.7)
                             else c.instrumentFor(e).let { it.copy(cutoff = (it.cutoff*e.toneFactor).coerceAtLeast(40.0)) }
                         events += RenderEvent(at,(stop-at).coerceAtLeast(1),e.pitch,e.velocity,inst,e.drum,e.voice,
-                            trackId = e.trackId,bpm = tempo)
+                            trackId = e.trackId,bpm = tempo,breakSlice = e.breakSlice)
                     }
                     frame = clock.frameAt(tick+config.phraseBars.toLong()*config.meter.ticks).roundToLong()
                     tempo = targetTempo

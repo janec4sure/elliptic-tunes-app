@@ -26,5 +26,9 @@
   "acoustic-bass": {
     "bytes": 1284868,
     "sha256": "3e4936e544f04c87528f306483c1ed510e249b46eceec9c17fda7df462dd129e"
+  },
+  "break-recordings": {
+    "bytes": 784111,
+    "sha256": "743d3af9c40f88947571022b46102a8517a42400b723275d0e3c871fd6769189"
   }
 }

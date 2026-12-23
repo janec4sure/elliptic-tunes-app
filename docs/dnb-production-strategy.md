@@ -92,6 +92,9 @@ Slice C is implemented. See the [Phase 3 results](dnb-phase-3-results.md)
 for bass diagnostics and the listening checklist.
 Slice D is implemented. See the [Phase 4 results](dnb-phase-4-results.md) for
 articulation diagnostics and the listening checklist.
+Slice E is implemented. See the [Phase 5 results](dnb-phase-5-results.md).
+Slice F is implemented. See the [Phase 6 results](dnb-phase-6-results.md) for
+break playback and listening verification.
 
 | Slice | Deliverable | Dependency and exit evidence |
 |---|---|---|

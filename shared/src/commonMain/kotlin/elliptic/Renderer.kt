@@ -32,6 +32,17 @@ suspend fun loadSamples(config: GenerationConfig? = null, preview: Instrument? =
 @OptIn(ExperimentalResourceApi::class)
 suspend fun loadRequiredSamples(bank: MutableMap<String,List<Sample>>, config: GenerationConfig? = null,
     preview: Instrument? = null, previewOnly: Boolean = false) {
+    val breaks = config?.breakSettings
+    if (!previewOnly && breaks != null && (breaks.enabled || breaks.allowEvolution)) {
+        when (breaks.source) {
+            BreakSource.Original -> if ("break-original" !in bank)
+                bank["break-original"] = listOf(decodeWave(Res.readBytes("files/breaks/original-174.wav"),60))
+            BreakSource.EatMe -> if ("break-eatme" !in bank) {
+                val raw = SoundPacks.readBreak()
+                bank["break-eatme"] = listOf(decodeWave(raw,60))
+            }
+        }
+    }
     for (id in if (previewOnly) emptyList() else listOf("kit-kick","kit-snare","kit-hat","kit-shaker")) {
         if (id !in bank) bank[id] = normalizeSamples(listOf(decodeWave(Res.readBytes("files/samples/$id-C4.wav"),60)))
     }
@@ -96,7 +107,7 @@ fun decodeWave(bytes: ByteArray, root: Int): Sample {
 
 data class RenderEvent(val frame: Long, val length: Long, val pitch: Int, val velocity: Double, val instrument: Instrument,
     val drum: Drum? = null, val layer: Voice = Voice.Melody, val fadeInFrames: Int = 0, val trackId: String? = null,
-    val bpm: Double = 120.0)
+    val bpm: Double = 120.0, val breakSlice: BreakSlice? = null)
 private class Slot {
     var bassVoice: BassMidVoice? = null
     val vocalPartials = DoubleArray(24)
@@ -109,6 +120,8 @@ private class Slot {
     var step = 0.0
     var samplePos = 0.0
     var sampleStep = 0.0
+    var sliceEnd = 0
+    var sliceFade = 0.0
     var sample: Sample? = null
     var inst = Instrument()
     var velocity = 0.0
@@ -473,7 +486,17 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
             }
             if (total > 0) for (n in s.vocalPartials.indices) s.vocalPartials[n] *= 1.8/total
         }
-        s.sample = i.sample?.let { name ->
+        s.sliceEnd = 0
+        s.sliceFade = 0.0
+        s.sample = if (e.breakSlice != null) {
+            val slice = e.breakSlice
+            val sample = requireNotNull(samples[slice.sampleId]?.firstOrNull()) { "Missing break: ${slice.sampleId}" }
+            require(slice.start >= 0 && slice.end <= sample.pcm.size && slice.end > slice.start+1)
+            s.samplePos = slice.start.toDouble()
+            s.sliceEnd = slice.end
+            s.sliceFade = (rate*slice.fadeMs/1000.0).coerceAtLeast(1.0)
+            sample
+        } else i.sample?.let { name ->
             val candidates = requireNotNull(samples[name]) { "Missing sample patch: $name" }
             val velocity = (e.velocity*127).toInt().coerceIn(0,127)
             val best = candidates.minWithOrNull(compareBy<Sample> {
@@ -484,7 +507,9 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                 it.velocityRange == best.velocityRange }
             alternatives[((e.frame xor e.pitch.toLong()) and Long.MAX_VALUE).rem(alternatives.size).toInt()]
         }
-        s.sampleStep = s.sample?.let { it.rate.toDouble()/rate * 2.0.pow((pitch-it.root)/12.0) } ?: 1.0
+        s.sampleStep = s.sample?.let { it.rate.toDouble()/rate *
+            (e.breakSlice?.let { slice -> (slice.rate*e.bpm/slice.targetBpm).coerceIn(0.5,2.0) }
+                ?: 2.0.pow((pitch-it.root)/12.0)) } ?: 1.0
         s.x1 = 0.0; s.x2 = 0.0; s.y1 = 0.0; s.y2 = 0.0
         s.xr1 = 0.0; s.xr2 = 0.0; s.yr1 = 0.0; s.yr2 = 0.0
         val spatial = spatialInstrument(e.trackId,e.layer) ?: i
@@ -730,7 +755,11 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                     s.ramp--
                 }
                 val drum = s.drum
-                val env = if (drum != null) {
+                val env = if (s.sliceEnd > 0) {
+                    if (s.age >= s.length || s.samplePos+1 >= s.sliceEnd) { s.active = false; continue }
+                    val remaining = (s.sliceEnd-1-s.samplePos)/s.sampleStep
+                    minOf(1.0,s.age/s.sliceFade,remaining/s.sliceFade,(s.length-s.age)/s.sliceFade).coerceAtLeast(0.0)
+                } else if (drum != null) {
                     if (s.age >= s.length) { s.active = false; continue }
                     ((s.length-s.age)/(rate*0.008)).coerceIn(0.0,1.0)
                 } else if (s.age < s.length) envelope(s,s.age) else {
@@ -756,7 +785,7 @@ class PcmRenderer(private val rate: Int, private val samples: SampleBank, voices
                     signalR = signalL
                 } else if (sample != null) {
                     if (sample.pcm.size < 2) { s.active = false; continue }
-                    val looping = sample.loopEnd > sample.loopStart && sample.loopEnd < sample.pcm.size
+                    val looping = s.sliceEnd == 0 && sample.loopEnd > sample.loopStart && sample.loopEnd < sample.pcm.size
                     val cross = minOf((sample.rate*0.04).toInt().coerceAtLeast(1),
                         ((sample.loopEnd-sample.loopStart)/2).coerceAtLeast(1))
                     if (looping && s.samplePos >= sample.loopEnd) {

@@ -255,6 +255,8 @@ object FactoryPresets {
                 "Neuro DnB" to modernDnb("Neuro DnB"),
                 "Dance DnB" to modernDnb("Dance DnB"),
                 "Dancehall DnB" to modernDnb("Dancehall DnB"),
+                "Jungle DnB" to breakStyleDnb(false),
+                "Drumfunk DnB" to breakStyleDnb(true),
                 "Deep House" to modernDeepHouse(),
                 keyboardPresetNames[1] to keyboardPreset(false),
                 "Japanese Chill Hop" to japaneseChillHop(),
@@ -263,15 +265,18 @@ object FactoryPresets {
                 ("Japanese Chill Hop (Legacy)" to preserved.getValue("Japanese Chill Hop (Legacy)")))
                 .mapValues { (name, config) ->
                     val articulated = config.withDnbArticulations(name)
-                    if (name.contains("DnB",ignoreCase = true))
-                        articulated.copy(dnbDrumDetail = dnbDrumDefaults(config.drumGroove)
-                            .copy(enabled = name == "Neuro DnB"))
+                    if (name.contains("DnB",ignoreCase = true)) {
+                        val detail = if (name in breakStyleNames) config.dnbDrumDetail else
+                            dnbDrumDefaults(config.drumGroove).copy(enabled = name == "Neuro DnB")
+                        articulated.copy(dnbDrumDetail = detail,
+                            breakSettings = config.breakSettings.copy(allowEvolution = true)).withBreakTrack()
+                    }
                     else articulated
                 }
         }
     }
 
-    fun isLegacy(name: String): Boolean = name in all && name !in (setOf("Deep House","Atmospheric Liquid DnB","Japanese Chill Hop") + modernDnbNames + keyboardPresetNames)
+    fun isLegacy(name: String): Boolean = name in all && name !in (setOf("Deep House","Atmospheric Liquid DnB","Japanese Chill Hop") + modernDnbNames + breakStyleNames + keyboardPresetNames)
 }
 class PlaybackController {
     private val visualEnabled = MutableStateFlow(false)
@@ -671,7 +676,8 @@ class PlaybackController {
                                         if (at >= mixEnd) null else RenderEvent(at,
                                             minOf((e.duration*framesPerTick).toLong(),mixEnd-at),e.pitch,e.velocity,
                                             if (e.drum != null && e.trackId == null) Instrument(Wave.Sine,gain = 0.95)
-                                            else config.instrumentFor(e),e.drum,e.voice,trackId = e.trackId,bpm = tempo)
+                                            else config.instrumentFor(e),e.drum,e.voice,trackId = e.trackId,bpm = tempo,
+                                            breakSlice = e.breakSlice)
                                     })
                                     tailFrame += (config.phraseBars*framesPerBar).toLong().coerceAtLeast(1)
                                     tail = segment.next
@@ -748,7 +754,7 @@ class PlaybackController {
                                     } else if (e.trackId != null && effective.tracks?.firstOrNull { it.id == e.trackId }?.instrument?.let {
                                         val old = previousSceneConfig.tracks?.firstOrNull { t -> t.id == e.trackId }?.instrument
                                         old != null && soundIdentity(old) != soundIdentity(it)
-                                    } == true) rate*80/1000 else 0, e.trackId, bpm = tempo)
+                                    } == true) rate*80/1000 else 0, e.trackId, bpm = tempo, breakSlice = e.breakSlice)
                             })
                             val entry = Timeline(nextFrame,end,initial.bar,clock.barFrames, effective,segment,initial,clock,sceneVisual,memory)
                             timeline += entry

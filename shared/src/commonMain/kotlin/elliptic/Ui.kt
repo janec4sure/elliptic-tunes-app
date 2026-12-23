@@ -88,9 +88,9 @@ private fun number(v: Double): String {
         drawLine(guide, Offset(1.dp.toPx(), 3.dp.toPx()), Offset(1.dp.toPx(), size.height-3.dp.toPx()), 1.dp.toPx())
     }.padding(start = 10.dp), content = content)
 }
-@Composable private fun Toggle(label: String, value: Boolean, onChange: (Boolean)->Unit) {
+@Composable private fun Toggle(label: String, value: Boolean, enabled: Boolean = true, onChange: (Boolean)->Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label); Switch(value, onChange)
+        Text(label); Switch(value, onChange, enabled = enabled)
     }
 }
 @Composable private fun FieldLabel(text: String) {
@@ -526,6 +526,9 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
             AlertDialog(onDismissRequest = { creditsDialog = false }, title = { Text("Sound credits") },
                 text = {
                     Column {
+                        Text("Acoustic break · EatMe, 108 bpm breakbeat. Trimmed, resampled and sliced during playback.")
+                        TextButton(onClick = { links.openUri("https://archive.org/details/108_bpm_breakbeat_to_use") }) { Text("Break recording source") }
+                        TextButton(onClick = { links.openUri("https://creativecommons.org/publicdomain/zero/1.0/") }) { Text("CC0 1.0 license") }
                         Text("Atmospheric Voices · Wilkins, Seetharaman, Wahl and Pardo, VocalSet (ISMIR 2018). Selected vowels were trimmed, tuned and converted to mono PCM.")
                         TextButton(onClick = { links.openUri("https://zenodo.org/records/1442513") }) { Text("VocalSet source") }
                         TextButton(onClick = { links.openUri("https://creativecommons.org/licenses/by/4.0/") }) { Text("CC BY 4.0 license") }
@@ -1757,6 +1760,34 @@ private fun TrackParticipation.label() = when(this) {
     val t = tracks.firstOrNull { it.id == selected }
     if (t == null) {
         Text("Tracks can share a role and play independently.")
+        val breaks = c.breakSettings
+        fun updateBreaks(next: BreakSettings) {
+            val updated = c.copy(breakSettings = next)
+            change(if (next.enabled || next.allowEvolution) updated.withBreakTrack() else updated)
+        }
+        val canAddBreak = tracks.any { it.id == BREAK_TRACK } || tracks.size < MAX_TRACKS
+        Toggle("Break playback",breaks.enabled,enabled = canAddBreak) { updateBreaks(breaks.copy(enabled = it)) }
+        Toggle("Allow breaks in Evolution",breaks.allowEvolution,enabled = canAddBreak) {
+            updateBreaks(breaks.copy(allowEvolution = it))
+        }
+        if (!canAddBreak) Text("Free a track to add break playback.",style = MaterialTheme.typography.bodySmall)
+        if (breaks.enabled || breaks.allowEvolution) SubControls {
+            FieldLabel("Break source")
+            Choices { BreakSource.entries.forEach { source ->
+                Choice(source.label,breaks.source == source) { updateBreaks(breaks.copy(source = source)) }
+            } }
+            if (breaks.source == BreakSource.EatMe) Text("Requires the Acoustic break recordings pack.",
+                style = MaterialTheme.typography.bodySmall)
+            SliderSetting("Break intensity",breaks.intensity,0f..1f) { updateBreaks(breaks.copy(intensity = it)) }
+            SliderSetting("Slice variation",breaks.variation,0f..1f) { updateBreaks(breaks.copy(variation = it)) }
+            AdvancedControls("break slices") {
+                SubControls {
+                    SliderSetting("Slice length",breaks.sliceLength,0.2f..1f) { updateBreaks(breaks.copy(sliceLength = it)) }
+                    SliderSetting("Pitch (semitones)",breaks.pitch,-5f..5f) { updateBreaks(breaks.copy(pitch = it)) }
+                    SliderSetting("Fade (ms)",breaks.fadeMs,1f..30f) { updateBreaks(breaks.copy(fadeMs = it)) }
+                }
+            }
+        }
         val detail = c.dnbDrumDetail
         Toggle("DnB drum detail",detail.enabled) { change(c.copy(dnbDrumDetail = detail.copy(enabled = it))) }
         if (detail.enabled) SubControls {
@@ -1861,6 +1892,15 @@ private fun TrackParticipation.label() = when(this) {
         trackName = it.take(48)
         if (trackName.isNotBlank()) update(t.copy(name = trackName))
     },label = { Text("Track name") })
+    if (t.id == BREAK_TRACK) {
+        Text("The break source and slices are configured in the track list.")
+        FieldLabel("Participation")
+        Choices { TrackParticipation.entries.forEach { Choice(it.name,t.participation == it) { update(t.copy(participation = it)) } } }
+        if (t.participation == TrackParticipation.Auto) SubControls { SectionParticipationGrid(t) { update(it) } }
+        SliderSetting("Level",t.instrument.gain,0f..1f) { update(t.copy(instrument = t.instrument.copy(gain = it))) }
+        SliderSetting("Pan",t.instrument.pan,-1f..1f) { update(t.copy(instrument = t.instrument.copy(pan = it))) }
+        return
+    }
     if (t.role != TrackRole.Drums) {
         FieldLabel("Sound")
         var soundMenu by remember(t.id) { mutableStateOf(false) }

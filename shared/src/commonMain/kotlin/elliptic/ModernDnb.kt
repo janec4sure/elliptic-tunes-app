@@ -2,6 +2,21 @@ package elliptic
 
 /** Four independent factory compositions, sharing only construction helpers. */
 internal val modernDnbNames = listOf("Dancefloor DnB","Neuro DnB","Dance DnB","Dancehall DnB")
+internal val breakStyleNames = listOf("Jungle DnB","Drumfunk DnB")
+
+/** Starter arrangements for the break player. Full style curation remains a later phase. */
+internal fun breakStyleDnb(drumfunk: Boolean): GenerationConfig {
+    val base = modernDnb("Dancefloor DnB")
+    val groove = DrumGroove.DrumAndBass
+    return base.copy(bpm = if (drumfunk) 170 else 164,drumGroove = groove,dnbPhrasePlanner = true,
+        drumVariation = if (drumfunk) 0.72 else 0.48,seed = if (drumfunk) 538281 else 817432,
+        tracks = base.tracks?.map { t -> if (t.role == TrackRole.Drums) t.copy(drumGroove = groove) else t },
+        dnbDrumDetail = DnbDrumDetail(enabled = true,intensity = 0.7,ghosts = 0.7,
+            fills = if (drumfunk) 0.7 else 0.5,swing = if (drumfunk) 0.16 else 0.08),
+        breakSettings = BreakSettings(enabled = true,allowEvolution = true,
+            intensity = if (drumfunk) 0.7 else 0.6,variation = if (drumfunk) 0.85 else 0.55)
+    ).withBreakTrack()
+}
 
 /** Upgrade unchanged factory selections while preserving edited compositions. */
 internal fun GenerationConfig.upgradeFactoryArrangement(): GenerationConfig {

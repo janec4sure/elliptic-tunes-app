@@ -294,7 +294,8 @@ class EvolutionPlanner {
         if (EvolutionGroup.Harmony in groups)
             c = c.copy(texture = next.texture,progression = next.progression,
                 enabledLayers = if (Voice.Harmony in next.enabledLayers) c.enabledLayers+Voice.Harmony else c.enabledLayers-Voice.Harmony)
-        if (EvolutionGroup.Drums in groups) c = c.copy(drumsEnabled = next.drumsEnabled,drumGroove = next.drumGroove)
+        if (EvolutionGroup.Drums in groups) c = c.copy(drumsEnabled = next.drumsEnabled,
+            drumGroove = next.drumGroove,breakSettings = next.breakSettings)
         if (EvolutionGroup.Instruments in groups) for (v in Voice.entries) {
             val a = c.instrument(v); val b = next.instrument(v)
             c = EvolutionValues.instrument(c,v,a.withSoundFrom(b))
@@ -344,6 +345,11 @@ class EvolutionPlanner {
         val cached = if (sectionStart && role == 4) memory.scenes[0] else null
         var c = base
         val amount = settings.amount
+        if (base.breakSettings.allowEvolution && EvolutionGroup.Drums !in settings.fixedGroups) {
+            val active = previous?.config?.breakSettings?.enabled ?: base.breakSettings.enabled
+            val change = hash(base.seed,phrase,7301) < amount*0.65
+            c = c.copy(breakSettings = base.breakSettings.copy(enabled = if (change) !active else active))
+        }
         for ((index,key) in EvolutionValues.numeric.withIndex()) {
             val value = EvolutionValues.get(base,key)
             val inactive = value == 0.0 || EvolutionValues.effectInactive(base,key) || when(key) {
@@ -450,7 +456,9 @@ class EvolutionPlanner {
                 .take(settings.maxGroupsPerChange).toSet()
             c = mergeGroups(previous.config,c,groups)
         }
-        c = c.copy(tracks = evolveTracks(base,phrase,previous?.config?.tracks)).applyTrackMutes()
+        c = c.copy(tracks = evolveTracks(base,phrase,previous?.config?.tracks),
+            breakSettings = if (!base.breakSettings.allowEvolution) base.breakSettings
+                else base.breakSettings.copy(enabled = c.breakSettings.enabled)).applyTrackMutes()
         val scene = EvolutionScene(names[choice],c.withLegacyTrackSwitches(base).validated())
         val scenes = memory.scenes.toMutableMap()
         scenes[choice] = scene

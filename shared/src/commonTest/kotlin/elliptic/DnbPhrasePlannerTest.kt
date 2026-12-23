@@ -11,7 +11,7 @@ class DnbPhrasePlannerTest {
 
     @Test fun defaultsAndPersistence() {
         assertTrue(neuro.dnbPhrasePlanner)
-        assertTrue(FactoryPresets.all.filterKeys { it != "Neuro DnB" }.values.none { it.dnbPhrasePlanner })
+        assertTrue(FactoryPresets.all.filterKeys { it !in listOf("Neuro DnB") + breakStyleNames }.values.none { it.dnbPhrasePlanner })
         val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
         val off = neuro.copy(dnbPhrasePlanner = false)
         assertEquals(off,json.decodeFromString<GenerationConfig>(json.encodeToString(off)))

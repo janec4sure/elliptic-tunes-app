@@ -103,6 +103,12 @@ object SoundPacks {
         val wanted = patches.flatMap { p -> p.roots.keys.map { "${p.id}-$it.wav" } }.toSet()
         return readSelectedPack(fs.source(file(id)),spec,expected,wanted)
     }
+
+    internal fun readBreak(): ByteArray {
+        val spec = requireNotNull(PackCatalog.find("break-recordings"))
+        val files = setOf("eatme-108.wav")
+        return readSelectedPack(fs.source(file(spec.id)),spec,files,files).getValue("eatme-108.wav")
+    }
 }
 
 internal fun readSelectedPack(source: Source, spec: PackSpec, expected: Set<String>,
@@ -134,7 +140,7 @@ internal fun verifyPack(spec: PackSpec, bytes: ByteArray) {
     unpackSoundPack(bytes,spec.id)
 }
 internal fun unpackSoundPack(bytes: ByteArray, id: String): Map<String,ByteArray> {
-    val expected = InstrumentCatalog.patches.filter { it.pack == id }.flatMap { p ->
+    val expected = if (id == "break-recordings") setOf("eatme-108.wav") else InstrumentCatalog.patches.filter { it.pack == id }.flatMap { p ->
         p.roots.keys.map { "${p.id}-$it.wav" }
     }.toSet()
     val buffer = Buffer().write(bytes)
@@ -154,4 +160,6 @@ internal fun unpackSoundPack(bytes: ByteArray, id: String): Map<String,ByteArray
 
 internal fun GenerationConfig.requiredPacks(): Set<String> =
     (listOf(melody,bass,harmony) + tracks.orEmpty().map { it.instrument })
-        .mapNotNull { InstrumentCatalog.find(it.sample)?.pack }.toSet()
+        .mapNotNull { InstrumentCatalog.find(it.sample)?.pack }.toSet() +
+        if ((breakSettings.enabled || breakSettings.allowEvolution) && breakSettings.source == BreakSource.EatMe)
+            setOf("break-recordings") else emptySet()

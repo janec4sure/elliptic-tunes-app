@@ -1017,8 +1017,26 @@
     "source": "https://freesound.org/people/Poligonstudio/sounds/392697/",
     "preview": "https://cdn.freesound.org/previews/392/392697_7383104-hq.ogg",
     "license": "CC0-1.0",
-    "credit": "Poligonstudio · Bass Growl",
+    "credit": "Poligonstudio \u00b7 Bass Growl",
     "sha256": "290a958c8359c2941fb99e4052432fc1b3913a7539d2332f7c747c72a9ff55cc",
     "modifications": "Decoded publicly available HQ Vorbis preview to stereo PCM16. D2 is an approximate root; original WAV requires login."
+  },
+  {
+    "file": "breaks/original-174.wav",
+    "source": "tools/generate_breaks.py",
+    "license": "Original project synthesis",
+    "sha256": "b0c12727a7d2f32773f4a26c836f3dfbe227e536f96cedd17e721a9ba2fa6350",
+    "modifications": "Synthesized stereo break with original percussion and room reflections."
+  },
+  {
+    "file": "break-recordings.etpack/eatme-108.wav",
+    "source": "https://archive.org/details/108_bpm_breakbeat_to_use",
+    "author": "EatMe (eatme.pro)",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "evidence": "https://github.com/august-byrne/phazite-sounds/blob/fc8450d7f43b1bebccc4c37e674318c20ae4bc19/pack/sources.json",
+    "sourceChain": "https://github.com/august-byrne/phazite-sounds/blob/fc8450d7f43b1bebccc4c37e674318c20ae4bc19/pack/Loops/Breakbeat%20108%20BPM.flac",
+    "modifications": "Phazite trimmed to four bars and normalized. Resampled to 22050 Hz PCM16 for the optional pack.",
+    "sha256": "676cbe8fb99497dfcd3e76c561f9f825b7cfaaf3b9ea171a4b9ca6120727b222"
   }
 ]
