@@ -5,9 +5,9 @@ import kotlin.math.abs
 /** Creates and evaluates candidates using the caller's pitch and harmony constraints. */
 internal class MotifGenerator {
     fun create(c: GenerationConfig, previousPitch: Int?, previousInterval: Int, random: RandomBits, rhythm: LayerRhythm,
-        length: Int, barTicks: Int, pitches: Map<Int,Int>, target: (Int) -> Double,
-        chordAt: (Int) -> Set<Int>, choose: (Int,Int?,Int,Int?,Boolean) -> Int): List<PhraseTone> {
+        length: Int, barTicks: Int, selector: PitchSelector): List<PhraseTone> {
         val planner = RhythmPlanner()
+        val pitches = selector.pitches
         fun candidate(): List<PhraseTone> {
             var previous = previousPitch
             var interval = previousInterval
@@ -16,7 +16,7 @@ internal class MotifGenerator {
                 for (step in planner.plan(c.meter,rhythm,random::next)) {
                     if (step.rest) continue
                     val offset = bar*barTicks+step.offset
-                    val degree = choose(offset,previous,interval,null,false)
+                    val degree = selector.choose(random,offset,previous,interval)
                     val pitch = pitches.getValue(degree)
                     notes += PhraseTone(offset,step.duration,degree,step.strength)
                     interval = if (previous == null) 0 else pitch-previous
@@ -27,12 +27,12 @@ internal class MotifGenerator {
         }
         fun score(notes: List<PhraseTone>): Double {
             if (notes.isEmpty()) return -100.0
-            val contour = notes.map { -abs(pitches.getValue(it.degree)-target(it.offset))/12.0 }.average()
+            val contour = notes.map { -abs(pitches.getValue(it.degree)-selector.target(it.offset))/12.0 }.average()
             val movement = notes.zipWithNext().map { (a,b) ->
                 val distance = abs(pitches.getValue(a.degree)-pitches.getValue(b.degree))
                 if (distance <= 2) 0.4 else -distance/12.0
             }.average().takeIf { it.isFinite() } ?: 0.0
-            val tonal = notes.count { pitches.getValue(it.degree)%12 in chordAt(it.offset) }.toDouble()/notes.size
+            val tonal = notes.count { pitches.getValue(it.degree)%12 in selector.chordAt(it.offset) }.toDouble()/notes.size
             return contour+movement+tonal*c.chordWeight
         }
         return List(3) { candidate() }.maxByOrNull { score(it) } ?: emptyList()

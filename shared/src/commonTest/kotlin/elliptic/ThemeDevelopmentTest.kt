@@ -78,3 +78,31 @@ class ThemeCycleTest {
         assertTrue(engine.initial(config.seed).roleThemes.isEmpty())
     }
 }
+
+class RoleMaterialBoundaryTest {
+    @Test fun roleMemoryContainsUnshapedMaterialAndRejectsChangedChords() {
+        val c = GenerationConfig(themeIntensity = 1.0, themePace = 8)
+        val chords = listOf(0L to 0)
+        val notes = listOf(ScoreEvent(Voice.Harmony,57,0L,QUARTER,0.8))
+        val (first, memory) = developRoleTheme(c,0,chords,notes,null,"pad")
+        assertEquals(notes,first)
+        val nextStart = c.phraseBars.toLong()*c.meter.ticks
+        val quieter = listOf(notes.first().copy(start = nextStart,velocity = 0.3))
+        val (recalled, _) = developRoleTheme(c, c.phraseBars.toLong(),listOf(nextStart to 0),quieter,memory,"pad")
+        assertEquals(0.8,recalled.first().velocity)
+        assertEquals(nextStart,recalled.first().start)
+        val changed = c.copy(chordQuality = ChordQuality.Major)
+        val (replacement, _) = developRoleTheme(changed,c.phraseBars.toLong(),listOf(nextStart to 0),quieter,memory,"pad")
+        assertEquals(0.3,replacement.first().velocity)
+    }
+
+    @Test fun harmonyEditsInvalidateMelodyAndRoleMemory() {
+        val c = GenerationConfig()
+        val edited = c.copy(chordQuality = ChordQuality.Major7)
+        val melodies = mapOf("melody" to MelodyMemory(1u))
+        val roles = mapOf("pad" to ThemeCycle<Int>())
+        assertTrue(retainedMelodyStates(c,edited,melodies).isEmpty())
+        val roleStates = roles.mapValues { ThemeCycle<ThemeEvent>() }
+        assertTrue(retainedRoleThemes(c,edited,roleStates).isEmpty())
+    }
+}

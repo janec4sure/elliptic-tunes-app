@@ -245,14 +245,15 @@ class CompositionEngine {
             c.scale.intervals.size == 7) c.copy(progression = listOf(0,0,0,0,3,3,0,0,4,3,0,4),
             fixedChord = false, randomHarmony = false, chordBars = 1, chordQuality = ChordQuality.Dominant7)
             else c
-        val backing = generateAccompaniment(c,state)
+        val rawBacking = generateAccompaniment(c,state,shape = false)
+        val backing = shapeAccompaniment(c,state,rawBacking)
         val id = "melody"
-        val (melody,memory) = MelodyRenderer().generate(harmonyConfig,melodyMemory(c,state,id),
+        val (melody,memory) = MelodyComposer().generate(harmonyConfig,melodyMemory(c,state,id),
             MelodyPart.Hook,backing.chords,state.bar*c.meter.ticks)
         val shaped = shapePhraseMelody(c,state,melody)
         val memories = mutableMapOf(id to memory)
         val responses = if (c.fluteResponses) {
-            val (answer,answerMemory) = MelodyRenderer().generate(harmonyConfig,melodyMemory(c,state,"answer"),
+            val (answer,answerMemory) = MelodyComposer().generate(harmonyConfig,melodyMemory(c,state,"answer"),
                 MelodyPart.Answer,backing.chords,state.bar*c.meter.ticks,melody)
             memories["answer"] = answerMemory
             shapePhraseMelody(c,state,answer)
@@ -260,20 +261,26 @@ class CompositionEngine {
         val roleThemes = mutableMapOf<String,ThemeCycle<ThemeEvent>>()
         val developed = mutableListOf<ScoreEvent>()
         for (voice in listOf(Voice.Bass,Voice.Harmony)) {
-            val raw = backing.events.filter { it.drum == null && it.voice == voice }
+            val raw = rawBacking.events.filter { it.drum == null && it.voice == voice }
             val (notes,theme) = developRoleTheme(c,state.bar,backing.chords,raw,state.roleThemes[voice.name],voice.name)
             roleThemes[voice.name] = theme
-            developed += if (voice == Voice.Bass) renderBassArticulation(c,state.bar,"bass",notes) else notes
+            val articulated = if (voice == Voice.Bass) renderBassArticulation(c,state.bar,"bass",notes) else notes
+            if (!c.arrangement.enabled || voice in c.arrangement.timeline()[c.arrangement.position(state.bar,c.phraseBars).section].layers)
+                developed += shapePitchedEvents(c,state,articulated)
         }
         developed += backing.events.filter { it.drum != null }
         return backing.copy(events = (developed+shaped+responses).sortedBy { it.start },
             next = backing.next.copy(melodyStates = memories,roleThemes = roleThemes))
     }
 
-    private fun generateAccompaniment(c: GenerationConfig, state: CompositionState): Segment {
+    private fun generateAccompaniment(c: GenerationConfig, state: CompositionState, shape: Boolean = true): Segment {
         val harmonyConfig = if (c.arrangement.enabled && c.arrangement.form == MusicalForm.Blues && c.scale.intervals.size == 7)
             c.copy(progression = listOf(0,0,0,0,3,3,0,0,4,3,0,4),fixedChord = false,randomHarmony = false,chordBars = 1,chordQuality = ChordQuality.Dominant7) else c
         val raw = generateBacking(harmonyConfig, state)
+        return if (shape) shapeAccompaniment(c,state,raw) else raw
+    }
+
+    private fun shapeAccompaniment(c: GenerationConfig, state: CompositionState, raw: Segment): Segment {
         if (!c.arrangement.enabled) return raw
         val pos = c.arrangement.position(state.bar,c.phraseBars)
         val section = c.arrangement.timeline()[pos.section]
@@ -311,6 +318,18 @@ class CompositionEngine {
         return raw.copy(events = events.sortedBy { it.start })
     }
 
+    private fun shapePitchedEvents(c: GenerationConfig, state: CompositionState, events: List<ScoreEvent>): List<ScoreEvent> {
+        if (!c.arrangement.enabled) return events
+        val pos = c.arrangement.position(state.bar,c.phraseBars)
+        val section = c.arrangement.timeline()[pos.section]
+        val level = c.arrangement.level(section,pos.progress)
+        val end = (state.bar+c.phraseBars)*c.meter.ticks
+        val boundary = pos.phrase == section.phrases-1
+        return events.filterNot { boundary && section.type == SectionType.Build && it.start >= end-c.meter.unit/2 }
+            .map { it.copy(velocity = (it.velocity*(0.65+0.35*level)).coerceIn(0.0,1.0),
+                toneFactor = (0.45+0.4*level+0.15*0.5).coerceIn(0.3,1.0)) }
+    }
+
     private fun generateTracks(c: GenerationConfig, state: CompositionState): Segment {
         val tracks = c.tracks.orEmpty()
         val section = c.arrangement.timeline()[c.arrangement.position(state.bar,c.phraseBars).section]
@@ -318,7 +337,8 @@ class CompositionEngine {
             it.copy(layers = Voice.entries.toSet(), drums = true)
         })
         // The accompaniment planner owns the shared harmony and groove.
-        val canonical = generateAccompaniment(c.copy(tracks = null),state.copy(trackStates = emptyMap()))
+        val rawCanonical = generateAccompaniment(c.copy(tracks = null),state.copy(trackStates = emptyMap()),shape = false)
+        val canonical = shapeAccompaniment(c,state,rawCanonical)
         val degrees = canonical.chords.map { it.second }
         val aligned = if (degrees.size == c.phraseBars) List(c.phraseBars) { index ->
             val offset = (state.bar % c.phraseBars).toInt()
@@ -335,12 +355,12 @@ class CompositionEngine {
         val hooks = mutableListOf<ScoreEvent>()
         // Hooks are generated first, including muted sources used by followers.
         for (track in phraseTracks.sortedWith(compareBy<MusicTrack> { it.melodyPart == MelodyPart.Answer }.thenBy { it.id })) {
-            val (notes,memory) = MelodyRenderer().generate(c.copy(density = track.density ?: c.density),melodyMemory(c,state,track.id),track.melodyPart,
+            val (notes,memory) = MelodyComposer().generate(c.copy(density = track.density ?: c.density),melodyMemory(c,state,track.id),track.melodyPart,
                 canonical.chords,state.bar*c.meter.ticks,if (track.melodyPart == MelodyPart.Answer) hooks else emptyList())
             melodyStates[track.id] = memory
             val responseId = if (track.id == "melody") "answer" else track.id + ":answer"
             val response = if (c.fluteResponses && track.role == TrackRole.Melody && track.melodyPart != MelodyPart.Answer) {
-                val (answer,answerMemory) = MelodyRenderer().generate(c,melodyMemory(c,state,responseId),
+                val (answer,answerMemory) = MelodyComposer().generate(c,melodyMemory(c,state,responseId),
                     MelodyPart.Answer,canonical.chords,state.bar*c.meter.ticks,notes)
                 melodyStates[responseId] = answerMemory
                 answer
@@ -384,7 +404,9 @@ class CompositionEngine {
                     else generateAccompaniment(c.copy(tracks = null, arrangement = open, drumsEnabled = true, drumGroove = groove),
                             state.copy(trackStates = emptyMap()))
                 }
-            } else if (unchangedPattern) canonical else {
+            } else if (unchangedPattern) {
+                if (track.role == TrackRole.Drums) canonical else rawCanonical
+            } else {
                 val prior = state.trackStates[track.id] ?: CompositionState(
                     state.random xor track.id.hashCode().toUInt(),bar = state.bar)
                 val local = c.copy(tracks = null, arrangement = open,
@@ -394,7 +416,7 @@ class CompositionEngine {
                     bassPattern = track.bassPattern ?: c.bassPattern,
                     texture = track.texture ?: c.texture,
                     drumGroove = track.drumGroove ?: c.drumGroove)
-                generateAccompaniment(local,prior.copy(bar = state.bar,trackStates = emptyMap()))
+                generateAccompaniment(local,prior.copy(bar = state.bar,trackStates = emptyMap()),shape = track.role == TrackRole.Drums)
             }
             next[track.id] = segment.next.copy(trackStates = emptyMap())
             val raw = segment.events.filter { e ->
@@ -406,19 +428,21 @@ class CompositionEngine {
                 track.participation == TrackParticipation.Auto && section.type !in track.sections
             val arrangedRaw = if (track.id == BREAK_TRACK) raw else if (track.role == TrackRole.Drums && sparseDrums)
                 raw.filter { keepSparseDrum(it,c.meter,section.type) } else raw
-            val shaped = if (track.id == BREAK_TRACK) arrangedRaw else if (track.role == TrackRole.Atmosphere || track.role == TrackRole.FX)
-                arrangedRaw.filterIndexed { index, _ -> index % (if (track.role == TrackRole.Atmosphere) 4 else 8) == 0 }
-                    .map { it.copy(duration = (it.duration * 2).coerceAtMost((c.meter.ticks-it.start % c.meter.ticks).toInt()),velocity = it.velocity*0.65) }
-                else arrangedRaw
-            val themed = if (track.role != TrackRole.Drums && track.follows == null) {
-                val (notes,theme) = developRoleTheme(c,state.bar,canonical.chords,shaped,state.roleThemes[track.id],track.id,
+            val themed = if (track.id != BREAK_TRACK && track.role != TrackRole.Drums && track.follows == null) {
+                val (notes,theme) = developRoleTheme(c,state.bar,canonical.chords,arrangedRaw,state.roleThemes[track.id],track.id,
                     preserveOnsets = c.dnbPhrasePlanner && track.role == TrackRole.Bass)
                 roleThemes[track.id] = theme
                 notes
-            } else shaped
+            } else arrangedRaw
+            val shaped = if (track.id == BREAK_TRACK) arrangedRaw else if (track.role == TrackRole.Atmosphere || track.role == TrackRole.FX)
+                themed.filterIndexed { index, _ -> index % (if (track.role == TrackRole.Atmosphere) 4 else 8) == 0 }
+                    .map { it.copy(duration = (it.duration * 2).coerceAtMost((c.meter.ticks-it.start % c.meter.ticks).toInt()),velocity = it.velocity*0.65) }
+                else themed
             val developed = if (track.role == TrackRole.Bass && track.follows == null)
-                renderBassArticulation(c,state.bar,track.id,themed) else themed
-            events[track.id] = developed.map { it.copy(trackId = track.id, pitch = (it.pitch+track.transpose).coerceIn(0,127)) }
+                renderBassArticulation(c,state.bar,track.id,shaped) else shaped
+            val finalNotes = if (track.role != TrackRole.Drums && track.id != BREAK_TRACK)
+                shapePitchedEvents(c,state,developed) else developed
+            events[track.id] = finalNotes.map { it.copy(trackId = track.id, pitch = (it.pitch+track.transpose).coerceIn(0,127)) }
         }
         val result = tracks.filter {
             it.participates(section,c.arrangement.enabled) &&
