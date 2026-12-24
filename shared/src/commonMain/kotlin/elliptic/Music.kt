@@ -141,6 +141,7 @@ internal fun Instrument.withSoundFrom(sound: Instrument): Instrument {
     val leapRecovery: Double = 0.65, val melodyTemperature: Double = 1.0,
     val dnbPhrasePlanner: Boolean = false, val dnbDrumDetail: DnbDrumDetail = DnbDrumDetail(),
     val breakSettings: BreakSettings = BreakSettings(),
+    val melodyAlgorithm: MelodyAlgorithm = MelodyAlgorithm.MotifWeighted,
     val themeIntensity: Double = variation, val themePace: Int = periodPhrases * 4, val presetSchema: Int = 2
 ) {
     fun validated(): GenerationConfig {

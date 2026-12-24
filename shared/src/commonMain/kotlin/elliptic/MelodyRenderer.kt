@@ -97,7 +97,7 @@ internal fun retainedMelodyStates(
         c.progression,c.chordBars,c.chordQuality,c.chordSize,c.fixedChord,c.randomHarmony,c.harmonicTension,
         c.durations,c.restDurations,c.density,c.restChance,c.metricAccent,c.syncopation,c.swing,c.gate,
         c.contour,c.lowOctave,c.highOctave,c.maxLeap,c.stepWeight,c.chordWeight,
-        c.resolution,c.chromatic,c.pentatonicMelody,c.ornamentChance,c.crossBarTies,c.tieChance,
+        c.resolution,c.chromatic,c.pentatonicMelody,c.ornamentChance,c.crossBarTies,c.tieChance,c.melodyAlgorithm,
         c.leapRecovery,c.melodyTemperature,c.themeIntensity,c.themePace)
     if (settings(old) != settings(new)) return emptyMap()
     fun parts(c: GenerationConfig) = c.tracks.orEmpty().associate { it.id to (listOf(it.role,it.melodyPart,it.density,it.follows,it.transpose)) }

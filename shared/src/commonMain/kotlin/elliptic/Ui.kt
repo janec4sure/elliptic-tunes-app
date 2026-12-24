@@ -659,6 +659,29 @@ private enum class Glyph { Play, Pause, Stop, Dice, Next, More, Music, Shuffle, 
                 }
                 2 -> {
                     Heading("Theme Development")
+                    FieldLabel("Melody generation")
+                    var melodyAlgorithmMenu by remember { mutableStateOf(false) }
+                    Box {
+                        OutlinedButton(onClick = { melodyAlgorithmMenu = true }) {
+                            Text(c.melodyAlgorithm.label)
+                        }
+                        DropdownMenu(expanded = melodyAlgorithmMenu,onDismissRequest = { melodyAlgorithmMenu = false }) {
+                            MelodyAlgorithm.entries.forEach { algorithm ->
+                                DropdownMenuItem(text = {
+                                    Column {
+                                        Text(algorithm.label)
+                                        Text(algorithm.description,style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                },trailingIcon = { if (c.melodyAlgorithm == algorithm) Text("✓") },onClick = {
+                                    controller.configure(c.copy(melodyAlgorithm = algorithm))
+                                    melodyAlgorithmMenu = false
+                                })
+                            }
+                        }
+                    }
+                    Text("Applies to generated melody and FX phrases. Harmony, range, and phrase development stay shared.",
+                        style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
                     SliderSetting("Intensity",c.themeIntensity,0f..1f) { controller.configure(c.copy(themeIntensity = it)) }
                     FieldLabel("Pace")
                     Choices { listOf(2,4,8,16,32).forEach { phrases ->

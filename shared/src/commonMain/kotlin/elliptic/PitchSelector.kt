@@ -36,7 +36,8 @@ internal class PitchSelector(private val c: GenerationConfig,
         }
 
     val isEmpty get() = pitches.isEmpty()
-    fun choose(random: RandomBits, offset: Int, previous: Int?, interval: Int, preferred: Int? = null, ending: Boolean = false): Int {
+    fun choose(random: RandomBits, offset: Int, previous: Int?, interval: Int, preferred: Int? = null, ending: Boolean = false,
+        intervalPrior: ((Int)->Double)? = null): Int {
         val nearby = degrees.filter { previous == null || abs(pitches.getValue(it)-previous) <= c.maxLeap }
             .ifEmpty { degrees }
         if (preferred != null && preferred in nearby && !ending &&
@@ -55,7 +56,8 @@ internal class PitchSelector(private val c: GenerationConfig,
         }
         val max = scores.maxOrNull()!!
         return nearby[random.weighted(nearby.indices.toList()) {
-            exp((scores[it]-max)/c.melodyTemperature)
+            val movement = if (previous == null) 0 else pitches.getValue(nearby[it])-previous
+            exp((scores[it]-max)/c.melodyTemperature) * (intervalPrior?.invoke(movement) ?: 1.0)
         }]
     }
 }
