@@ -1369,7 +1369,7 @@ private fun evolutionDistance(key: EvolutionKey, base: GenerationConfig, live: G
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         PixelFlipGrid(pixels, Modifier.width(76.dp).height(32.dp))
         Column(Modifier.weight(1f)) {
-            Text("Sound Evolution ›",style = MaterialTheme.typography.labelLarge)
+            Text("Track Evolution ›",style = MaterialTheme.typography.labelLarge)
             Text(if (!settings.enabled || settings.amount <= 0) "Off" else state.scene?.name ?: "Ready",
                 style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -1382,7 +1382,7 @@ private fun evolutionDistance(key: EvolutionKey, base: GenerationConfig, live: G
                 rotation.snapTo(0f)
                 rotation.animateTo(360f,tween(400))
             }
-        },enabled = enabled,modifier = Modifier.semantics { contentDescription = "Roll next Evolution scene" }) {
+        },enabled = enabled,modifier = Modifier.semantics { contentDescription = "Plan next track variations" }) {
             Symbol(Glyph.Dice,if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 Modifier.graphicsLayer { rotationZ = rotation.value })
         }
@@ -1398,116 +1398,16 @@ private fun evolutionLabel(key: EvolutionKey) =
     Toggle("Automatic evolution",e.enabled) { update(e.copy(enabled = it)) }
     if (e.enabled) {
         SliderSetting("Intensity",e.amount,0f..1f) { update(e.copy(amount = it)) }
-        Text("Controls the size of changes. Arrangement continues on its own schedule.",
+        Text("Evolution prepares variations for upcoming track handoffs. Arrangement chooses when each track changes.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FieldLabel("Maximum groups per change")
-        Choices { listOf(1,2,3,7).forEach { count ->
-            Choice(if (count == 7) "All" else count.toString(),e.maxGroupsPerChange == count) {
-                update(e.copy(maxGroupsPerChange = count))
-            }
-        } }
-        FieldLabel("Change every")
-        Choices { listOf(4,8,16,32).forEach { phrases ->
-            Choice("$phrases phrases",e.phrasesPerChange == phrases) { update(e.copy(phrasesPerChange = phrases)) }
-        } }
-        Text("About ${e.phrasesPerChange*c.phraseBars} bars between evolution changes.",
+        Text("Per-track variation is set in each track’s Evolution controls.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        var group by remember { mutableStateOf(EvolutionGroup.Instruments) }
-        FieldLabel("Capability group")
-        Choices { EvolutionGroup.entries.filter { it in setOf(EvolutionGroup.Instruments,EvolutionGroup.Effects,EvolutionGroup.Tempo) }.forEach { g -> Choice(g.name,group == g) { group = g } } }
-        Toggle("Evolve ${group.name}",group !in e.fixedGroups) {
-            update(e.copy(fixedGroups = if (it) e.fixedGroups-group else e.fixedGroups+group))
-        }
-        if (group !in e.fixedGroups) SubControls {
-            EvolutionKey.entries.filter { it.group == group && it.isSoundControl() && it !in setOf(EvolutionKey.EqLow, EvolutionKey.EqMid, EvolutionKey.EqHigh, EvolutionKey.ChorusMix,
-                EvolutionKey.ReverbSend,EvolutionKey.DelaySend) }.forEach { key ->
-                val rule = e.rule(key)
-                fun setRule(next: EvolutionRule) = update(e.copy(rules = e.rules + (key to next)))
-                FieldLabel(evolutionLabel(key))
-                val modes = if (key in EvolutionValues.numeric && key !in EvolutionValues.switchable ||
-                    key in setOf(EvolutionKey.MelodySound,EvolutionKey.BassSound,EvolutionKey.HarmonySound,
-                        EvolutionKey.BassPatternChoice,EvolutionKey.HarmonyChange)) listOf(EvolutionMode.Evolving,EvolutionMode.Fixed)
-                    else EvolutionMode.entries
-                Choices { modes.forEach { mode ->
-                    Choice(mode.name,rule.mode == mode) { setRule(rule.copy(mode = mode)) }
-                } }
-                if (rule.mode == EvolutionMode.Evolving) SubControls {
-                    Toggle("Allow activation from zero or off",rule.allowInactive) {
-                        setRule(rule.copy(allowInactive = it))
-                    }
-                    if (key in EvolutionValues.numeric) {
-                        val custom = rule.low != null || rule.high != null
-                        Toggle("Custom range",custom) {
-                            setRule(if (it) rule.copy(low = key.minimum,high = key.maximum)
-                                else rule.copy(low = null,high = null))
-                        }
-                        if (custom) SubControls {
-                            val range = key.minimum.toFloat()..key.maximum.toFloat()
-                            SliderSetting("Minimum",rule.low ?: key.minimum,range) {
-                                setRule(rule.copy(low = it,high = maxOf(it,rule.high ?: key.maximum)))
-                            }
-                            SliderSetting("Maximum",rule.high ?: key.maximum,range) {
-                                setRule(rule.copy(high = it,low = minOf(it,rule.low ?: key.minimum)))
-                            }
-                        }
-                    }
-                }
-            }
-            if (group == EvolutionGroup.Instruments) AdvancedControls("instrument variation sets") {
-                InstrumentSetsEditor(c,::update)
-            }
-        }
-    }
-}
-
-@Composable private fun InstrumentSetsEditor(c: GenerationConfig, update: (EvolutionSettings)->Unit) {
-    val e = c.evolution
-    Column {
-        SoundUse.entries.forEach { use ->
-            val sets = PaletteCatalog.sets(e,use)
-            val selected = PaletteCatalog.selectedName(e,use)
-            val saved = sets.filter { it.name !in PaletteCatalog.builtInNames }
-            fun save(list: List<InstrumentSet>, name: String) = update(e.withPalette(use,list,name))
-            FieldLabel("${use.name} palette")
-            Choices { sets.forEach { Choice(it.name,it.name == selected) { save(saved,it.name) } } }
-            var name by remember(use) { mutableStateOf("") }
-            TextField(name,{ name = it.take(40) },label = { Text("New palette name") })
-            OutlinedButton(onClick = {
-                val n = name.trim()
-                if (n.isNotEmpty() && sets.none { it.name == n } && saved.size < 16) {
-                    val resolved = PaletteCatalog.resolve(e,use)
-                    save(saved + InstrumentSet(n,resolved.sounds),n)
-                    name = ""
-                }
-            }) { Text("Create palette") }
-            val custom = saved.firstOrNull { it.name == selected }
-            if (custom != null) {
-                var browser by remember(use,selected) { mutableStateOf(false) }
-                Text(custom.sounds.joinToString { InstrumentLibrary.find(InstrumentLibrary.id(it))?.label ?: InstrumentLibrary.id(it) },
-                    style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick = { browser = true }) { Text("Edit sounds") }
-                fun toggle(sound: LibrarySound, override: Boolean) {
-                    val exists = custom.sounds.any { InstrumentLibrary.id(it) == sound.id }
-                    val sounds = if (exists) custom.sounds.filterNot { InstrumentLibrary.id(it) == sound.id }
-                        else custom.sounds + sound.instrument
-                    val exceptions = if (exists) custom.exceptions - sound.id
-                        else if (override) custom.exceptions + sound.id else custom.exceptions
-                    if (sounds.isNotEmpty()) save(saved.map {
-                        if (it.name == selected) it.copy(sounds = sounds,exceptions = exceptions) else it
-                    },selected)
-                }
-                if (browser) InstrumentBrowser(onDismiss = { browser = false }, use = use,
-                    selectedIds = custom.sounds.map(InstrumentLibrary::id).toSet(),
-                    onSelect = { toggle(it,false) }, onOverride = { toggle(it,true) })
-                TextButton(onClick = { save(saved.filter { it.name != selected },"Curated") }) { Text("Delete palette") }
-            }
-        }
     }
 }
 
 @Composable private fun SceneControls(state: PlayerState, controller: PlaybackController) {
     val scene = state.scene ?: return
-    Text("Scene · ${scene.name}",style = MaterialTheme.typography.titleSmall)
+    Text("Track plan · ${scene.name}",style = MaterialTheme.typography.titleSmall)
     if (scene.changes.isNotEmpty()) Text("Changes · " + scene.changes.joinToString(", "),
         style = MaterialTheme.typography.bodySmall)
     state.upcomingScene?.let { Text("Up next · $it",style = MaterialTheme.typography.bodySmall) }

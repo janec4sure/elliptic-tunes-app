@@ -642,13 +642,22 @@ class PlaybackController {
                                 rate*60.0/tempo * config.meter.ticks/QUARTER,config.meter.ticks,
                                 rate*60.0/targetTempo * config.meter.ticks/QUARTER,
                                 config.phraseBars*config.meter.ticks)
-                            val segment = engine.generate(effective, initial)
+                            val generationState = scene.handoffTrackId?.let { id -> initial.copy(
+                                trackStates = initial.trackStates-id,
+                                melodyStates = initial.melodyStates-id-("$id:answer"),
+                                roleThemes = initial.roleThemes-id)
+                            } ?: initial
+                            val segment = engine.generate(effective, generationState)
                             val end = kotlin.math.round(clock.frameAt(tickStart+config.phraseBars.toLong()*config.meter.ticks)).toLong()
                             val changes = EvolutionValues.numeric.filter {
                                 EvolutionValues.get(effective,it) != EvolutionValues.get(config,it)
                             }.map { it.name }.toMutableList()
                             Voice.entries.forEach { v ->
                                 if (effective.instrument(v) != previousSceneConfig.instrument(v)) changes += v.name
+                            }
+                            effective.tracks.orEmpty().forEach { track ->
+                                val previousTrack = previousSceneConfig.tracks?.firstOrNull { it.id == track.id }
+                                if (previousTrack != null && previousTrack != track) changes += track.name
                             }
                             if (effective != previousSceneConfig) sceneBeforeChange = previousSceneConfig
                             val sceneVisual = SceneVisual(scene.name,changes.distinct(),sceneBeforeChange)

@@ -1,7 +1,6 @@
 package elliptic
 
 import kotlinx.serialization.Serializable
-import kotlin.math.abs
 
 @Serializable enum class EvolutionGroup { Melody, Harmony, Bass, Drums, Instruments, Effects, Tempo }
 @Serializable enum class EvolutionMode { Evolving, Fixed, Off }
@@ -239,194 +238,82 @@ object EvolutionValues {
     }
 }
 
-data class EvolutionScene(val name: String, val config: GenerationConfig)
-data class EvolutionMemory(val previous: String = "", val scenes: Map<Int, EvolutionScene> = emptyMap(),
-    val lastBassPhrase: Long = -1)
+data class EvolutionScene(val name: String, val config: GenerationConfig, val handoffTrackId: String? = null)
+data class EvolutionMemory(val activeTracks: List<MusicTrack>? = null,
+    val pendingTracks: List<MusicTrack>? = null, val lastHandoffPhrase: Long = -1,
+    val preparedCycle: Long = -1, val handoffOpen: Boolean = false)
 
 class EvolutionPlanner {
-    private val names = listOf("1 · Establish", "2 · Answer", "3 · Develop", "4 · Space", "5 · Return")
-    private fun hash(seed: Int, position: Long, salt: Int): Double {
-        var x = seed.toUInt() xor (position.toUInt()*2654435761u) xor (salt.toUInt()*2246822519u)
-        x = (x xor (x shr 16))*0x7feb352du
-        x = (x xor (x shr 15))*0x846ca68bu
-        return (x xor (x shr 16)).toDouble()/4294967296.0
-    }
-    /** Carry forward unselected groups so only selected groups change at this boundary. */
-    private fun mergeGroups(previous: GenerationConfig, next: GenerationConfig, groups: Set<EvolutionGroup>): GenerationConfig {
-        var c = previous
-        for (key in EvolutionValues.numeric) if (key.group in groups)
-            c = EvolutionValues.set(c,key,EvolutionValues.get(next,key))
-        if (EvolutionGroup.Melody in groups)
-            c = c.copy(enabledLayers = if (Voice.Melody in next.enabledLayers) c.enabledLayers+Voice.Melody else c.enabledLayers-Voice.Melody)
-        if (EvolutionGroup.Bass in groups)
-            c = c.copy(bassPattern = next.bassPattern,enabledLayers = if (Voice.Bass in next.enabledLayers) c.enabledLayers+Voice.Bass else c.enabledLayers-Voice.Bass)
-        if (EvolutionGroup.Harmony in groups)
-            c = c.copy(texture = next.texture,progression = next.progression,
-                enabledLayers = if (Voice.Harmony in next.enabledLayers) c.enabledLayers+Voice.Harmony else c.enabledLayers-Voice.Harmony)
-        if (EvolutionGroup.Drums in groups) c = c.copy(drumsEnabled = next.drumsEnabled,
-            drumGroove = next.drumGroove,breakSettings = next.breakSettings)
-        if (EvolutionGroup.Instruments in groups) for (v in Voice.entries) {
-            val a = c.instrument(v); val b = next.instrument(v)
-            c = EvolutionValues.instrument(c,v,a.withSoundFrom(b))
-        }
-        return c
-    }
     fun plan(base: GenerationConfig, bar: Long, memory: EvolutionMemory, requested: Boolean = false): Pair<EvolutionScene,EvolutionMemory> {
-        val settings = base.evolution
-        if (!settings.enabled || settings.amount <= 0) return EvolutionScene("Original",base) to memory
-        val pos = base.arrangement.position(bar,base.phraseBars)
-        val phrase = bar/base.phraseBars
-        val cadence = settings.phrasesPerChange.coerceAtLeast(1)
-        val previous = memory.scenes[-1]
-        if (previous == null && bar == 0L) {
-            var initial = base
-            for (key in EvolutionValues.switchable) if (settings.rule(key).mode == EvolutionMode.Off)
-                initial = EvolutionValues.set(initial,key,0.0)
-            val muted = setOf(EvolutionKey.MelodyLayer to Voice.Melody, EvolutionKey.BassLayer to Voice.Bass,
-                EvolutionKey.HarmonyLayer to Voice.Harmony).filter { settings.rule(it.first).mode == EvolutionMode.Off }
-                .map { it.second }.toSet()
-            initial = initial.copy(enabledLayers = initial.enabledLayers-muted,
-                drumsEnabled = initial.drumsEnabled && settings.rule(EvolutionKey.DrumsLayer).mode != EvolutionMode.Off,
-                texture = if (settings.rule(EvolutionKey.TextureChoice).mode == EvolutionMode.Off) Texture.Off else initial.texture,
-                drumGroove = if (settings.rule(EvolutionKey.DrumGrooveChoice).mode == EvolutionMode.Off) DrumGroove.Off else initial.drumGroove)
-            val scene = EvolutionScene(names[0],initial.withLegacyTrackSwitches(base).applyTrackMutes())
-            return scene to EvolutionMemory(scene.name,mapOf(0 to scene,-1 to scene),phrase)
+        val trackConfig = if (base.tracks != null) base else base.copy(tracks = base.resolvedTracks())
+        return planTrackSuccessors(trackConfig,bar,memory,requested)
+    }
+
+    /** Track Evolution prepares successor versions; Arrangement chooses when they enter. */
+    private fun planTrackSuccessors(base: GenerationConfig, bar: Long, memory: EvolutionMemory,
+        requested: Boolean): Pair<EvolutionScene,EvolutionMemory> {
+        val position = base.arrangement.position(bar,base.phraseBars)
+        val timeline = base.arrangement.timeline()
+        val section = timeline[position.section]
+        val current = memory.activeTracks ?: base.tracks.orEmpty()
+        val atReturn = section.type == SectionType.Return
+        val fallbackHandoff = timeline.none { it.type == SectionType.Return } &&
+            section.type == SectionType.Main && position.phrase == 0
+        val canPrepare = atReturn || (section.type == SectionType.Main &&
+            position.phrase == section.phrases-1)
+        var pending = memory.pendingTracks
+        var preparedCycle = memory.preparedCycle
+        if (pending == null && canPrepare && preparedCycle != position.cycle &&
+            base.evolution.enabled && base.evolution.amount > 0.0) {
+            pending = evolveTrackSuccessor(base,current,position.cycle)
+            preparedCycle = position.cycle
         }
-        if (!requested && previous != null && phrase % cadence != 0L) {
-            if (memory.lastBassPhrase == phrase) return previous to memory
-            val tracks = previous.config.tracks?.let { evolveBassArticulation(base,phrase,it) }
-            val scene = if (tracks == null) previous else previous.copy(config = previous.config.copy(tracks = tracks))
-            return scene to memory.copy(scenes = memory.scenes+(-1 to scene),lastBassPhrase = phrase)
+        if (requested && base.evolution.enabled && base.evolution.amount > 0.0) {
+            pending = evolveTrackSuccessor(base,current,position.cycle+bar/base.phraseBars+1)
+            preparedCycle = position.cycle
         }
-        val sectionStart = pos.phrase == 0
-        val role = when(base.arrangement.timeline()[pos.section].type) {
-            SectionType.Intro -> 0
-            SectionType.Breakdown -> 3
-            SectionType.Build -> 2
-            SectionType.Return -> 4
-            else -> if (pos.phrase == 0) 0 else if (pos.phrase % 2 == 0) 2 else 1
+        val planned = pending
+        val eligible = current.indices.filter { index ->
+            val track = current[index]
+            val successor = planned?.firstOrNull { it.id == track.id }
+            successor != null && successor != track && track.evolution == TrackEvolution.Evolving &&
+                track.participation != TrackParticipation.Off && track.follows == null
         }
-        val choice = if (sectionStart) role else {
-            val candidates = (0..4).filter { names[it] != memory.previous }
-            candidates[(hash(base.seed,phrase,99)*candidates.size).toInt().coerceAtMost(candidates.lastIndex)]
+        // A single role handoff per Return phrase keeps the groove anchored and bass ownership clear.
+        val handoffIndex = if ((atReturn || fallbackHandoff || memory.handoffOpen) && eligible.isNotEmpty()) {
+            val index = eligible.firstOrNull { current[it].role == TrackRole.Drums }
+                ?: eligible.firstOrNull { current[it].role == TrackRole.Bass }
+                ?: eligible.first()
+            index.takeIf { memory.lastHandoffPhrase != bar/base.phraseBars }
+        } else null
+        var active = current
+        var handoff = false
+        if (handoffIndex != null && planned != null) {
+            val id = current[handoffIndex].id
+            active = current.map { track -> planned.firstOrNull { it.id == track.id }?.takeIf { track.id == id } ?: track }
+            handoff = true
         }
-        // Revisit the first scene of each section role when the role returns.
-        val cached = if (sectionStart && role == 4) memory.scenes[0] else null
-        var c = base
-        val amount = settings.amount
-        for ((index,key) in EvolutionValues.numeric.withIndex()) {
-            val value = EvolutionValues.get(base,key)
-            val inactive = value == 0.0 || EvolutionValues.effectInactive(base,key) || when(key) {
-                EvolutionKey.MelodyGain, EvolutionKey.MelodyEcho, EvolutionKey.MelodyReverb,
-                EvolutionKey.MelodyPan, EvolutionKey.MelodyCutoff -> Voice.Melody !in base.enabledLayers
-                EvolutionKey.BassGain, EvolutionKey.BassEcho, EvolutionKey.BassReverb,
-                EvolutionKey.BassPan, EvolutionKey.BassCutoff -> Voice.Bass !in base.enabledLayers
-                EvolutionKey.HarmonyGain, EvolutionKey.HarmonyEcho, EvolutionKey.HarmonyReverb,
-                EvolutionKey.HarmonyPan, EvolutionKey.HarmonyCutoff -> Voice.Harmony !in base.enabledLayers
-                EvolutionKey.DrumLevel, EvolutionKey.DrumEcho, EvolutionKey.DrumReverb,
-                EvolutionKey.DrumTone, EvolutionKey.DrumVariation -> !base.drumsEnabled || base.drumGroove == DrumGroove.Off
-                else -> false
-            }
-            if (!settings.permits(key,inactive)) continue
-            val rule = settings.rule(key)
-            val range = key.maximum-key.minimum
-            val radius = when(key) {
-                EvolutionKey.Tempo -> 12.0*amount
-                EvolutionKey.MelodyCutoff, EvolutionKey.BassCutoff, EvolutionKey.HarmonyCutoff ->
-                    maxOf(200.0,value*0.45)*amount
-                EvolutionKey.MelodyDelay, EvolutionKey.BassDelay, EvolutionKey.HarmonyDelay, EvolutionKey.DrumDelay -> 180.0*amount
-                else -> range*0.35*amount
-            }
-            val low = rule.low ?: if (inactive && rule.allowInactive) key.minimum else maxOf(key.minimum,value-radius)
-            val high = rule.high ?: if (inactive && rule.allowInactive) minOf(key.maximum,key.minimum+range*0.5)
-                else minOf(key.maximum,value+radius)
-            val sceneDirection = when(choice) { 0 -> -0.25; 1 -> 0.0; 2 -> 0.3; 3 -> -0.35; else -> -0.1 }
-            val random = hash(base.seed,phrase,index+choice*131)
-            val fraction = if (key in setOf(EvolutionKey.Density,EvolutionKey.Variation,EvolutionKey.DrumVariation,
-                EvolutionKey.ChordTension,EvolutionKey.Syncopation)) (random+sceneDirection).coerceIn(0.0,1.0) else random
-            val target = minOf(low,high)+(abs(high-low))*fraction
-            // Tempo advances by at most two BPM per phrase.
-            val x = if (inactive && rule.allowInactive && key.minimum == 0.0 &&
-                (rule.low == null || rule.low == 0.0) && hash(base.seed,phrase,index+701) < 0.25) 0.0
-            else if (key == EvolutionKey.Tempo) {
-                val prior = memory.scenes[-1]?.config?.bpm?.toDouble() ?: value
-                target.coerceIn(prior-2.0,prior+2.0)
-            } else target
-            c = EvolutionValues.set(c,key,x)
+        val done = planned != null && active.all { track -> planned.firstOrNull { it.id == track.id } == null ||
+            planned.first { it.id == track.id } == track }
+        val name = when {
+            handoff -> "Track handoff · ${active[handoffIndex!!].name}"
+            else -> "Track arrangement"
         }
-        for (key in EvolutionValues.switchable) {
-            if (settings.rule(key).mode == EvolutionMode.Off) c = EvolutionValues.set(c,key,0.0)
+        val config = base.copy(tracks = active).withLegacyTrackSwitches(base).applyTrackMutes().validated()
+        val handoffId = handoffIndex?.let { active[it].id }
+        val nextMemory = memory.copy(activeTracks = active,
+            pendingTracks = if (done) null else pending,
+            lastHandoffPhrase = if (handoff) bar/base.phraseBars else memory.lastHandoffPhrase,
+            preparedCycle = preparedCycle,
+            handoffOpen = !done && (memory.handoffOpen || (atReturn || fallbackHandoff) && planned != null))
+        return EvolutionScene(name,config,handoffId) to nextMemory
+    }
+
+    private fun evolveTrackSuccessor(base: GenerationConfig, active: List<MusicTrack>, cycle: Long): List<MusicTrack> {
+        return active.map { track ->
+            val isolated = base.copy(tracks = listOf(track))
+            evolveTracks(isolated,cycle*997+track.id.hashCode(),listOf(track))?.singleOrNull() ?: track
         }
-        if (settings.rule(EvolutionKey.TextureChoice).mode == EvolutionMode.Off) c = c.copy(texture = Texture.Off)
-        if (settings.rule(EvolutionKey.DrumGrooveChoice).mode == EvolutionMode.Off) c = c.copy(drumGroove = DrumGroove.Off)
-        fun permits(key: EvolutionKey, inactive: Boolean) = settings.permits(key,inactive)
-        fun layer(key: EvolutionKey, voice: Voice) {
-            val active = voice in base.enabledLayers
-            if (permits(key,!active)) {
-                val probability = if (key in settings.rules) 0.3 else when(voice) {
-                    Voice.Melody -> 0.04
-                    Voice.Bass -> 0.06
-                    Voice.Harmony -> 0.18
-                }
-                val on = hash(base.seed,phrase,key.ordinal) > amount*probability
-                c = c.copy(enabledLayers = if (on) c.enabledLayers+voice else c.enabledLayers-voice)
-            }
-            if (key in settings.rules && settings.rule(key).mode == EvolutionMode.Off)
-                c = c.copy(enabledLayers = c.enabledLayers-voice)
-        }
-        layer(EvolutionKey.MelodyLayer,Voice.Melody)
-        layer(EvolutionKey.BassLayer,Voice.Bass)
-        layer(EvolutionKey.HarmonyLayer,Voice.Harmony)
-        if (permits(EvolutionKey.DrumsLayer,!base.drumsEnabled))
-            c = c.copy(drumsEnabled = hash(base.seed,phrase,17) > amount*
-                (if (EvolutionKey.DrumsLayer in settings.rules) 0.25 else 0.04))
-        if (settings.rule(EvolutionKey.DrumsLayer).mode == EvolutionMode.Off) c = c.copy(drumsEnabled = false)
-        val soundKeys = listOf(EvolutionKey.MelodySound,EvolutionKey.BassSound,EvolutionKey.HarmonySound)
-            .sortedBy { hash(base.seed,phrase,it.ordinal+400) }
-        val changedSound = soundKeys.firstOrNull { key ->
-            val voice = when(key) { EvolutionKey.MelodySound -> Voice.Melody; EvolutionKey.BassSound -> Voice.Bass; else -> Voice.Harmony }
-            permits(key,voice !in base.enabledLayers || base.instrument(voice).gain == 0.0)
-        }
-        for ((key,voice) in listOf(EvolutionKey.MelodySound to Voice.Melody,
-            EvolutionKey.BassSound to Voice.Bass,EvolutionKey.HarmonySound to Voice.Harmony)) {
-            val i = c.instrument(voice)
-            if (!permits(key, voice !in base.enabledLayers || i.gain == 0.0)) continue
-            val sounds = EvolutionSounds.selected(settings,voice).filter { it.sample == null || InstrumentCatalog.find(it.sample) != null }
-            if (key == changedSound && sounds.isNotEmpty() && hash(base.seed,phrase,key.ordinal) < amount*0.65) {
-                val sound = EvolutionSounds.pick(sounds,voice,hash(base.seed,phrase,key.ordinal+100))
-                c = EvolutionValues.instrument(c,voice,i.withSoundFrom(sound))
-            }
-        }
-        fun pickIndex(size: Int, key: EvolutionKey) = (hash(base.seed,phrase,key.ordinal)*size).toInt().coerceIn(0,size-1)
-        if (permits(EvolutionKey.TextureChoice,base.texture == Texture.Off))
-            c = c.copy(texture = listOf(base.texture,Texture.Blocks,Texture.Stabs,Texture.Arpeggio)[pickIndex(4,EvolutionKey.TextureChoice)])
-        if (permits(EvolutionKey.BassPatternChoice,Voice.Bass !in base.enabledLayers))
-            c = c.copy(bassPattern = listOf(base.bassPattern,BassPattern.Root,BassPattern.RootFifth)[pickIndex(3,EvolutionKey.BassPatternChoice)])
-        if (permits(EvolutionKey.DrumGrooveChoice,base.drumGroove == DrumGroove.Off || !base.drumsEnabled)) {
-            val grooves = listOf(base.drumGroove) + DrumGroove.entries.filter { it != DrumGroove.Off }
-            c = c.copy(drumGroove = grooves[pickIndex(grooves.size,EvolutionKey.DrumGrooveChoice)])
-        }
-        if (sectionStart && permits(EvolutionKey.HarmonyChange,base.fixedChord || base.randomHarmony) && base.scale.intervals.size == 7 &&
-            base.progression.size > 1 && hash(base.seed,phrase,37) < amount) {
-            val p = base.progression.toMutableList()
-            p[p.lastIndex] = if (p.last() == 4) 0 else 4
-            c = c.copy(progression = p)
-        }
-        // A return restores the scene's musical choices while tempo continues from the current clock.
-        if (cached != null) c = cached.config.copy(bpm = c.bpm, evolution = base.evolution)
-        if (previous != null && settings.maxGroupsPerChange < EvolutionGroup.entries.size) {
-            val groups = EvolutionGroup.entries.filter { it !in settings.fixedGroups }
-                .sortedBy { hash(base.seed,phrase,it.ordinal+901) }
-                .take(settings.maxGroupsPerChange).toSet()
-            c = mergeGroups(previous.config,c,groups)
-        }
-        c = c.copy(tracks = evolveTracks(base,phrase,previous?.config?.tracks),
-            breakSettings = base.breakSettings).applyTrackMutes()
-        val scene = EvolutionScene(names[choice],c.withLegacyTrackSwitches(base).validated())
-        val scenes = memory.scenes.toMutableMap()
-        scenes[choice] = scene
-        scenes[-1] = scene
-        return scene to EvolutionMemory(scene.name,scenes,phrase)
     }
 }
 

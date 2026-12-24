@@ -61,6 +61,9 @@ internal fun modernDeepHouse(): GenerationConfig {
             section(SectionType.Breakdown,2,0.43,false),section(SectionType.Main,4,0.76,true),
             section(SectionType.Return,4,0.9,true))),
         evolution = EvolutionSettings(amount = 0.10,phrasesPerChange = 16,maxGroupsPerChange = 2,
+            rules = mapOf(EvolutionKey.MelodySound to EvolutionRule(EvolutionMode.Evolving),
+                EvolutionKey.BassSound to EvolutionRule(EvolutionMode.Evolving),
+                EvolutionKey.HarmonySound to EvolutionRule(EvolutionMode.Evolving)),
             melodySet = "Deep House",bassSet = "Deep House",harmonySet = "Deep House",
             extraSelections = mapOf(SoundUse.Texture to "Deep House", SoundUse.FX to "Deep House")))
     return config.withFactorySpatial("Deep House").withFactoryDynamics("Deep House").copy(

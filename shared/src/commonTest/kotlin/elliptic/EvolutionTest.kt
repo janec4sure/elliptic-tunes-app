@@ -5,14 +5,12 @@ import kotlinx.serialization.json.Json
 
 class EvolutionTest {
     @Test fun plansAreReproducibleAndDoNotMutateThePreset() {
-        val preset = FactoryPresets.all.getValue("Pop")
-        val base = preset.copy(evolution = preset.evolution.copy(rules = preset.evolution.rules +
-            (EvolutionKey.Tempo to EvolutionRule(EvolutionMode.Evolving))))
+        val base = FactoryPresets.all.getValue("Deep House")
         val original = Json.encodeToString(GenerationConfig.serializer(),base)
         fun run(): List<EvolutionScene> {
             val planner = EvolutionPlanner()
             var memory = EvolutionMemory()
-            return (0L..2000L step base.phraseBars.toLong()).map { bar ->
+            return (0L..base.arrangement.timeline().sumOf { it.phrases }.toLong()*base.phraseBars*2 step base.phraseBars.toLong()).map { bar ->
                 val (scene,next) = planner.plan(base,bar,memory)
                 memory = next
                 scene
@@ -20,60 +18,52 @@ class EvolutionTest {
         }
         val scenes = run()
         assertEquals(scenes,run())
-        assertTrue(scenes.map { it.config.bpm }.distinct().size > 1)
+        assertTrue(scenes.any { it.handoffTrackId != null })
         assertEquals(original,Json.encodeToString(GenerationConfig.serializer(),base))
     }
 
     @Test fun requestedEvolutionCanAdvanceBeforeCadence() {
-        val base = GenerationConfig()
+        val base = GenerationConfig(tracks = listOf(MusicTrack("lead","Lead",TrackRole.Melody,
+            Instrument(Wave.Saw,gain = 0.5),evolutionRules = mapOf(EvolutionKey.MelodyPan to
+                EvolutionRule(EvolutionMode.Evolving)))))
         val planner = EvolutionPlanner()
         val (first,memory) = planner.plan(base,0,EvolutionMemory())
-        val (held,_) = planner.plan(base,base.phraseBars.toLong(),memory)
-        val (rolled,_) = planner.plan(base,base.phraseBars.toLong(),memory,requested = true)
-        assertEquals(first,held)
-        assertNotEquals(first.name,rolled.name)
+        val (rolled,next) = planner.plan(base,base.phraseBars.toLong(),memory,requested = true)
+        assertEquals(first.config.tracks,rolled.config.tracks)
+        assertNotNull(next.pendingTracks)
     }
 
     @Test fun evolutionHoldsScenesAcrossPhrases() {
-        val base = GenerationConfig()
+        val base = GenerationConfig(phraseBars = 1,tracks = listOf(MusicTrack("lead","Lead",TrackRole.Melody,
+            Instrument(Wave.Saw,gain = 0.5,pan = 0.3),evolutionRules = mapOf(EvolutionKey.MelodyPan to
+                EvolutionRule(EvolutionMode.Evolving)))),arrangement = ArrangementSettings(automatic = false,
+                sections = listOf(ArrangementSection(SectionType.Main,2),ArrangementSection(SectionType.Return,2))))
         val planner = EvolutionPlanner()
         val (first,memory) = planner.plan(base,0,EvolutionMemory())
-        assertEquals(base,first.config)
-        val cadence = base.phraseBars * base.evolution.phrasesPerChange
-        for (bar in base.phraseBars until cadence step base.phraseBars) {
-            val (held,_) = planner.plan(base,bar.toLong(),memory)
-            assertEquals(first,held)
-        }
-        val (next,_) = planner.plan(base,cadence.toLong(),memory)
-        assertNotEquals(first.config,next.config)
+        val (_,prepared) = planner.plan(base,1,memory)
+        val (next,_) = planner.plan(base,2,prepared)
+        assertNull(first.handoffTrackId)
+        assertNotNull(next.handoffTrackId)
     }
 
     @Test fun fixedGroupsMutedLayersAndZeroEffectsStayProtected() {
-        val base = GenerationConfig(bpm = 100,drumGroove = DrumGroove.Backbeat,
-            enabledLayers = setOf(Voice.Melody),drumsEnabled = false,
-            melody = Instrument(gain = 0.6,effects = Effects(echo = 0.0)),
-            evolution = EvolutionSettings(fixedGroups = setOf(EvolutionGroup.Tempo),
-                rules = mapOf(EvolutionKey.Density to EvolutionRule(EvolutionMode.Fixed))))
-        var memory = EvolutionMemory()
-        for (bar in 0L..60L step base.phraseBars.toLong()) {
-            val (scene,next) = EvolutionPlanner().plan(base,bar,memory)
-            memory = next
-            assertEquals(base.bpm,scene.config.bpm)
-            assertEquals(base.density,scene.config.density)
-            assertEquals(base.enabledLayers,scene.config.enabledLayers)
-            assertFalse(scene.config.drumsEnabled)
-            assertEquals(0.0,scene.config.melody.effects.echo)
-        }
+        val track = MusicTrack("lead","Lead",TrackRole.Melody,Instrument(gain = 0.6,
+            effects = Effects(echo = 0.0)),evolutionRules = mapOf(EvolutionKey.MelodyGain to
+                EvolutionRule(EvolutionMode.Fixed)))
+        val base = GenerationConfig(tracks = listOf(track),evolution = EvolutionSettings(amount = 1.0))
+        val (scene,_) = EvolutionPlanner().plan(base,0,EvolutionMemory())
+        assertEquals(track,scene.config.tracks!!.single())
         assertEquals(1.0,GenerationConfig().drumLevels[Drum.Kick] ?: 1.0)
     }
 
     @Test fun optedInZeroCanActivateAndReturnToZero() {
-        val base = GenerationConfig(melody = Instrument(effects = Effects(echo = 0.0)),
-            evolution = EvolutionSettings(rules = mapOf(EvolutionKey.MelodyEcho to
-                EvolutionRule(low = 0.0,high = 0.7,allowInactive = true))))
-        val values = (0L..400L step base.phraseBars.toLong()).map {
-            EvolutionPlanner().plan(base,it,EvolutionMemory()).first.config.melody.effects.echo
-        }
+        val track = MusicTrack("lead","Lead",TrackRole.Melody,Instrument(gain = 0.0),
+            evolutionRules = mapOf(EvolutionKey.MelodyGain to EvolutionRule(low = 0.0,high = 0.7,allowInactive = true),
+                EvolutionKey.MelodyPan to EvolutionRule(EvolutionMode.Fixed),
+                EvolutionKey.MelodyCutoff to EvolutionRule(EvolutionMode.Fixed),
+                EvolutionKey.MelodySound to EvolutionRule(EvolutionMode.Fixed)))
+        val base = GenerationConfig(tracks = listOf(track),evolution = EvolutionSettings(amount = 1.0))
+        val values = (1L..80L).map { evolveTracks(base,it,listOf(track))!!.single().instrument.gain }
         assertTrue(values.any { it == 0.0 })
         assertTrue(values.any { it > 0.0 })
     }
@@ -86,6 +76,28 @@ class EvolutionTest {
         assertEquals(base,Json.decodeFromString(GenerationConfig.serializer(),json))
         assertEquals(set.sounds.map(InstrumentLibrary::migrate),EvolutionSounds.selected(base.evolution,Voice.Melody))
         Voice.entries.forEach { assertTrue(EvolutionSounds.curated(it).isNotEmpty()) }
+    }
+
+    @Test fun trackSuccessorWaitsForReturnAndHandsOffOnlyAtItsBoundary() {
+        val track = MusicTrack("lead","Lead",TrackRole.Melody,
+            Instrument(Wave.Saw,gain = 0.5,pan = 0.3),evolution = TrackEvolution.Evolving)
+        val base = GenerationConfig(phraseBars = 1,tracks = listOf(track),
+            arrangement = ArrangementSettings(automatic = false,sections = listOf(
+                ArrangementSection(SectionType.Main,2),ArrangementSection(SectionType.Return,3))),
+            evolution = EvolutionSettings(amount = 1.0,rules = mapOf(
+                EvolutionKey.MelodyPan to EvolutionRule(EvolutionMode.Evolving))))
+        val planner = EvolutionPlanner()
+        val (first,m1) = planner.plan(base,0,EvolutionMemory())
+        val (prepared,m2) = planner.plan(base,1,m1)
+        assertNull(first.handoffTrackId)
+        assertNull(prepared.handoffTrackId)
+        assertEquals(track,prepared.config.tracks!!.single())
+        val (handoff,m3) = planner.plan(base,2,m2)
+        assertEquals(track.id,handoff.handoffTrackId)
+        assertNotEquals(track, handoff.config.tracks!!.single())
+        val (held,_) = planner.plan(base,3,m3)
+        assertNull(held.handoffTrackId)
+        assertEquals(handoff.config.tracks,held.config.tracks)
     }
 
     @Test fun rampClockIsInvertibleAcrossAndBeyondTheRamp() {

@@ -30,7 +30,9 @@ class BassArticulationTest {
         val track = MusicTrack("mid","Mid",TrackRole.Bass,sound)
         val rules = EvolutionKey.entries.associateWith { EvolutionRule(EvolutionMode.Fixed) } +
             (EvolutionKey.BassArticulation to EvolutionRule(EvolutionMode.Evolving))
-        val base = GenerationConfig(tracks = listOf(track),evolution = EvolutionSettings(amount = 1.0,rules = rules))
+        val base = GenerationConfig(tracks = listOf(track),evolution = EvolutionSettings(amount = 1.0,rules = rules),
+            arrangement = ArrangementSettings(automatic = false,sections = listOf(
+                ArrangementSection(SectionType.Main,1),ArrangementSection(SectionType.Return,2))))
         val next = evolveTracks(base,4,listOf(track))!!.single()
         assertEquals(BassFamily.Neuro,next.instrument.bassDesign.patch?.family)
         assertNotEquals(sound.bassDesign.patch,next.instrument.bassDesign.patch)

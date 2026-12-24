@@ -137,7 +137,9 @@ internal fun modernDnb(name: String): GenerationConfig {
         arrangement = ArrangementSettings(style = ArrangementStyle.Dance,automatic = false,sections = arrangement),
         evolution = EvolutionSettings(amount = 0.10,phrasesPerChange = 16,maxGroupsPerChange = 2,
             rules = listOf(EvolutionKey.DrumGrooveChoice,EvolutionKey.BassPatternChoice,EvolutionKey.BassSound,
-                EvolutionKey.Tempo).associateWith { EvolutionRule(EvolutionMode.Fixed) },
+                EvolutionKey.Tempo).associateWith { EvolutionRule(EvolutionMode.Fixed) } + mapOf(
+                EvolutionKey.MelodySound to EvolutionRule(EvolutionMode.Evolving),
+                EvolutionKey.HarmonySound to EvolutionRule(EvolutionMode.Evolving)),
             melodySets = listOf(InstrumentSet(name,tracks.filter { it.role == TrackRole.Melody }.map { it.instrument })),
             bassSets = listOf(InstrumentSet(name,tracks.filter { it.role == TrackRole.Bass &&
                 it.instrument.timbre != SynthTimbre.FoundationSub }.map { it.instrument })),
