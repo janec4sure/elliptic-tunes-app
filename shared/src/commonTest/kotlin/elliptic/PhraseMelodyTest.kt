@@ -16,11 +16,6 @@ class PhraseMelodyTest {
 
     @Test fun factoryPresetsUsePhrase() {
         val presets = FactoryPresets.all
-        assertEquals(MelodyEngine.Phrase,presets.getValue("Deep House").melodyEngine)
-        assertEquals(MelodyEngine.Phrase,presets.getValue("Liquid DnB (Legacy)").melodyEngine)
-        assertEquals(MelodyEngine.Phrase,presets.getValue("Japanese Chill Hop").melodyEngine)
-        assertTrue(presets.filterKeys { it !in (setOf("Deep House","Liquid DnB (Legacy)","Atmospheric Liquid DnB","Japanese Chill Hop") + modernDnbNames + breakStyleNames + keyboardPresetNames) }
-            .values.all { it.validated().melodyEngine == MelodyEngine.Phrase })
         val house = presets.getValue("Deep House")
         assertEquals(MelodyPart.Answer,house.tracks!!.first { it.id == "vocal" }.melodyPart)
         assertTrue(presets.getValue("Liquid DnB (Legacy)").tracks!!.filter { it.role == TrackRole.Melody }
@@ -83,7 +78,7 @@ class PhraseMelodyTest {
     }
 
     @Test fun motifReturnsAndStandaloneWorks() {
-        val c = GenerationConfig(melodyEngine = MelodyEngine.Phrase,arrangement = ArrangementSettings(enabled = false),
+        val c = GenerationConfig(arrangement = ArrangementSettings(enabled = false),
             variation = 0.0,motifBars = 2,phraseBars = 4,restChance = 0.15)
         val first = engine.generate(c,engine.initial(c.seed))
         val second = engine.generate(c,first.next)
@@ -98,10 +93,10 @@ class PhraseMelodyTest {
     @Test fun savedSettingsMigrateAndRoundTrip() {
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
         val old = json.decodeFromString<GenerationConfig>("""{"tonic":2}""")
-        assertEquals(MelodyEngine.Phrase,old.validated().melodyEngine)
+        assertEquals(2,old.validated().tonic)
         val c = FactoryPresets.all.getValue("Deep House")
         assertEquals(c,json.decodeFromString<GenerationConfig>(json.encodeToString(c)))
-        val legacy = c.copy(melodyEngine = MelodyEngine.Legacy)
+        val legacy = json.decodeFromString<GenerationConfig>("""{"melodyEngine":"Legacy","mixing":{"enabled":true}}""")
         assertEquals(engine.generate(legacy,engine.initial(legacy.seed)),
             engine.generate(legacy.validated(),engine.initial(legacy.seed)))
     }

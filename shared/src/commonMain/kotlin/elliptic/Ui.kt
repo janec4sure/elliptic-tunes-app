@@ -1958,7 +1958,7 @@ private fun TrackParticipation.label() = when(this) {
     SubControls {
         if (t.follows == null) {
             Text("Generate a separate part using the settings below.",style = MaterialTheme.typography.bodySmall)
-            if (t.role == TrackRole.Melody && c.melodyEngine == MelodyEngine.Phrase) {
+            if (t.role == TrackRole.Melody) {
                 FieldLabel("Melody part")
                 Choices { MelodyPart.entries.forEach { Choice(it.name,t.melodyPart == it) { update(t.copy(melodyPart = it)) } } }
                 SubControls {

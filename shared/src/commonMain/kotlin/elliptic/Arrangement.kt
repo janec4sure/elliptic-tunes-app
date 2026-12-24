@@ -8,12 +8,6 @@ import kotlin.math.PI
 @Serializable enum class Direction { Steady, Uplifting, Descending, Waves }
 @Serializable enum class SectionType { Intro, Main, Build, Drop, Breakdown, Return }
 @Serializable enum class MusicalForm { StyleDefault, Ternary, Rondo, Variations, AABA, Blues, Progressive }
-@Serializable enum class MixDirection { Maintain, Rise, Fall }
-@Serializable data class MixingSettings(val enabled: Boolean = true, val bars: Int = 8,
-    val direction: MixDirection = MixDirection.Maintain) {
-    fun validated() = copy(bars = if (bars in listOf(4,8,16)) bars else 8)
-}
-@Serializable enum class ThemeUse { Hook, Answer, Variation, Fragment }
 @Serializable data class ArrangementSection(
     val type: SectionType = SectionType.Main,
     val phrases: Int = 2,
@@ -83,7 +77,6 @@ import kotlin.math.PI
     }
 }
 
-data class ThemeTone(val pitch: Int, val offset: Long, val duration: Int, val velocity: Double)
 data class ArrangementPosition(val section: Int, val phrase: Int, val cycle: Long, val progress: Double)
 fun ArrangementSettings.position(bar: Long, phraseBars: Int): ArrangementPosition {
     val sections = timeline()

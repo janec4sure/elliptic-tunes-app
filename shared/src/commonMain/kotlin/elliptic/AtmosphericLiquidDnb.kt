@@ -58,7 +58,7 @@ internal fun atmosphericLiquidDnb(): GenerationConfig {
         ArrangementSection(type,phrases,energy,Voice.entries.toSet(),drums)
     val config = GenerationConfig(tonic = 2,scale = Scale.Dorian,bpm = 174,
         progression = listOf(0,3,5,4),chordSize = 4,smoothVoicing = true,
-        melodyEngine = MelodyEngine.Phrase,leapRecovery = 0.8,melodyTemperature = 0.85,
+        leapRecovery = 0.8,melodyTemperature = 0.85,
         texture = Texture.Stabs,bassPattern = BassPattern.DrumAndBass,drumGroove = DrumGroove.DrumAndBass,
         drumKit = DrumKit.Liquid,drumLevel = 0.88,drumVariation = 0.48,drumTone = 0.53,
         swing = 0.035,density = 0.4,restChance = 0.47,syncopation = 0.6,

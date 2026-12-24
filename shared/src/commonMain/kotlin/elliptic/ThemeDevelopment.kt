@@ -1,43 +1,83 @@
 package elliptic
 
-/** Develop a bass pattern without changing its genre, root movement or groove clock.
- * Each track gets a stable sequence of variations. The first note of each bar stays intact.
- */
-internal fun developBass(c: GenerationConfig, bar: Long, id: String, events: List<ScoreEvent>): List<ScoreEvent> {
-    if (c.themeIntensity <= 0.0) return events
-    var trackHash = 2166136261u
-    for (ch in id) trackHash = (trackHash xor ch.code.toUInt()) * 16777619u
-    val phrase = bar / c.phraseBars
-    val pace = c.themePace + (trackHash % 3u).toInt()
-    val generation = phrase / pace
-    val progress = (phrase % pace + 1).toDouble() / pace
-    fun hash(slot: Long, salt: UInt): Double {
-        var x = c.seed.toUInt() xor trackHash xor (generation.toUInt()*2654435761u) xor
-            (slot.toUInt()*2246822519u) xor salt
-        x = (x xor (x shr 16))*0x7feb352du
-        return (x xor (x shr 15)).toDouble()/4294967296.0
-    }
-    val barTicks = c.meter.ticks
-    return events.flatMap { note ->
-        if (note.voice != Voice.Bass || note.drum != null || note.start % barTicks == 0L ||
-            note.duration < QUARTER/2 || hash(note.start % (c.phraseBars.toLong()*barTicks), 17u) >= c.themeIntensity*progress*0.55)
-            listOf(note)
-        else {
-            // Preserve onsets so bass and drums keep their groove. Change the space
-            // between notes and occasionally lift an upper bass note by an octave.
-            val upper = id != "sub" && !c.dnbPhrasePlanner &&
-                hash(note.start % (c.phraseBars.toLong()*barTicks),31u) < 0.18 &&
-                note.pitch+12 <= 127
-            val barIndex = note.start / barTicks
-            val chordIndex = if (c.fixedChord) 0 else ((barIndex / c.chordBars) % c.progression.size).toInt()
-            val chord = c.chord(c.progression[chordIndex],3)
-            val fifthClass = chord.getOrNull(2)?.let { ((it % 12)+12)%12 }
-            val passing = if (id == "sub" && barIndex % c.phraseBars == (c.phraseBars-1).toLong() &&
-                fifthClass != null && hash(note.start,61u) < c.themeIntensity*0.3)
-                (maxOf(24,note.pitch-7)..minOf(55,note.pitch+7)).filter { it%12 == fifthClass }
-                    .minByOrNull { kotlin.math.abs(it-note.pitch) } ?: note.pitch else note.pitch
-            listOf(note.copy(duration = (note.duration*(0.72+0.20*hash(note.start,43u))).toInt().coerceAtLeast(1),
-                pitch = if (upper) note.pitch+12 else passing, velocity = note.velocity*0.94))
+/** Runtime history for any kind of pitched material. Each track owns its own cycle. */
+data class ThemeCycle<T>(
+    val current: List<T> = emptyList(), val history: List<List<T>> = emptyList(),
+    val age: Int = 0, val generation: Long = 0
+)
+
+/** Select material only at phrase boundaries. History is bounded and contains no playback resources. */
+internal object ThemeDevelopment {
+    private const val HISTORY_LIMIT = 4
+
+    fun <T> advance(cycle: ThemeCycle<T>, pace: Int, intensity: Double,
+        compatible: (List<T>) -> Boolean, create: () -> List<T>,
+        vary: (List<T>,List<T>) -> List<T> = { _, fresh -> fresh }): ThemeCycle<T> {
+        val valid = cycle.current.isNotEmpty() && compatible(cycle.current)
+        if (valid && (intensity <= 0.0 || cycle.age < pace.coerceAtLeast(1)))
+            return cycle.copy(age = cycle.age+1)
+        val history = (cycle.history + if (cycle.current.isNotEmpty()) listOf(cycle.current) else emptyList())
+            .takeLast(HISTORY_LIMIT)
+        val recall = if (cycle.current.isNotEmpty() && (!valid || cycle.generation % 3 == 2L))
+            history.firstOrNull { it != cycle.current && compatible(it) } else null
+        val next = recall ?: create().let { fresh ->
+            if (valid && fresh.isNotEmpty()) vary(cycle.current,fresh) else fresh
         }
+        if (next.isEmpty()) return cycle.copy(history = history)
+        return ThemeCycle(next,history,1,cycle.generation + if (cycle.current.isNotEmpty()) 1 else 0)
     }
+    /** Transform a motif in scale degrees, keeping it inside the caller's range. */
+    fun transformMelody(motif: List<PhraseTone>, transform: Boolean, phase: Int,
+        intensity: Double, scaleSize: Int, allowed: Set<Int>): List<PhraseTone> {
+        val pivot = motif.firstOrNull()?.degree ?: 0
+        val desired = motif.map { tone ->
+            val degree = if (!transform) tone.degree else if (intensity > 0.7 && phase == 3)
+                2*pivot-tone.degree else tone.degree + if (phase == 2) 1 else -1
+            tone.copy(degree = degree)
+        }
+        val shift = listOf(0,-scaleSize,scaleSize).firstOrNull { amount ->
+            desired.all { it.degree+amount in allowed }
+        } ?: return motif
+        return desired.map { it.copy(degree = it.degree+shift) }
+    }
+
+}
+
+/** A role event stored relative to the phrase start and the chord that supplied its pitches. */
+data class ThemeEvent(val event: ScoreEvent, val chordDegree: Int)
+
+/** Reuse role material only where its original harmony still matches. */
+internal fun developRoleTheme(c: GenerationConfig, bar: Long, chords: List<Pair<Long,Int>>,
+    events: List<ScoreEvent>, prior: ThemeCycle<ThemeEvent>?, trackId: String, preserveOnsets: Boolean = false): Pair<List<ScoreEvent>,ThemeCycle<ThemeEvent>> {
+    val start = bar*c.meter.ticks
+    fun chordAt(offset: Long) = chords.lastOrNull { it.first <= start+offset }?.second ?: c.progression.first()
+    val fresh = events.map { e -> ThemeEvent(e.copy(start = e.start-start),chordAt(e.start-start)) }
+    val cycle = prior ?: ThemeCycle()
+    if (fresh.isEmpty()) return emptyList<ScoreEvent>() to cycle
+    var hash = 2166136261u
+    for (ch in trackId) hash = (hash xor ch.code.toUInt()) * 16777619u
+    val next = ThemeDevelopment.advance(cycle,c.themePace+(hash % 3u).toInt(),c.themeIntensity,
+        compatible = { notes -> notes.all { it.event.start in 0 until (c.phraseBars.toLong()*c.meter.ticks) &&
+            chordAt(it.event.start) == it.chordDegree } &&
+            (!preserveOnsets || notes.map { it.event.start } == fresh.map { it.event.start }) }, create = { fresh })
+    val rendered = next.current.mapIndexed { index, tone ->
+        tone.event.copy(start = tone.event.start+start,
+            duration = if (preserveOnsets) events[index].duration else tone.event.duration)
+    }
+    return rendered to next
+}
+
+/** Retain unaffected tracks through live edits. Changes to musical constraints invalidate their history. */
+internal fun retainedRoleThemes(old: GenerationConfig, new: GenerationConfig,
+    states: Map<String,ThemeCycle<ThemeEvent>>): Map<String,ThemeCycle<ThemeEvent>> {
+    fun settings(c: GenerationConfig) = listOf(c.tonic,c.scale,c.meter,c.phraseBars,c.progression,
+        c.chordBars,c.chordQuality,c.chordSize,c.themeIntensity,c.themePace,c.bassPattern,c.texture,
+        c.bassRhythm,c.harmonyRhythm,c.density)
+    if (settings(old) != settings(new)) return emptyMap()
+    fun tracks(c: GenerationConfig) = c.tracks.orEmpty().associate {
+        it.id to listOf(it.role,it.density,it.bassPattern,it.texture,it.follows,it.transpose)
+    }
+    val before = tracks(old)
+    val after = tracks(new)
+    return states.filterKeys { before[it] == after[it] }
 }

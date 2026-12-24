@@ -22,7 +22,6 @@ class JapaneseChillHopTest {
         assertFalse(FactoryPresets.isLegacy("Japanese Chill Hop"))
         assertTrue(FactoryPresets.isLegacy("Japanese Chill Hop (Legacy)"))
         assertEquals(setOf("acoustic-bass"),preset.requiredPacks())
-        assertEquals(MelodyEngine.Phrase,preset.melodyEngine)
         val tracks = preset.tracks!!
         assertTrue(tracks.size <= MAX_TRACKS)
         assertEquals(TrackEvolution.Fixed,tracks.single { it.id == "koto" }.evolution)

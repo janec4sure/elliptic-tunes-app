@@ -205,7 +205,7 @@ class MusicTest {
         }
     }
     @Test fun repeatedPhrasesAndExplicitChords() {
-        val c = GenerationConfig(relation = PhraseRelation.Repeat, chordQuality = ChordQuality.Sus4,
+        val c = GenerationConfig(themeIntensity = 0.0, chordQuality = ChordQuality.Sus4,
             arrangement = ArrangementSettings(enabled = false))
         assertEquals(listOf(48,53,55),c.copy(tonic = 0).chord(0,3))
         val engine = CompositionEngine()

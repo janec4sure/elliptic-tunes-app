@@ -47,7 +47,7 @@ internal fun japaneseChillHop(): GenerationConfig {
         texture = Texture.Metered,bassPattern = BassPattern.ChillHop,drumGroove = DrumGroove.ChillHop,
         swing = 0.18,density = 0.34,restChance = 0.47,syncopation = 0.42,gate = 0.85,
         motifBars = 2,phraseBars = 4,periodPhrases = 2,variation = 0.16,
-        melodyEngine = MelodyEngine.Phrase,pentatonicMelody = false,ornamentChance = 0.16,
+        pentatonicMelody = false,ornamentChance = 0.16,
         lowOctave = 4,highOctave = 5,stepWeight = 0.96,maxLeap = 7,leapRecovery = 0.9,
         melodyTemperature = 0.85,seed = 934168207,tracks = tracks,
         harmonyRhythm = LayerRhythm(restChance = 0.4,density = 0.35,syncopation = 0.45),

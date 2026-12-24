@@ -125,7 +125,7 @@ internal fun modernDnb(name: String): GenerationConfig {
         ArrangementSection(SectionType.Breakdown,4,0.45,Voice.entries.toSet(),false),
         ArrangementSection(SectionType.Return,8,0.93,Voice.entries.toSet(),true))
     val config = GenerationConfig(tonic = listOf(2,1,5,2)[index],scale = Scale.NaturalMinor,
-        bpm = listOf(174,172,175,174)[index],melodyEngine = MelodyEngine.Phrase,
+        bpm = listOf(174,172,175,174)[index],
         progression = listOf(listOf(0,5,2,6),listOf(0,0,1,0),listOf(0,3,5,4),listOf(0,0,5,0))[index],
         chordSize = if (index == 0) 3 else 2,texture = Texture.Stabs,bassPattern = bassPattern,
         drumGroove = groove,drumKit = if (index == 1) DrumKit.Studio else DrumKit.Liquid,

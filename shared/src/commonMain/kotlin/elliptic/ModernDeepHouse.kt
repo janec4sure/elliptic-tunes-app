@@ -46,7 +46,7 @@ internal fun modernDeepHouse(): GenerationConfig {
     fun section(type: SectionType, phrases: Int, energy: Double, drums: Boolean) =
         ArrangementSection(type,phrases,energy,Voice.entries.toSet(),drums)
     val config = GenerationConfig(tonic = 5,scale = Scale.Dorian,bpm = 123,
-        melodyEngine = MelodyEngine.Phrase,leapRecovery = 0.7,melodyTemperature = 0.85,
+        leapRecovery = 0.7,melodyTemperature = 0.85,
         progression = listOf(0,0,3,1),chordSize = 4,smoothVoicing = true,harmonicTension = 0.42,
         texture = Texture.Stabs,bassPattern = BassPattern.House,drumGroove = DrumGroove.DeepHouse,
         drumKit = DrumKit.House,drumLevel = 0.88,drumVariation = 0.19,drumTone = 0.48,

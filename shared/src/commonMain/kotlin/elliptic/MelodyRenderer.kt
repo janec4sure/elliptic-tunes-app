@@ -6,22 +6,25 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sin
 
-@Serializable enum class MelodyEngine { Legacy, Phrase }
 @Serializable enum class MelodyPart { Hook, Answer, Flow }
 
 /** A scale degree includes its octave. Offsets and lengths are in score ticks. */
 data class PhraseTone(val offset: Int, val duration: Int, val degree: Int, val velocity: Double)
 data class MelodyMemory(
     val random: UInt,
-    val motif: List<PhraseTone> = emptyList(),
+    val theme: ThemeCycle<PhraseTone> = ThemeCycle(),
     val previousPitch: Int? = null,
     val previousInterval: Int = 0,
     val phrase: Long = 0,
-    val themeAge: Int = 0, val generation: Long = 0, val paceOffset: Int = 0
-)
+    val paceOffset: Int = 0
+) {
+    val motif get() = theme.current
+    val themeAge get() = theme.age
+    val generation get() = theme.generation
+}
 
 /** Pure, bounded phrase generation. Harmony supplies preferences without emitting notes. */
-internal class PhraseMelody {
+internal class MelodyRenderer {
     fun generate(
         c: GenerationConfig, state: MelodyMemory, part: MelodyPart,
         chords: List<Pair<Long,Int>>, start: Long, occupied: List<ScoreEvent> = emptyList()
@@ -41,7 +44,6 @@ internal class PhraseMelody {
         val low = pitches.values.minOrNull()!!
         val high = pitches.values.maxOrNull()!!
         val motifLength = barTicks * c.motifBars.coerceAtMost(c.phraseBars)
-        val planner = RhythmPlanner()
         val durations = if (part == MelodyPart.Flow) c.durations.map {
             it.copy(weight = it.weight * (0.75+it.ticks/QUARTER.toDouble()))
         } else c.durations
@@ -83,46 +85,20 @@ internal class PhraseMelody {
                 exp((scores[it]-max)/c.melodyTemperature)
             }]
         }
-        fun newMotif(): List<PhraseTone> {
-            var prev = state.previousPitch
-            var interval = state.previousInterval
-            val result = mutableListOf<PhraseTone>()
-            for (bar in 0 until motifLength/barTicks) {
-                for (step in planner.plan(c.meter,rhythm,random::next)) {
-                    if (step.rest) continue
-                    val offset = bar*barTicks+step.offset
-                    val d = choose(offset,prev,interval)
-                    val p = pitches.getValue(d)
-                    result += PhraseTone(offset,step.duration,d,step.strength)
-                    interval = if (prev == null) 0 else p-prev
-                    prev = p
-                }
-            }
-            return result
-        }
-        fun motifScore(notes: List<PhraseTone>): Double {
-            if (notes.isEmpty()) return -100.0
-            val contourFit = notes.map { -abs(pitches.getValue(it.degree)-target(it.offset))/12.0 }.average()
-            val leaps = notes.zipWithNext().map { (a,b) ->
-                val distance = abs(pitches.getValue(a.degree)-pitches.getValue(b.degree))
-                if (distance <= 2) 0.4 else -distance/12.0
-            }.average().takeIf { it.isFinite() } ?: 0.0
-            val tonal = notes.count { pitches.getValue(it.degree)%12 in chordAt(it.offset) }.toDouble()/notes.size
-            return contourFit+leaps+tonal*c.chordWeight
-        }
         val phase = state.themeAge % 4
-        val refresh = state.motif.isEmpty() || (c.themeIntensity > 0 && state.themeAge >= c.themePace+state.paceOffset) ||
-            state.motif.any { it.offset >= motifLength || it.degree !in pitches }
-        val motif = if (refresh) {
-            val fresh = List(3) { newMotif() }.sortedByDescending { motifScore(it) }
-            if (state.motif.isNotEmpty() && state.generation % 3 != 2L && c.themeIntensity < 0.8 &&
-                state.motif.all { it.degree in pitches && it.offset < motifLength }) {
-                // Preserve the opening and compose a new ending at each handoff.
-                val split = motifLength*2/3
-                (state.motif.filter { it.offset < split } + fresh.first().filter { it.offset >= split })
-                    .sortedBy { it.offset }
-            } else fresh[0]
-        } else state.motif
+        val generator = MotifGenerator()
+        val theme = ThemeDevelopment.advance(state.theme,c.themePace+state.paceOffset,c.themeIntensity,
+            compatible = { notes -> notes.all { it.offset < motifLength && it.degree in pitches } },
+            create = {
+                generator.create(c,state.previousPitch,state.previousInterval,random,rhythm,motifLength,barTicks,pitches,::target,::chordAt,::choose)
+            },
+            vary = { old, fresh ->
+                if (state.generation % 3 != 2L && c.themeIntensity < 0.8) {
+                    val split = motifLength*2/3
+                    (old.filter { it.offset < split } + fresh.filter { it.offset >= split }).sortedBy { it.offset }
+                } else fresh
+            })
+        val motif = theme.current
         var previous = state.previousPitch
         var interval = state.previousInterval
         val result = mutableListOf<ScoreEvent>()
@@ -132,16 +108,7 @@ internal class PhraseMelody {
             val shift = repeat*motifLength
             val transform = (phase == 2 && c.themeIntensity >= 0.25) ||
                 (repeat > 0 && random.next() < c.themeIntensity*0.5)
-            val pivot = motif.firstOrNull()?.degree ?: 0
-            val desired = motif.map { tone ->
-                val d = if (!transform) tone.degree else if (c.themeIntensity > 0.7 && phase == 3)
-                    2*pivot-tone.degree else tone.degree + if (phase == 2) 1 else -1
-                tone.copy(degree = d)
-            }
-            val shiftDegrees = (listOf(0,-size,size)).firstOrNull { amount ->
-                desired.all { it.degree+amount in pitches }
-            }
-            val realized = if (shiftDegrees != null) desired.map { it.copy(degree = it.degree+shiftDegrees) } else motif
+            val realized = ThemeDevelopment.transformMelody(motif,transform,phase,c.themeIntensity,size,pitches.keys)
             val fragment = part == MelodyPart.Answer || (phase == 3 && c.themeIntensity > 0.85)
             val finalOffset = (0 until repeats).flatMap { cell ->
                 realized.filter { !fragment || it.offset >= motifLength/2 }
@@ -188,8 +155,7 @@ internal class PhraseMelody {
                 previous = pitch
             }
         }
-        return result to MelodyMemory(random.state,motif,previous,interval,state.phrase+1,
-            if (refresh) 1 else state.themeAge+1, state.generation + if (refresh && state.motif.isNotEmpty()) 1 else 0, state.paceOffset)
+        return result to MelodyMemory(random.state,theme,previous,interval,state.phrase+1,state.paceOffset)
     }
 }
 
@@ -220,11 +186,11 @@ internal fun shapePhraseMelody(
 internal fun retainedMelodyStates(
     old: GenerationConfig, new: GenerationConfig, states: Map<String,MelodyMemory>
 ): Map<String,MelodyMemory> {
-    fun settings(c: GenerationConfig) = listOf(c.melodyEngine,c.tonic,c.scale,c.meter,c.phraseBars,c.motifBars,
+    fun settings(c: GenerationConfig) = listOf(c.tonic,c.scale,c.meter,c.phraseBars,c.motifBars,
         c.durations,c.restDurations,c.density,c.restChance,c.metricAccent,c.syncopation,c.swing,c.gate,
-        c.contour,c.lowOctave,c.highOctave,c.maxLeap,c.stepWeight,c.chordWeight,c.variation,c.development,
+        c.contour,c.lowOctave,c.highOctave,c.maxLeap,c.stepWeight,c.chordWeight,
         c.resolution,c.chromatic,c.pentatonicMelody,c.ornamentChance,c.crossBarTies,c.tieChance,
-        c.leapRecovery,c.melodyTemperature)
+        c.leapRecovery,c.melodyTemperature,c.themeIntensity,c.themePace)
     if (settings(old) != settings(new)) return emptyMap()
     fun parts(c: GenerationConfig) = c.tracks.orEmpty().associate { it.id to (it.melodyPart to it.density) }
     val before = parts(old)

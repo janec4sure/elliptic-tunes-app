@@ -244,7 +244,7 @@ object FactoryPresets {
                 else -> name
             } }
             val liquid = preserved.getValue("Liquid DnB (Legacy)").let { dnb ->
-                dnb.copy(melodyEngine = MelodyEngine.Phrase,leapRecovery = 0.8,melodyTemperature = 1.05,
+                dnb.copy(leapRecovery = 0.8,melodyTemperature = 1.05,
                     tracks = dnb.tracks?.map { if (it.role == TrackRole.Melody)
                         it.copy(melodyPart = MelodyPart.Flow) else it })
             }
@@ -582,12 +582,9 @@ class PlaybackController {
                             val bar = current.bar+localBar
                             val seedChanged = requested.seed != config.seed
                             composition = if (seedChanged) engine.initial(requested.seed).copy(bar = bar)
-                                else current.initial.copy(bar = bar, motif = emptyList(), lastPhrase = emptyList(), currentDegree = 0,
+                                else current.initial.copy(bar = bar, currentDegree = 0,
                                     melodyStates = retainedMelodyStates(config,requested,current.initial.melodyStates),
-                                    theme = if (requested.tonic == config.tonic && requested.scale == config.scale &&
-                                        requested.meter == config.meter && requested.phraseBars == config.phraseBars &&
-                                        requested.lowOctave == config.lowOctave && requested.highOctave == config.highOctave)
-                                        current.initial.theme else emptyList())
+                                    roleThemes = retainedRoleThemes(config,requested,current.initial.roleThemes))
                             config = requested
                             lastRequested = requested
                             evolutionMemory = EvolutionMemory()
