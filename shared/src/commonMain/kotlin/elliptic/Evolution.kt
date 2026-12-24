@@ -241,7 +241,8 @@ object EvolutionValues {
 data class EvolutionScene(val name: String, val config: GenerationConfig, val handoffTrackId: String? = null)
 data class EvolutionMemory(val activeTracks: List<MusicTrack>? = null,
     val pendingTracks: List<MusicTrack>? = null, val lastHandoffPhrase: Long = -1,
-    val preparedCycle: Long = -1, val handoffOpen: Boolean = false)
+    val lastHandoffTrackId: String? = null, val preparedCycle: Long = -1,
+    val handoffOpen: Boolean = false)
 
 class EvolutionPlanner {
     fun plan(base: GenerationConfig, bar: Long, memory: EvolutionMemory, requested: Boolean = false): Pair<EvolutionScene,EvolutionMemory> {
@@ -295,15 +296,19 @@ class EvolutionPlanner {
         }
         val done = planned != null && active.all { track -> planned.firstOrNull { it.id == track.id } == null ||
             planned.first { it.id == track.id } == track }
+        val repeatedHandoff = memory.lastHandoffPhrase == bar/base.phraseBars &&
+            memory.lastHandoffTrackId != null
         val name = when {
-            handoff -> "Track handoff · ${active[handoffIndex!!].name}"
+            handoff || repeatedHandoff -> "Track handoff · ${active.firstOrNull { it.id ==
+                (handoffIndex?.let { active[it].id } ?: memory.lastHandoffTrackId) }?.name ?: "Track"}"
             else -> "Track arrangement"
         }
         val config = base.copy(tracks = active).withLegacyTrackSwitches(base).applyTrackMutes().validated()
-        val handoffId = handoffIndex?.let { active[it].id }
+        val handoffId = handoffIndex?.let { active[it].id } ?: memory.lastHandoffTrackId.takeIf { repeatedHandoff }
         val nextMemory = memory.copy(activeTracks = active,
             pendingTracks = if (done) null else pending,
             lastHandoffPhrase = if (handoff) bar/base.phraseBars else memory.lastHandoffPhrase,
+            lastHandoffTrackId = handoffId ?: memory.lastHandoffTrackId,
             preparedCycle = preparedCycle,
             handoffOpen = !done && (memory.handoffOpen || (atReturn || fallbackHandoff) && planned != null))
         return EvolutionScene(name,config,handoffId) to nextMemory
